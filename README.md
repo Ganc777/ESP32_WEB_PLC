@@ -36,7 +36,7 @@
 **Что сделать (краткая версия):**
 
 1. Установить **ESP-IDF v5.5.1** (Windows: `D:\esp32-diy`).
-2. Собрать: `tools\idf.ps1 -Project projects\Test_ESP32_WROVER_SIMmodule -Build`; прошить: `esptool --chip esp32 -p COM6 -b 460800 write_flash "@flash_args"` из папки `build` (или через OTA из дашборда).
+2. Собрать: `tools\idf.ps1 -Project projects\ESP32_WEB_PLK -Build`; прошить: `esptool --chip esp32 -p COM6 -b 460800 write_flash "@flash_args"` из папки `build` (или через OTA из дашборда).
 3. Открыть дашборд `http://192.168.1.153/`, на странице «Система» задать Wi‑Fi, NTP и APN.
 4. Дальше — «SIM-модуль», «Пульты», «Логика», уведомления и резервное копирование.
 
@@ -847,8 +847,8 @@ bearer — переоткрытие.
 
 ```powershell
 .\\\\tools\\\\build-web.ps1                                            # страница -> main\\\\web\\\_app.html.gz
-D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\Test\\\_ESP32\\\_WROVER\\\_SIMmodule -Build
-D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\Test\\\_ESP32\\\_WROVER\\\_SIMmodule -Flash COM5
+D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\ESP32\\\\_WEB\\\\_PLK -Build
+D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\ESP32\\\\_WEB\\\\_PLK -Flash COM5
 ```
 
 Первый раз в каталоге: `-SetTarget -Build`. Размер flash по умолчанию 4 МБ;
