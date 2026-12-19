@@ -7,4 +7,4 @@ if(DEFINED ENV{ESP32_DIY_COMPONENTS})
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(Test_ESP32_WROVER_SIMmodule)
+project(ESP32_WEB_PLK)
