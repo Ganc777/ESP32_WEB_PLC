@@ -1,0 +1,214 @@
+/* sysdash — wiring and the boot sequence. */
+'use strict';
+
+function bindUI() {
+  document.querySelectorAll('.nav-item').forEach(function (item) {
+    item.addEventListener('click', function () { setView(this.getAttribute('data-view')); });
+  });
+
+  if ($('addDevice')) $('addDevice').addEventListener('click', openAddDialog);
+  if ($('modalClose')) $('modalClose').addEventListener('click', closeDialog);
+  if ($('pickRefresh')) {
+    $('pickRefresh').addEventListener('click', function () {
+      var b = this;
+      b.disabled = true;
+      api('/api/bt/scan', { hold: 1 })
+        .then(function () { return loadCandidates(true); })
+        .catch(function () {})
+        .then(function () { b.disabled = false; });
+    });
+  }
+  if ($('mCancel')) $('mCancel').addEventListener('click', closeDialog);
+  if ($('mSave')) $('mSave').addEventListener('click', saveDevice);
+  if ($('mDelete')) $('mDelete').addEventListener('click', function () {
+    if (S.dialog.addr) deleteDevice(S.dialog.addr);
+  });
+  /* Журнал событий одинаков на «Системе» и «Пултах» — кнопки во всех карточках. */
+  var evClear = document.querySelectorAll('.event-clear');
+  for (var ec = 0; ec < evClear.length; ec++) evClear[ec].addEventListener('click', clearEvents);
+  var evDown = document.querySelectorAll('.event-download');
+  for (var ed = 0; ed < evDown.length; ed++) evDown[ed].addEventListener('click', downloadEvents);
+  if ($('learnOpen')) $('learnOpen').addEventListener('click', function () { learnCommand('mOpen', 'learnHintOpen'); });
+  if ($('learnClose')) $('learnClose').addEventListener('click', function () { learnCommand('mClose', 'learnHintClose'); });
+  if ($('learnStop')) $('learnStop').addEventListener('click', function () { learnCommand('mStop', 'learnHintStop'); });
+  ['mOpen', 'mClose', 'mStop'].forEach(function (id) {
+    if ($(id)) $(id).addEventListener('input', updateSaveState);
+  });
+
+  if ($('modal')) {
+    $('modal').addEventListener('click', function (e) { if (e.target === $('modal')) closeDialog(); });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && $('modal') && $('modal').classList.contains('open')) closeDialog();
+  });
+
+  if ($('setDhcp')) $('setDhcp').addEventListener('change', syncDhcpState);
+  if ($('saveWifi')) $('saveWifi').addEventListener('click', saveWifi);
+  if ($('resetWifi')) $('resetWifi').addEventListener('click', loadSettings);
+  if ($('saveNtp')) $('saveNtp').addEventListener('click', saveNtp);
+  if ($('syncNow')) $('syncNow').addEventListener('click', syncNow);
+  if ($('httpTimeCheck')) $('httpTimeCheck').addEventListener('click', httpTimeCheck);
+  if ($('saveHttpTime')) $('saveHttpTime').addEventListener('click', saveHttpTime);
+  if ($('timeSetManual')) $('timeSetManual').addEventListener('click', setTimeManual);
+  if ($('factoryReset')) $('factoryReset').addEventListener('click', factoryReset);
+  if ($('chipPower')) {
+    $('chipPower').addEventListener('click', function () {
+      if (!window.confirm('Выключить плату целиком?\n\nПитание платы будет снято. Включить обратно — кнопкой на плате (как обычно).')) {
+        return;
+      }
+      api('/api/power/off').then(function () {
+        toast('Питание платы', 'Плата выключается', 'warn');
+      }).catch(function () {
+        toast('Питание платы', 'Плата выключается — связь пропадёт', 'warn');
+      });
+    });
+  }
+
+  if ($('doReboot')) $('doReboot').addEventListener('click', doReboot);
+
+  /* Показать/скрыть пароль (глаз). data-target — один id или список через
+   * запятую (в карточках уведомлений глаз раскрывает все скрытые поля). */
+  document.querySelectorAll('.pw-eye').forEach(function (b) {
+    b.addEventListener('click', function () {
+      (b.dataset.target || '').split(',').forEach(function (id) {
+        var t = document.getElementById(id.trim());
+        if (t) t.type = (t.type === 'password') ? 'text' : 'password';
+      });
+    });
+  });
+
+  /* Тема: светлая / тёмная / по системе. */
+  function applyTheme(t) {
+    if (t === 'dark' || t === 'light') {
+      document.documentElement.setAttribute('data-theme', t);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  }
+  if ($('setTheme')) {
+    var savedTheme = null;
+    try { savedTheme = localStorage.getItem('tcalldash-theme'); } catch (e) {}
+    if (savedTheme) $('setTheme').value = savedTheme;
+    applyTheme(savedTheme || 'system');
+    $('setTheme').addEventListener('change', function () {
+      applyTheme(this.value);
+      try { localStorage.setItem('tcalldash-theme', this.value); } catch (e) {}
+    });
+  }
+
+  /* Сворачивание левого меню (по умолчанию — иконки, как в Keenetic). */
+  if ($('navToggle')) {
+    var collapsed = true;
+    try { collapsed = localStorage.getItem('tcalldash-nav') !== '0'; } catch (e) {}
+    function setNavCollapsed(c) {
+      document.querySelector('.sidebar').classList.toggle('collapsed', c);
+      var lbl = $('navToggleLabel');
+      if (lbl) lbl.textContent = c ? 'Показать меню' : 'Скрыть меню';
+    }
+    setNavCollapsed(collapsed);
+    $('navToggle').addEventListener('click', function () {
+      var c = !document.querySelector('.sidebar').classList.contains('collapsed');
+      setNavCollapsed(c);
+      try { localStorage.setItem('tcalldash-nav', c ? '1' : '0'); } catch (e) {}
+    });
+  }
+
+  /* clock ticks once a second between polls */
+  setInterval(function () {
+    if (!S.status) return;
+    var clock = localClock(S.status);
+    var chip = $('clock');
+    if (chip) {
+      chip.textContent = clock ? clock.hms : '--:--:--';
+      /* Green when the board has a valid NTP time, orange when it does not: the
+       * same colour language as the event table. */
+      var valid = !!(S.status.time && S.status.time.valid);
+      chip.className = 'chip mono ' + (valid ? 'ok' : 'warn');
+    }
+    if (clock && $('kpiTime')) $('kpiTime').textContent = clock.hms;
+    if (clock && $('timeLocal')) $('timeLocal').textContent = clock.hms;
+  }, 1000);
+}
+
+function boot() {
+  bindUI();
+  if (typeof bindBackup === 'function') bindBackup();
+  initModalDrag();
+  var hash = (location.hash || '').replace('#', '');
+  if (hash === 'add') {
+    /* Deep link for support and screenshots: opens the "add remote" dialog. */
+    setView('bluetooth');
+    setTimeout(openAddDialog, 300);
+  } else if (hash === 'bt' || hash === 'bluetooth') {
+    setView('bluetooth');
+  } else if (VIEWS.indexOf(hash) >= 0) {
+    /* #sim / #gpio / #logic — после перезагрузки/открытия ссылки остаёмся на
+     * своей странице (раньше сбрасывало на «Систему»). */
+    setView(hash);
+  } else {
+    setView('system');   /* also loads the settings cards on the System page */
+  }
+
+  pollAll();
+  setInterval(pollStatus, 800);
+  setInterval(watchConnection, 500);
+  setInterval(pollWifi, 3000);
+  setInterval(pollDevices, 2500);
+  pollSimChip();
+  setInterval(pollSimChip, 5000);
+}
+
+/* Drag the dialog by its header. Works with a mouse and with a finger; the
+ * panel is kept inside the viewport so it cannot be thrown off-screen. */
+function initModalDrag() {
+  var panel = document.querySelector('#modal .modal');
+  var handle = panel && panel.querySelector('header');
+  if (!panel || !handle) return;
+
+  var active = false;
+  var pointerId = null;
+  var startX = 0, startY = 0;
+  var baseLeft = 0, baseTop = 0, baseW = 0, baseH = 0;
+
+  handle.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('button')) return;   /* do not steal the close button */
+    var r = panel.getBoundingClientRect();
+    active = true;
+    pointerId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    baseLeft = r.left;
+    baseTop = r.top;
+    baseW = r.width;
+    baseH = r.height;
+    panel.classList.add('dragging');
+    try { handle.setPointerCapture(pointerId); } catch (err) {}
+    e.preventDefault();
+  });
+
+  handle.addEventListener('pointermove', function (e) {
+    if (!active || e.pointerId !== pointerId) return;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var maxX = Math.max(8, vw - baseW - 8);
+    var maxY = Math.max(8, vh - Math.min(baseH, vh) - 8);
+    var nx = Math.min(Math.max(8, baseLeft + (e.clientX - startX)), maxX);
+    var ny = Math.min(Math.max(8, baseTop + (e.clientY - startY)), maxY);
+    panel.style.transform = 'translate(' + (nx - baseLeft) + 'px,' + (ny - baseTop) + 'px)';
+  });
+
+  function stop(e) {
+    if (!active) return;
+    active = false;
+    pointerId = null;
+    panel.classList.remove('dragging');
+    try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+  }
+  handle.addEventListener('pointerup', stop);
+  handle.addEventListener('pointercancel', stop);
+
+  /* A rotated phone or a resized window would leave the panel off-screen. */
+  window.addEventListener('resize', function () { panel.style.transform = ''; });
+  window.addEventListener('hashchange', function () { panel.style.transform = ''; });
+}
+
+document.addEventListener('DOMContentLoaded', boot);

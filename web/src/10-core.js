@@ -1,0 +1,347 @@
+/* sysdash — core helpers: state, polling, toasts, formatting. */
+'use strict';
+
+var S = {
+  status: null,
+  wifi: null,
+  devices: [],
+  btStatus: null,
+  candidates: [],
+  settings: null,
+  history: [],
+  lastEventId: 0,
+  lastLightSeq: 0,
+  bootTime: null,
+  uptimeAtLoad: 0,
+  lastPoll: 0,
+  failures: 0,
+  view: 'system',
+  dialog: { mode: 'add', addr: '', name: '' }
+};
+
+var $ = function (id) { return document.getElementById(id); };
+var HISTORY_MAX = 300;
+var VIEWS = ['system', 'bluetooth', 'sim', 'gpio', 'logic'];
+var TZ_NAME = ['ОТКРЫТЬ', 'ЗАКРЫТЬ', 'СТОП'];
+
+/* ---------- formatting ---------- */
+function fmtKB(bytes) {
+  var kb = bytes / 1024;
+  if (kb >= 1024) return (kb / 1024).toFixed(2) + ' МБ';
+  return kb.toFixed(kb >= 100 ? 0 : 1) + ' КБ';
+}
+function fmtMB(bytes, digits) {
+  return (bytes / (1024 * 1024)).toFixed(digits === undefined ? 2 : digits) + ' МБ';
+}
+function fmtBytes(bytes) {
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' МБ';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' КБ';
+  return bytes + ' Б';
+}
+function fmtSpeed(kbps) {
+  if (!kbps || kbps <= 0) return '—';
+  if (kbps >= 1000) return (kbps / 1000).toFixed(1) + ' Мбит/с';
+  return Math.round(kbps) + ' кбит/с';
+}
+function fmtUptime(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  var d = Math.floor(sec / 86400);
+  var h = Math.floor((sec % 86400) / 3600);
+  var m = Math.floor((sec % 3600) / 60);
+  var s = sec % 60;
+  if (d > 0) return d + ' д ' + h + ' ч ' + m + ' м';
+  if (h > 0) return h + ' ч ' + m + ' м';
+  if (m > 0) return m + ' м ' + s + ' с';
+  return s + ' с';
+}
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function fmtHms(sec) {
+  sec = Math.max(0, Math.floor(sec)) % 86400;
+  return pad2(Math.floor(sec / 3600)) + ':' + pad2(Math.floor((sec % 3600) / 60)) + ':' + pad2(sec % 60);
+}
+function fmtTz(min) {
+  var sign = min < 0 ? '-' : '+';
+  var a = Math.abs(min);
+  return 'UTC' + sign + pad2(Math.floor(a / 60)) + ':' + pad2(a % 60);
+}
+function pct(a, b) { return b > 0 ? Math.max(0, Math.min(100, 100 * a / b)) : 0; }
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+function esc(s) {
+  return String(s === undefined || s === null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function rssiLevel(rssi) {
+  if (!rssi || rssi < -127) return 0;
+  if (rssi >= -60) return 4;
+  if (rssi >= -70) return 3;
+  if (rssi >= -80) return 2;
+  return 1;
+}
+function rssiText(rssi) {
+  return (rssi && rssi > -127) ? rssi + ' dBm' : '—';
+}
+function qualityPct(rssi) {
+  if (!rssi || rssi < -127) return 0;
+  return clamp(Math.round((rssi + 90) * 100 / 60), 0, 100);
+}
+
+/* The API remaps esp_reset_reason_t to its own numbering (see sysinfo.c):
+ * 8 = brownout, 9 = deep sleep. Keep this table in sync with sysinfo.c. */
+var RESET_NAMES = {
+  0: 'не известно', 1: 'включение питания', 2: 'внешний сброс', 3: 'программный',
+  4: 'паника', 5: 'Watchdog (int)', 6: 'Watchdog (task)', 7: 'Watchdog', 8: 'просадка питания',
+  9: 'глубокий сон', 10: 'SDIO'
+};
+var BT_STATE_NAMES = { 0: 'выключен', 1: 'инициализация', 2: 'сканирование', 3: 'работает' };
+var WIFI_STATE_NAMES = { 0: 'выключен', 1: 'подключение', 2: 'подключён', 3: 'ошибка' };
+
+/* ---------- toasts ---------- */
+/* Номер телефона: +7XXXXXXXXXX / 8XXXXXXXXXX / 7XXXXXXXXXX / XXXXXXXXXX
+ * (10 цифр); пробелы, скобки и дефисы отбрасываются. Пустое значение — не
+ * номер (допустимость пустого проверяет вызывающий код). */
+function phoneValid(v) {
+  var s = String(v || '').replace(/[\s()\-]/g, '');
+  if (!s) return false;
+  return /^(\+7|7|8)\d{10}$/.test(s) || /^\d{10}$/.test(s);
+}
+
+/* Подсветка неверного номера в поле ввода. allowEmpty — пустое допустимо. */
+function phoneMark(inp, allowEmpty) {
+  if (!inp) return true;
+  var v = String(inp.value || '').trim();
+  var ok = (v === '' && allowEmpty) || phoneValid(v);
+  inp.classList.toggle('invalid', !ok);
+  return ok;
+}
+
+const PHONE_HINT = 'Неверный номер: +7XXXXXXXXXX, 8XXXXXXXXXX, 7XXXXXXXXXX или XXXXXXXXXX (10 цифр)';
+
+function toast(title, message, kind) {
+  var box = $('toasts');
+  /* Keep a short stack instead of a single line: several presses in a row must
+   * be readable together, but a flapping link still cannot cover the screen. */
+  var live = box.querySelectorAll('.toast');
+  for (var i = 0; i < live.length - 5; i++) {
+    live[i].remove();
+  }
+  /* Stagger the appearance: several events in one poll used to appear and fade
+   * in lockstep, which looked like a flicker. */
+  var now = Date.now();
+  var at = S.toastAt || 0;
+  var wait = at > now ? (at - now) : 0;
+  S.toastAt = Math.max(now, at) + 220;
+  var show = function () {
+    var el = document.createElement('div');
+    el.className = 'toast ' + (kind || '');
+    var t = document.createElement('div'); t.className = 't'; t.textContent = title;
+    el.appendChild(t);
+    if (message) {
+      var m = document.createElement('div'); m.className = 'm'; m.textContent = message;
+      el.appendChild(m);
+    }
+    box.appendChild(el);
+    setTimeout(function () {
+      el.style.transition = 'opacity .3s';
+      el.style.opacity = '0';
+      setTimeout(function () { el.remove(); }, 320);
+    }, 4600);
+  };
+  if (wait > 0) {
+    setTimeout(show, wait);
+  } else {
+    show();
+  }
+}
+
+/* Same notification (kind + device) is not repeated for a while: connect and
+ * disconnect flaps otherwise spam the corner. */
+function toastOnce(key, title, message, kind, quietMs) {
+  var now = Date.now();
+  S.toastSeen = S.toastSeen || {};
+  if (S.toastSeen[key] && now - S.toastSeen[key] < (quietMs || 15000)) {
+    return;
+  }
+  S.toastSeen[key] = now;
+  toast(title, message, kind);
+}
+
+/* Quota instead of a hard "once per N seconds": a device that sends several
+ * commands in a row shows all of them (up to `limit`), and only then quiets
+ * down. The old code dropped the 2nd and 3rd press of the same remote. */
+function toastQuota(key, limit, windowMs, title, message, kind) {
+  var now = Date.now();
+  S.toastQuota = S.toastQuota || {};
+  var b = S.toastQuota[key];
+  if (!b || now - b.since > windowMs) {
+    b = S.toastQuota[key] = { since: now, n: 0 };
+  }
+  if (b.n >= limit) return;
+  b.n++;
+  toast(title, message, kind);
+}
+
+/* ---------- navigation ---------- */
+function setView(name) {
+  if (VIEWS.indexOf(name) < 0) name = 'system';
+  S.view = name;
+  var items = document.querySelectorAll('.nav-item');
+  for (var i = 0; i < items.length; i++) {
+    items[i].classList.toggle('active', items[i].getAttribute('data-view') === name);
+  }
+  for (var v = 0; v < VIEWS.length; v++) {
+    var sec = $('view-' + VIEWS[v]);
+    if (sec) sec.classList.toggle('active', VIEWS[v] === name);
+  }
+  try { location.hash = '#' + name; } catch (e) {}
+  if (name === 'system') { drawCharts(); loadSettings(); loadNotify(); }
+  if (name === 'bluetooth') pollDevices();
+  if (name === 'sim') simEnter(); else simLeave();
+  if (name === 'gpio') gpioEnter(); else gpioLeave();
+  if (name === 'logic') logicEnter(); else logicLeave();
+}
+
+/* ---------- network ---------- */
+function fetchJSON(url, opts) {
+  opts = opts || {};
+  opts.cache = 'no-store';
+  opts.headers = opts.headers || { 'Accept': 'application/json' };
+  return fetch(url, opts).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+function api(path, params) {
+  var q = [];
+  for (var k in params || {}) {
+    if (params[k] !== undefined && params[k] !== null) {
+      q.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+    }
+  }
+  var url = path + (q.length ? '?' + q.join('&') : '');
+  return fetch(url, { method: 'POST', cache: 'no-store' }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (body) {
+      if (!r.ok || body.ok === false) throw new Error(body.error || ('HTTP ' + r.status));
+      return body;
+    });
+  });
+}
+
+/* The first chip shows the board's USB state (IP5306: charging or full),
+ * the Wi-Fi chip shows whether the dashboard still reaches the board. */
+function setConnection(ok, st) {
+  var dot = $('chipLinkDot');
+  var txt = $('chipLinkText');
+  var chip = $('chipLink');
+  var ip = st && st.ip5306;
+  var usb = ip && (ip.chg === 1 || ip.full === 1) ? true
+          : (ip && ip.present ? false : null);
+  if (chip) chip.className = 'chip' + (usb === true ? ' ok' : (usb === false ? ' warn' : ''));
+  if (dot) dot.className = 'dot' + (usb === true ? ' ok' : (usb === false ? ' warn' : ''));
+  if (txt) {
+    txt.textContent = usb === true ? 'USB Вкл.'
+                    : (usb === false ? 'USB Откл.' : 'USB —');
+  }
+  var bt = st && st.bt;
+  var btChip = $('chipBt');
+  if (btChip && bt) {
+    var btOn = (bt.state || 0) !== 0;
+    btChip.className = 'chip' + (btOn ? ' ok' : ' warn');
+    $('chipBtText').textContent = btOn ? 'BT Вкл.' : 'BT Откл.';
+    var bd = $('chipBtDot');
+    if (bd) bd.className = 'dot ' + (btOn ? 'ok' : 'warn');
+  }
+  if (!ok) {
+    var w = $('chipWifi');
+    var wt = $('chipWifiText');
+    if (w) w.className = 'chip bad';
+    if (wt) wt.textContent = 'нет связи с платой';
+    var wd = $('chipWifiDot');
+    if (wd) wd.className = 'dot bad';
+  }
+  /* Плашки уведомлений (SMTP/Telegram/MQTT) — обновляет 18-notify.js. */
+  if (typeof notifyChips === 'function') notifyChips(st);
+}
+
+/* ---------- polling ---------- */
+function pollStatus() {
+  var url = '/api/status' + (S.lastEventId ? '?since=' + S.lastEventId : '');
+  fetchJSON(url).then(function (st) {
+    S.failures = 0;
+    setConnection(true, st);
+    /* The board rebooted (or another board answered): its event ids and the
+     * light counter start from zero again, so the cursors kept by this page
+     * would filter out everything until a manual reload. */
+    if (typeof S.prevUptime === 'number' && st.uptime + 2 < S.prevUptime) {
+      S.lastEventId = 0;
+      S.lastLightSeq = 0;
+      S.history = [];
+      S.prevUptime = st.uptime;
+      pollStatus();
+      return;
+    }
+    S.prevUptime = st.uptime;
+    if (st.light && st.light.seq < S.lastLightSeq) S.lastLightSeq = 0;
+    S.status = st;
+    S.lastPoll = Date.now();
+    if (S.bootTime === null) {
+      S.bootTime = Date.now();
+      S.uptimeAtLoad = st.uptime;
+    }
+    if (st.events && st.events.length) {
+      /* On the very first poll (or right after a reboot) the board may return a
+       * backlog; showing that as notifications would flood the screen. */
+      var backlog = !S.lastEventId;
+      for (var i = 0; i < st.events.length; i++) {
+        var ev = st.events[i];
+        if (ev.id > S.lastEventId) S.lastEventId = ev.id;
+        onNewEvent(ev, backlog);
+      }
+    }
+    if (st.light) applyLight(st.light);
+    pushSample(st);
+    renderSystem(st);
+  }).catch(function () {
+    S.failures++;
+    /* One failed poll is enough to show "отключена": waiting for two left the
+     * chip green for seconds after a reboot started. */
+    setConnection(false);
+  });
+}
+
+/* A board reboot can leave a request hanging without ever rejecting it, so the
+ * promise alone cannot be trusted: a stale poll timestamp is the honest signal. */
+function watchConnection() {
+  if (S.lastPoll && Date.now() - S.lastPoll > 2500) {
+    setConnection(false);
+  }
+}
+
+function pollWifi() {
+  fetchJSON('/api/wifi').then(function (w) {
+    S.wifi = w;
+    renderWifiCard(w);
+  }).catch(function () {});
+}
+
+function pollDevices() {
+  fetchJSON('/api/bt/devices').then(function (r) {
+    S.btStatus = r;
+    S.devices = (r.devices || []).filter(function (d) { return d.saved; });
+    S.pairable = (r.devices || []).filter(function (d) { return !d.saved; });
+    renderBluetooth(r);
+  }).catch(function () {});
+}
+
+function pollTime() {
+  fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {});
+}
+
+function pollAll() {
+  pollStatus();
+  pollWifi();
+  pollDevices();
+  pollTime();
+}

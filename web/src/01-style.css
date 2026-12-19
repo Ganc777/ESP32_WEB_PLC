@@ -1,0 +1,1108 @@
+/* sysdash — Keenetic-style dashboard.
+ * Light, airy cards on a grey canvas, one blue accent, thin dividers.
+ */
+
+:root {
+  --bg: #f1f3f6;
+  --surface: #ffffff;
+  --surface-2: #f7f9fb;
+  --line: #e2e7ee;
+  --line-strong: #cfd7e2;
+  --text: #1b2430;
+  --text-2: #2e3a4f;
+  --text-3: #455166;
+  --accent: #0a67c2;
+  --accent-hover: #0857a5;
+  --accent-soft: #e8f1fc;
+  --ok: #12915a;
+  --ok-soft: #e6f6ee;
+  --warn: #d98600;
+  --warn-soft: #fdf3e2;
+  --danger: #d64545;
+  --danger-soft: #fdecec;
+  --rose: #c04a78;
+  --rose-soft: #fbeaf1;
+  --radius: 10px;
+  --radius-sm: 7px;
+  --shadow: 0 1px 2px rgba(20, 35, 60, .06), 0 6px 18px rgba(20, 35, 60, .05);
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+/* Explicit dark theme (selected in the UI). */
+:root[data-theme="dark"] {
+  --bg: #10151c;
+  --surface: #171d26;
+  --surface-2: #1d2430;
+  --line: #26303d;
+  --line-strong: #33404f;
+  --text: #e8edf4;
+  --text-2: #b6c2d1;
+  --text-3: #8d9aac;
+  --accent: #4c9af0;
+  --accent-hover: #67aaf5;
+  --accent-soft: #16283d;
+  --ok: #35c07d;
+  --ok-soft: #142b21;
+  --warn: #f0b429;
+  --warn-soft: #2c2413;
+  --danger: #ef6b6b;
+  --danger-soft: #2e1919;
+  --rose: #ef7fa8;
+  --rose-soft: #2f1722;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
+}
+
+/* Follow the system: dark only when the OS prefers it and no explicit theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #10151c;
+    --surface: #171d26;
+    --surface-2: #1d2430;
+    --line: #26303d;
+    --line-strong: #33404f;
+    --text: #e8edf4;
+    --text-2: #b6c2d1;
+    --text-3: #8d9aac;
+    --accent: #4c9af0;
+    --accent-hover: #67aaf5;
+    --accent-soft: #16283d;
+    --ok: #35c07d;
+    --ok-soft: #142b21;
+    --warn: #f0b429;
+    --warn-soft: #2c2413;
+    --danger: #ef6b6b;
+    --danger-soft: #2e1919;
+    --rose: #ef7fa8;
+    --rose-soft: #2f1722;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  padding-top: 60px;   /* room for the fixed top bar */
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ---------- top bar ---------- */
+.topbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+  display: flex; align-items: center; gap: 14px;
+  height: 60px; padding: 0 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.brand .logo {
+  width: 34px; height: 34px; border-radius: 9px;
+  display: grid; place-items: center;
+  background: var(--accent); color: #fff; flex: 0 0 auto;
+}
+.brand .logo svg { width: 19px; height: 19px; }
+.brand .title { font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+.brand .sub { font-size: 11.5px; color: var(--text-3); font-family: var(--mono); }
+.spacer { flex: 1; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2);
+  font-size: 12.5px; color: var(--text-2); white-space: nowrap;
+}
+.chip b { color: var(--text); font-weight: 600; }
+/* Interface glyphs in the status row: the USB plug, the Bluetooth rune and the
+ * Wi-Fi arcs make the three chips readable at a glance, without relying on the
+ * text alone. */
+.chip .ico { width: 14px; height: 14px; flex: 0 0 auto; }
+/* Power-off chip: styled like the status chips but behaves like a button. */
+.chip.power-btn { cursor: pointer; font: inherit; font-size: 12.5px; }
+.chip.power-btn:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+.chip.mono { font-family: var(--mono); font-size: 12px; }
+/* The three status chips are tinted by state, in the same colour language as the
+ * event table: green = fine, orange = attention, red = broken. */
+.chip.ok { background: rgba(34, 139, 34, .10); border-color: rgba(34, 139, 34, .35); color: #1c6b1c; }
+.chip.warn { background: rgba(217, 134, 0, .10); border-color: rgba(217, 134, 0, .35); color: #8a5600; }
+.chip.bad { background: rgba(190, 24, 60, .09); border-color: rgba(190, 24, 60, .35); color: #9b1330; }
+/* Red flash while the phone is ringing. */
+.chip.call-flash { animation: callflash 1s ease-in-out infinite; }
+@keyframes callflash {
+  0%, 100% { background: rgba(190, 24, 60, .09); border-color: rgba(190, 24, 60, .35); color: #9b1330; }
+  50% { background: rgba(190, 24, 60, .32); border-color: #c00; color: #7d0f26; }
+}
+.chip .signal { height: 12px; margin-right: 0; gap: 2px; }
+.chip .signal i { width: 3px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: 0 0 auto; }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.dot.bad { background: var(--danger); }
+.dot.pulse { animation: dotpulse 1.8s ease-out infinite; }
+@keyframes dotpulse {
+  0% { box-shadow: 0 0 0 0 rgba(18, 145, 90, .38); }
+  100% { box-shadow: 0 0 0 8px rgba(18, 145, 90, 0); }
+}
+
+/* ---------- layout ---------- */
+.layout { display: flex; align-items: flex-start; min-height: calc(100vh - 60px); }
+
+.sidebar {
+  position: sticky; top: 60px; align-self: flex-start;
+  width: max-content; flex: 0 0 auto;
+  padding: 14px 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  min-height: calc(100vh - 60px);
+}
+.sidebar .nav-label { white-space: nowrap; }
+.sidebar .group {
+  font-size: 11px; letter-spacing: .8px; text-transform: uppercase;
+  color: var(--text-3); padding: 10px 10px 6px;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 11px; margin-bottom: 2px;
+  border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-2);
+  font: inherit; font-weight: 500; text-align: left; cursor: pointer;
+  border-left: 3px solid transparent;
+}
+.nav-item svg { width: 17px; height: 17px; flex: 0 0 auto; opacity: .85; }
+.nav-item:hover { background: var(--surface-2); color: var(--text); }
+.nav-item.active {
+  background: var(--accent-soft); color: var(--accent);
+  border-left-color: var(--accent); font-weight: 600;
+}
+.nav-item .count {
+  margin-left: auto; font-family: var(--mono); font-size: 11px;
+  color: var(--text-3); background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 6px;
+}
+.nav-item.active .count { color: var(--accent); border-color: transparent; background: transparent; }
+.sidebar .foot { margin-top: 14px; padding: 10px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.sidebar .foot .nav-copy { color: var(--text-3); text-decoration: none; font-size: 11px; margin-top: 4px; }
+.sidebar .foot .nav-copy:hover { color: var(--text); text-decoration: underline; }
+.nav-toggle {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  /* Промежуток до первого пункта меню ≈ высота одной кнопки: чтобы случайно
+   * не попадать в гамбургер. */
+  padding: 9px 11px; margin-bottom: 40px; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-2); font: 14px/1.45 var(--sans); font-weight: 500;
+  text-align: left; cursor: pointer; border-left: 3px solid transparent;
+}
+.nav-toggle svg { width: 17px; height: 17px; flex: 0 0 auto; opacity: .85; }
+.nav-toggle:hover { background: var(--surface-2); color: var(--text); }
+.sidebar.collapsed { width: 64px; flex: 0 0 64px; padding: 14px 8px; }
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed .count,
+.sidebar.collapsed .foot .pill { display: none; }
+.sidebar.collapsed .foot .nav-copy { display: none; }
+.sidebar.collapsed .nav-item,
+.sidebar.collapsed .nav-toggle { justify-content: center; padding: 9px 0; }
+.sidebar.collapsed .foot { padding: 8px 0; }
+
+main { flex: 1; min-width: 0; padding: 8px 14px 16px; max-width: 1560px; }
+
+.view { display: none; }
+.view.active { display: block; }
+
+/* ---------- cards ---------- */
+.grid { display: grid; gap: 10px; }
+.grid.kpis { grid-template-columns: repeat(auto-fit, minmax(162px, 1fr)); }
+.grid.two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+/* Exactly two columns even with a single child: auto-fit would stretch the
+ * card to the full page width. */
+
+
+.grid.three { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 8px 11px;
+  min-width: 0;
+}
+.card + .card { margin-top: 8px; }
+.grid > .card + .card { margin-top: 0; }
+
+/* Traffic light stays pinned while the lists below scroll. */
+.card.slim { padding: 6px 10px; }
+.card.fill { display: flex; flex-direction: column; min-height: 0; }
+.card.fill > .table-wrap.scroll { flex: 1 1 auto; overflow: auto; min-height: 0; }
+.card.fill > .event-list.scroll { flex: 1 1 auto; overflow: auto; min-height: 0; }
+.card h2 {
+  margin: 0 0 6px; font-size: 11px; font-weight: 600;
+  letter-spacing: .7px; text-transform: uppercase; color: var(--text-3);
+  display: flex; align-items: center; gap: 8px;
+}
+.card h2 svg { width: 13px; height: 13px; }
+.card h2 .card-ico { width: 15px; height: 15px; flex: 0 0 auto; margin-right: -2px; color: var(--text-2); }
+.card h2 .spacer { flex: 1; }
+.card .head-actions { display: flex; gap: 6px; align-items: center; }
+
+.kpi { display: flex; flex-direction: column; gap: 4px; }
+.kpi .label { color: var(--text-3); font-size: 11.5px; display: flex; align-items: center; gap: 6px; min-height: 15px; }
+/* One size for every tile, tabular digits and a fixed line box: the number may
+ * change without shifting the card or changing its weight. */
+.kpi .value {
+  font-size: 19px; line-height: 22px; height: 22px; font-weight: 600;
+  letter-spacing: -.2px; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kpi .value small { font-size: 11.5px; color: var(--text-3); font-weight: 500; letter-spacing: 0; margin-left: 2px; }
+.kpi .value.sm { font-size: 19px; }
+.kpi .hint { color: var(--text-3); font-size: 11px; min-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi .hint b { color: var(--text-2); font-weight: 600; }
+
+.bar { height: 3px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.bar > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width .45s ease, background .3s; }
+.bar.warn > span { background: var(--warn); }
+.bar.bad > span { background: var(--danger); }
+
+/* ---------- rows ---------- */
+.rows { display: grid; gap: 3px; }
+/* Flex, not a fixed three-column grid: long values (BSSID, MAC, IPv6) used to
+ * overflow the narrow key column and run over the neighbouring text. */
+.row {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 12px; padding-bottom: 3px; border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.row:last-child { border-bottom: 0; padding-bottom: 0; }
+.row > .k { color: var(--text-3); flex: 0 1 auto; min-width: 0; }
+.row > span:empty { flex: 1 1 auto; }
+.row .v {
+  font-family: var(--mono); text-align: right; color: var(--text);
+  flex: 0 1 auto; min-width: 0; margin-left: auto;
+  overflow-wrap: anywhere; word-break: break-word;
+}
+.row .mini-bar { flex: 1 1 auto; min-width: 40px; }
+.rows.compact { gap: 4px; }
+.rows.compact .row { font-size: 12px; padding-bottom: 4px; }
+.rows.two-col { grid-template-columns: 1fr 1fr; column-gap: 20px; }
+.mini-bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.mini-bar > span { display: block; height: 100%; background: var(--accent); transition: width .45s ease; }
+
+/* A card that fills two columns of a three-column grid (time sync block). */
+.card.span2 { grid-column: 1 / -1; }
+@media (max-width: 1100px) {
+  .card.span2 { grid-column: span 1; }
+  .rows.two-col { grid-template-columns: 1fr; }
+}
+
+/* ---------- events list ---------- */
+.event-list { display: grid; gap: 0; align-content: start; }
+.event-list.scroll { overflow: auto; }
+.event-row {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 3px 8px; border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent; font-size: 12px; min-width: 0;
+}
+/* Colour has to be obvious at a glance: a tinted row plus a saturated left rail
+ * reads instantly, while the old 2px transparent border did not. */
+.event-row.ok { border-left-color: var(--ok); background: rgba(34, 139, 34, .06); }
+.event-row.bad { border-left-color: var(--danger); background: rgba(190, 24, 60, .07); }
+.event-row.warn { border-left-color: var(--warn); background: rgba(217, 134, 0, .08); }
+.event-row.ok .e-kind { color: var(--ok); }
+.event-row.bad .e-kind { color: var(--danger); }
+.event-row.warn .e-kind { color: var(--warn); }
+.event-row .e-time { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); flex: 0 0 150px; white-space: nowrap; }
+.event-row .e-kind { font-weight: 600; flex: 0 0 96px; color: var(--text-2); }
+.event-row .e-dev { color: var(--text-2); flex: 0 0 auto; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-row .e-src { color: var(--text-3); font-size: 11px; flex: 0 0 auto; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-row .e-msg { color: var(--text-3); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-empty { color: var(--text-3); font-size: 12px; padding: 6px 2px; }
+
+/* Devices page: the traffic light is pinned to the top of the viewport, the two
+ * cards below scroll on the page and each keeps its own internal scrolling. */
+#view-bluetooth > .card.slim {
+  position: sticky; top: 60px; z-index: 6;   /* just below the sticky top bar */
+  background: var(--surface);
+  box-shadow: 0 6px 16px rgba(15, 25, 40, .10);
+}
+#view-bluetooth > .card.fill { height: 340px; min-height: 168px; overflow: hidden; }
+/* Системный журнал — та же прокручиваемая область событий, что на «Пультах». */
+#view-system .card.fill { height: 340px; min-height: 168px; overflow: hidden; }
+
+/* ---------- pills & badges ---------- */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+  border: 1px solid var(--line); color: var(--text-2); background: var(--surface-2);
+  white-space: nowrap;
+}
+.pill.ok { color: var(--ok); border-color: transparent; background: var(--ok-soft); }
+.pill.warn { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
+.pill.bad { color: var(--danger); border-color: transparent; background: var(--danger-soft); }
+.pill.info { color: var(--accent); border-color: transparent; background: var(--accent-soft); }
+/* "не видно" is a soft warning, not an error: a rose tint stays inside the page's
+ * muted palette while still reading instantly next to the green "на связи". */
+.pill.rose { color: var(--rose); border-color: transparent; background: var(--rose-soft); }
+
+/* ---------- buttons ---------- */
+.btn {
+  appearance: none; cursor: pointer; font: inherit; font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+  transition: background .15s, border-color .15s, color .15s;
+  white-space: nowrap;
+}
+.btn:hover { background: var(--surface-2); border-color: var(--accent); color: var(--accent); }
+.btn:active { transform: translateY(1px); }
+.btn svg { width: 15px; height: 15px; }
+/* Иконка полноэкранного режима крупнее остальных (≈+35%) — иначе плохо читается. */
+.btn .ico-fs { width: 20px; height: 20px; }
+#logicFullscreen { padding: 4px 8px; }
+/* Кнопки «Скрыть» на СИМ-странице: глаз + трубка, чтобы сразу читалось
+ * «скрыть номера». Чуть меньше основного размера, иначе кнопка широкая. */
+.btn .ico-eye, .btn .ico-phone { width: 13px; height: 13px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+.btn.ghost:hover { background: var(--surface-2); color: var(--accent); }
+.btn.small { padding: 5px 10px; font-size: 12.5px; border-radius: 6px; }
+.btn.danger { color: var(--danger); border-color: var(--line-strong); }
+.btn.danger:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn .spinner { width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+.toolbar .sep { flex: 1; }
+
+/* ---------- traffic light ---------- */
+.light { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+/* Horizontal, compact tile: icon, name and status on one line, ~half the height
+ * of the old stacked panel. */
+.light-panel {
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; padding: 5px 10px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--text-3);
+  transition: background .18s, border-color .18s, color .18s, box-shadow .18s;
+}
+.light-panel svg { width: 16px; height: 16px; opacity: .5; transition: opacity .18s; flex: 0 0 auto; }
+.light-panel .lt-name { font-weight: 700; letter-spacing: 1.1px; font-size: 12.5px; }
+.light-panel .lt-sub { font-size: 11px; color: var(--text-3); min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.light-panel::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--line); transition: background .18s; }
+.light-panel.flash { color: #fff; }
+.light-panel.flash svg { opacity: 1; }
+.light-panel.flash::after { background: rgba(255, 255, 255, .65); }
+.light-panel.flash.open { background: var(--ok); border-color: var(--ok); box-shadow: 0 8px 24px rgba(18, 145, 90, .35); }
+.light-panel.flash.close { background: var(--danger); border-color: var(--danger); box-shadow: 0 8px 24px rgba(214, 69, 69, .35); }
+.light-panel.flash.stop { background: var(--warn); border-color: var(--warn); box-shadow: 0 8px 24px rgba(217, 134, 0, .35); }
+.light-panel.flash .lt-sub { color: rgba(255, 255, 255, .85); }
+
+/* ---------- table ---------- */
+.table-wrap { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+thead th {
+  text-align: left; font-weight: 600; font-size: 10.5px; letter-spacing: .6px;
+  text-transform: uppercase; color: var(--text-3);
+  padding: 5px 10px; background: var(--surface-2);
+  border-bottom: 1px solid var(--line); white-space: nowrap;
+  position: sticky; top: 0; z-index: 1;
+}
+tbody td { padding: 5px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--surface-2); }
+.dev-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dev-name b { font-weight: 600; }
+.dev-name span { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.addr { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
+
+.signal { display: inline-flex; align-items: flex-end; gap: 3px; height: 16px; margin-right: 7px; }
+.signal i { display: block; width: 4px; border-radius: 2px; background: var(--line-strong); height: 40%; }
+.signal i:nth-child(2) { height: 60%; }
+.signal i:nth-child(3) { height: 80%; }
+.signal i:nth-child(4) { height: 100%; }
+.signal[data-level="1"] i:nth-child(-n+1),
+.signal[data-level="2"] i:nth-child(-n+2),
+.signal[data-level="3"] i:nth-child(-n+3),
+.signal[data-level="4"] i:nth-child(-n+4) { background: var(--ok); }
+.signal[data-level="1"] i:nth-child(-n+1) { background: var(--danger); }
+.signal[data-level="2"] i:nth-child(-n+2) { background: var(--warn); }
+
+/* Bars + level text, used in the device table and in the pairing dialog. */
+.signal-wrap { display: inline-flex; align-items: center; gap: 0; }
+.signal-wrap .pct { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
+/* Devices table: a sleeping remote keeps its last RSSI in the link table, so a
+ * dash is shown instead — an old number next to "не видно" read as a live
+ * measurement. */
+.rssi-cell { display: inline-flex; align-items: center; }
+.rssi-cell .pct { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
+.rssi-cell .dash { color: var(--text-3); letter-spacing: 1px; }
+/* Secondary line inside a table cell ("было 20 с назад"). */
+.cell-note { display: block; margin-top: 2px; font-size: 10.5px; color: var(--text-3); }
+.pick-item .signal-wrap { flex: 0 0 auto; }
+.air-box td .signal-wrap { margin-right: 0; }
+
+.battery { display: inline-flex; align-items: center; gap: 7px; }
+.battery .cell { position: relative; width: 32px; height: 14px; border: 1.5px solid var(--text-3); border-radius: 3px; padding: 1.5px; }
+.battery .cell::after { content: ""; position: absolute; right: -5px; top: 4px; width: 3px; height: 5px; background: var(--text-3); border-radius: 0 2px 2px 0; }
+.battery .cell i { display: block; height: 100%; border-radius: 1px; background: var(--ok); width: 0; }
+.battery.mid .cell i { background: var(--warn); }
+.battery.low .cell i { background: var(--danger); }
+.battery .pct { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
+
+.actions { display: flex; gap: 6px; justify-content: flex-end; }
+.btn-icon {
+  appearance: none; cursor: pointer; border: 1px solid var(--line);
+  width: 30px; height: 30px; border-radius: 6px;
+  display: inline-grid; place-items: center;
+  background: var(--surface); color: var(--text-3);
+}
+.btn-icon:hover { color: var(--accent); border-color: var(--accent); }
+.btn-icon svg { width: 14px; height: 14px; }
+.btn-icon.danger:hover { color: var(--danger); border-color: var(--danger); }
+
+.empty-row td { text-align: center; color: var(--text-3); padding: 30px 14px; font-size: 12.5px; }
+.note {
+  font-size: 12px; color: var(--text-3);
+  border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px;
+}
+.note code { font-family: var(--mono); font-size: 11.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+.note.warn { color: var(--danger); border-top-color: var(--danger); }
+
+/* ---------- forms ---------- */
+.field { display: grid; gap: 4px; margin-bottom: 9px; align-content: start; }
+.field label { font-size: 11.5px; color: var(--text-2); font-weight: 500; }
+.field .help { font-size: 11px; color: var(--text-3); }
+.pw-wrap { display: flex; align-items: center; gap: 5px; }
+.pw-wrap input { flex: 1 1 auto; min-width: 0; }
+.pw-eye { flex: 0 0 auto; width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; }
+.pw-eye svg { width: 16px; height: 16px; }
+.pw-eye:hover { color: var(--accent); border-color: var(--accent); }
+input[type="text"], input[type="password"], select, textarea {
+  font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  padding: 6px 9px; width: 100%; outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+input:disabled, select:disabled { opacity: .55; background: var(--surface-2); }
+textarea { min-height: 60px; font-family: var(--mono); font-size: 12.5px; }
+textarea.invalid { color: var(--danger); border-color: var(--danger); }
+input.invalid { color: var(--danger); border-color: var(--danger); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+
+/* The chart card stretches to the height of its row, so the canvas fills it
+ * instead of leaving an empty strip under the plot. */
+.card.chart-card { display: flex; flex-direction: column; }
+.card.chart-card canvas.chart { flex: 1 1 auto; height: auto; min-height: 120px; width: 100%; }
+/* ---------- modal ---------- */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(15, 25, 40, .45);
+  display: none; align-items: center; justify-content: center; padding: 20px;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  width: min(560px, 100%); max-height: calc(100vh - 60px); overflow: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(15, 25, 40, .3);
+  /* A flex item defaults to min-width:auto, so wide rows pushed the dialog past
+   * the screen edge and the buttons were clipped. */
+  min-width: 0;
+  box-sizing: border-box;
+}
+.modal.dragging { box-shadow: 0 30px 70px rgba(15, 25, 40, .45); }
+.modal header {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 18px; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; background: var(--surface); z-index: 1;
+  cursor: move; user-select: none; -webkit-user-select: none;
+  touch-action: none;   /* dragging with a finger must not scroll the page */
+}
+.modal header h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.modal header .addr { font-size: 12px; }
+.modal header .close { margin-left: auto; cursor: pointer; }
+/* minmax(0, 1fr): the single grid column must not grow to the widest child
+ * (the air table), otherwise the dialog becomes wider than the screen. */
+.modal .body { padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; min-width: 0; }
+.modal footer { display: flex; gap: 10px; justify-content: flex-end; padding: 14px 18px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--surface); }
+
+/* Phones: the dialog fills the width and every row may wrap, so the pairing
+ * button is never pushed out of the screen. */
+/* Phones: the dialog is a bottom sheet pinned to both edges, tables scroll
+ * inside their cards and nothing may widen the page. */
+@media (max-width: 720px) {
+  html, body { overflow-x: clip; }
+  .table-wrap { overflow-x: auto; }
+  .modal-backdrop { padding: 0; align-items: flex-end; }
+  .modal {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+    width: auto; max-width: none; min-width: 0;
+    max-height: 90dvh; border-radius: 14px 14px 0 0;
+    box-sizing: border-box;
+  }
+  .modal header { padding: 12px 12px; min-width: 0; }
+  .modal .body { padding: 12px; gap: 10px; min-width: 0; }
+  .modal footer { padding: 10px 12px; flex-direction: column-reverse; align-items: stretch; }
+  .modal footer .btn, .modal footer .btn.primary { width: 100%; min-width: 0; }
+  .pick-item { flex-wrap: wrap; row-gap: 6px; min-width: 0; }
+  .pick-item .meta { flex: 1 1 100%; min-width: 0; }
+  .pick-item .meta b, .pick-item .meta span { overflow-wrap: anywhere; }
+  .pick-item .btn { width: 100%; min-width: 0; }
+  .pick-item .signal-wrap { margin-left: 0; }
+  .modal .status-line { flex-wrap: wrap; }
+  .modal .note, .modal .hint-box { overflow-wrap: anywhere; }
+}
+
+.pick-list { display: grid; gap: 6px; max-height: 300px; overflow: auto; }
+.pick-item {
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 6px 10px; background: var(--surface);
+}
+.pick-item:hover { border-color: var(--accent); }
+.pick-item .meta { min-width: 0; flex: 1; }
+.pick-item .meta b { display: block; font-weight: 600; font-size: 12.5px; }
+.pick-item .meta span { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.pick-item .age { font-size: 11px; color: var(--text-3); flex: 0 0 auto; }
+.hint-box {
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-sm);
+  padding: 14px; text-align: center; color: var(--text-3); font-size: 12.5px;
+}
+/* Collapsible "everything in the air" view inside the pairing dialog. */
+.air-box { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 7px 10px; }
+.air-box > summary { cursor: pointer; font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 8px; list-style: none; }
+.air-box > summary::-webkit-details-marker { display: none; }
+.air-box > summary::before { content: "▸"; color: var(--text-3); }
+.air-box[open] > summary::before { content: "▾"; }
+.learn-row { display: grid; grid-template-columns: 132px 1fr auto; gap: 10px; align-items: end; }
+.status-line { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.status-line .spinner { width: 14px; height: 14px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+.alert { border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12.5px; }
+.alert.ok { background: var(--ok-soft); color: var(--ok); }
+.alert.bad { background: var(--danger-soft); color: var(--danger); }
+.alert.info { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- toasts ---------- */
+/* The container must never swallow clicks: it spans a screen corner and a stack
+ * of notifications used to cover the whole dashboard. */
+.toasts {
+  position: fixed; right: 18px; bottom: 18px; z-index: 80;
+  display: grid; gap: 10px; width: min(360px, calc(100vw - 36px));
+  pointer-events: none;
+}
+.toast {
+  background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: 8px; padding: 11px 14px; font-size: 13px;
+  box-shadow: 0 14px 40px rgba(15, 25, 40, .22);
+  pointer-events: auto;
+}
+.toast.ok { border-left-color: var(--ok); }
+.toast.bad { border-left-color: var(--danger); }
+.toast .t { font-weight: 600; margin-bottom: 2px; }
+.toast .m { color: var(--text-2); font-size: 12.5px; }
+
+/* ---------- charts ---------- */
+.chart-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
+/* The right-hand label sits above the right-hand scale, so each legend entry
+ * points at the axis it belongs to. */
+.chart-legend.between { justify-content: space-between; }
+.chart-legend.between span:last-child { text-align: right; }
+.chart-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+canvas.chart { width: 100%; height: 132px; display: block; }
+
+/* ---------- misc ---------- */
+.mono { font-family: var(--mono); }
+.muted { color: var(--text-2); }
+
+/* ---------- logic page ---------- */
+.lg-params { display: flex; gap: 10px; flex-wrap: wrap; }
+.lp { display: flex; align-items: center; gap: 6px; }
+.lp .lbl { font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.lp select, .lp input[type=number] {
+  padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--text); font-size: 12px;
+}
+.lp input[type=number] { width: 70px; }
+.lg-type, .lg-bsel, .lg-psel {
+  padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--text); font-size: 12px;
+}
+
+/* --- logic canvas --- */
+#logicAddType { width: 150px; max-width: 150px; min-width: 0; flex: 0 0 auto; }
+.lg-left { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; }
+/* Поле радиуса петли разворота R в панели «Логика» (правее полноэкранной). */
+.lg-r { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-3); }
+.lg-r input { width: 54px; padding: 3px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 11px; }
+.lg-stats { font-size: 12px; color: var(--text-2); margin-right: 10px; font-family: var(--mono); white-space: nowrap; text-transform: none; letter-spacing: 0; }
+#logicEditTitle { text-transform: none; letter-spacing: 0; }
+/* Страница «Логика» занимает высоту окна: холст тянется до низа, а нижняя
+ * панель параметров (когда блок выделен) забирает свою высоту. */
+#view-logic.active { display: flex; flex-direction: column; height: calc(100vh - 84px); }
+#view-logic > .card.slim { flex: 0 0 auto; }
+#view-logic > .card.lg-main { flex: 1 1 auto; min-height: 0; margin-top: 0; }
+#view-logic > .card.lg-edit { flex: 0 0 auto; }
+.lg-main { display: flex; align-items: stretch; gap: 10px; }
+.lg-palette {
+  flex: 0 0 200px; width: 200px; max-height: none; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  padding: 8px; transition: flex-basis .18s ease, width .18s ease;
+  display: flex; flex-direction: column;
+}
+.lg-palette.collapsed { flex-basis: 46px; width: 46px; padding: 4px; }.lg-pal-toggle {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 9px; margin-bottom: 6px; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-2); font: 13px/1.45 var(--sans); font-weight: 500;
+  text-align: left; cursor: pointer; flex: 0 0 auto;
+}
+.lg-pal-toggle svg { width: 17px; height: 17px; flex: 0 0 auto; opacity: .85; }
+.lg-pal-toggle:hover { background: var(--surface-2); color: var(--text); }
+.lg-pal-body { overflow-y: auto; }
+.lg-palette.collapsed .lg-pal-toggle { justify-content: center; padding: 7px 0; }
+.lg-palette.collapsed .lg-pal-toggle .nav-label,
+.lg-palette.collapsed .lg-gtxt,
+.lg-palette.collapsed .lg-sic,
+.lg-palette.collapsed .lg-stxt,
+.lg-palette.collapsed .lg-blk { display: none; }
+.lg-palette.collapsed .lg-ghead { justify-content: center; }
+.lg-pg, .lg-ghead { font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--accent); margin: 12px 0 6px; padding: 5px 9px; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 6px; display: flex; align-items: center; gap: 6px; }
+.lg-pg:first-child, .lg-ghead:first-child { margin-top: 0; }
+.lg-gic { display: inline-flex; color: var(--accent); }
+.lg-gic svg { width: 16px; height: 16px; }
+.lg-shead { font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text-3); margin: 8px 0 3px 6px; padding-left: 8px; border-left: 2px solid var(--line); display: flex; align-items: center; gap: 6px; }
+.lg-sic { display: inline-flex; width: 16px; justify-content: center; color: var(--text-2); }
+.lg-sic svg { width: 14px; height: 14px; }
+.lg-blk {
+  display: block; width: calc(100% - 14px); text-align: left; padding: 5px 8px; margin: 1px 0 1px 14px;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2);
+  color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.lg-blk:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.lg-run { color: var(--text-3); }
+.lg-stop { color: var(--text-3); }
+#logicRun.on .lg-run { color: #16a34a; display: inline-block; border-radius: 3px; animation: lgrun .5s linear infinite alternate; }
+#logicStop.on .lg-stop { color: #dc2626; }
+@keyframes lgrun { from { box-shadow: 0 0 0 0 rgba(22,163,74,0); } to { box-shadow: 0 0 0 4px rgba(22,163,74,.55); } }
+.lg-canvas {
+  position: relative; height: auto; overflow: auto; flex: 1 1 auto; min-width: 0;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2);
+}
+.lg-world { position: relative; width: 1600px; height: 900px; }
+/* Полноэкранный режим страницы «Логика»: остаются панель инструментов,
+ * библиотека и холст на всю высоту окна; сайдбар, верхний бар с плашками и
+ * панель параметров скрыты. Кнопка выхода — та же (logicFullscreen) и остаётся
+ * на месте. */
+body.lg-fs .sidebar, body.lg-fs .topbar { display: none; }
+body.lg-fs { padding-top: 0; }
+body.lg-fs .layout { display: block; }
+body.lg-fs main { max-width: none; }
+body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main 8+16 */
+.lg-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.lg-svg path.wire { fill: none; stroke: #3b82f6; stroke-width: 2; opacity: .5; pointer-events: none; }
+.lg-svg path.wire-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.lg-svg path.wire.on { stroke: #e5484d; opacity: 1; }
+.lg-svg path.wire.sel { stroke: #e5484d; stroke-width: 3; opacity: 1; }
+.lg-svg path.wire.analog { stroke: #22c55e; }
+.lg-svg path.wire.analog.on { stroke: #8b5cf6; opacity: 1; }
+/* Выделенная линия всегда красная (и аналоговая тоже), выше по специфичности. */
+.lg-svg path.wire.sel,
+.lg-svg path.wire.analog.sel { stroke: #e5484d; stroke-width: 3; opacity: 1; }
+.coeff { font-size: 11px; color: var(--text); font-family: var(--mono); }
+#httpTimeResult { align-self: center; margin-left: 8px; font-size: 12px; color: var(--text-2); font-family: var(--mono); }
+.dow-row { display: grid; grid-template-columns: repeat(4, auto); gap: 3px 6px; }
+.dow-head { font-size: 11px; color: var(--text-2); margin-bottom: 3px; }
+.dow { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--text-2); }
+.dow input { width: 13px; height: 13px; }
+.minsec { display: inline-flex; align-items: center; gap: 4px; }
+.minsec input { width: 56px; }
+.hint { font-size: 10px; color: var(--text-3); margin-left: 4px; }
+.lg-svg path.wire.tmp { stroke: var(--accent); stroke-dasharray: 6 4; opacity: 1; pointer-events: none; }
+.lg-svg .lg-x { pointer-events: all; cursor: pointer; }
+.lg-svg .lg-x circle { fill: #e5484d; }
+.lg-svg .lg-x text { fill: #fff; font-size: 12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+#logicBlocks { position: relative; z-index: 4; pointer-events: none; }
+.lg-block {
+  position: absolute; width: 168px; background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.12); user-select: none; cursor: grab;
+  pointer-events: auto;
+}
+.lg-block.scope { width: 280px; }
+.lg-block .scope-chart { width: 100%; height: 120px; display: block; }
+.lg-block .analyzer-chart { width: 100%; height: 174px; display: block; }
+/* У осциллографа/анализатора параметров в панели нет: пустой .lg-params
+ * добавлял 4+7 px и отодвигал график от заголовка. Убираем зазор ~втрое. */
+.lg-block.scope .lg-params:empty { padding: 0; }
+.lg-block.scope .head { padding-bottom: 5px; }
+.lg-block .scope-units { display: flex; gap: 8px; padding: 0 8px 0 24px; margin-bottom: 3px; }
+.lg-block .scope-units select { flex: 1; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
+.lg-block .scope-units input[type=number] { flex: 1; min-width: 0; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
+.lg-block .scope-units .sb-lbl { width: 26px; font-size: 10px; color: var(--text-3); line-height: 22px; }
+.lg-block .scope-bottom { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 6px; }
+.lg-block .scope-bottom .sb-legend { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.lg-block .scope-bottom .sb-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.lg-block .scope-bottom .sb-units { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.lg-block .scope-bottom .sb-units select { flex: 1; min-width: 0; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
+.lg-block .scope-bottom .sb-units select[data-scope-time] { flex: 0 0 50px; }
+.lg-block .scope-bottom .anl-freeze { display: flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; cursor: pointer; }
+.lg-block .scope-chnum { position: absolute; left: 3px; font-size: 10px; font-weight: 700; z-index: 4; pointer-events: none; }
+.lg-block.sel { border-color: var(--accent); }
+.lg-block .head {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  font-size: 12px; font-weight: 600; cursor: grab;
+}
+.lg-block .head .tname { color: var(--text-3); font-size: 10.5px; font-weight: 400; white-space: nowrap; }
+.lg-block .head .del { margin-left: auto; cursor: pointer; color: var(--text-3); }
+.lg-block .head .del:hover { color: #e5484d; }
+.lg-block .lg-name {
+  width: 100%; min-width: 0; padding: 2px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--surface-2);
+  color: var(--text); font-size: 12px;
+}
+.lg-block .lg-params { padding: 4px 8px 7px; display: flex; flex-direction: column; gap: 5px; }
+.lp { display: flex; align-items: center; gap: 6px; }
+.lp .lbl { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+/* Карточка резервного копирования: чекбоксы одним столбиком. */
+.bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
+.bk-list input { margin: 0; flex: 0 0 auto; }
+
+/* Карточки уведомлений: сетка чекбоксов событий и строка статуса. */
+.nt-events { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 2px 0 6px; }
+.nt-events label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-2); cursor: pointer; white-space: nowrap; }
+.nt-events input { margin: 0; }
+.nt-status { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+.nt-status b { color: var(--text); }
+
+.lp select, .lp input[type=number], .lp input[type=text] {
+  padding: 3px 5px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--text); font-size: 11.5px;
+}
+.lp input[type=number] { width: 60px; }
+.lp input[type=text] { width: 100%; min-width: 0; }
+.gp-row { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.gp-row .gpi { font-size: 9.5px; color: var(--text-3); width: 14px; text-align: right; }
+.gp-row input[type=number] {
+  padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--text); font-size: 10.5px; width: 50px;
+}
+.lg-port {
+  position: absolute; width: 15px; height: 15px; border-radius: 50%;
+  background: var(--line); border: 2px solid var(--surface);
+  cursor: crosshair; z-index: 4;
+}
+/* Невидимая зона захвата порта: радиус ~15 px вместо ~7,5 — легче зацепить
+ * вход/выход для протягивания связи (кружок визуально остаётся прежним). */
+.lg-port::before {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+}
+.lg-port.in { left: -9px; }
+.lg-port.out { right: -9px; }
+.lg-port.lvl0 { background: #3b82f6; }
+.lg-port.lvl1 { background: #e5484d; }
+.lg-port.inactive { background: var(--line); }
+.lg-port.analog { background: #22c55e; border-color: #15803d; }
+.lg-port.analog.lvl1 { background: #8b5cf6; border-color: #6d28d9; }
+.lg-port:hover, .lg-port.src { box-shadow: 0 0 0 3px rgba(59,130,246,.35); }
+.lg-port.pulsed { animation: lgflash .5s linear infinite alternate; }
+@keyframes lgflash { from { box-shadow: 0 0 0 0 rgba(229,72,77,0); } to { box-shadow: 0 0 0 4px rgba(229,72,77,.55); } }
+.faint { color: var(--text-3); }
+.hidden { display: none !important; }
+.nowrap { white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .layout { display: block; }
+  .nav-toggle { display: none; }
+  .sidebar {
+    position: static; width: auto; min-height: 0;
+    display: flex; gap: 6px; overflow-x: auto;
+    border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 10px;
+  }
+  .sidebar .group, .sidebar .foot { display: none; }
+  .nav-item { width: auto; white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; }
+  .nav-item.active { border-left: 0; border-bottom-color: var(--accent); }
+  main { padding: 14px 14px 32px; }
+  /* На мобильных игнорируем свёрнутое состояние: меню — горизонтальная лента с подписями */
+  .sidebar.collapsed { width: auto; flex: 0 0 auto; }
+  .sidebar.collapsed .nav-label,
+  .sidebar.collapsed .count { display: inline; }
+  .sidebar.collapsed .nav-item,
+  .sidebar.collapsed .nav-toggle { justify-content: flex-start; padding: 9px 11px; }
+}
+
+@media (max-width: 720px) {
+  .topbar { position: sticky; height: auto; flex-wrap: wrap; padding: 6px 12px; gap: 6px 12px; }
+  body { padding-top: 0; }
+  /* На узком экране высоту окна не растягиваем: холст и библиотека — как раньше. */
+  #view-logic.active { height: auto; }
+  body.lg-fs #view-logic.active { height: auto; }
+  #view-logic > .card.lg-main { flex: 0 0 auto; }
+  #view-logic .lg-canvas { height: 560px; }
+  #view-logic .lg-palette { max-height: 560px; }
+  .brand .sub { display: none; }   /* long subtitle overlaps the chips on a phone */
+  .brand > div:last-child { min-width: 0; overflow: hidden; }
+  .brand .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .light { grid-template-columns: 1fr; }
+  .light-panel { min-height: 46px; }
+  .learn-row { grid-template-columns: 1fr; }
+  .row2 { grid-template-columns: 1fr; }
+  /* The light stays pinned on wide screens only: on a phone it would eat the
+   * screen, so the page just scrolls normally there. */
+  #view-bluetooth > .card.slim { position: static; box-shadow: inherit; }
+  #view-bluetooth > .card.fill { max-height: none; }
+  #view-system .card.fill { max-height: none; }
+}
+
+/* ---------- phone layout: last word, must come after every base rule ------ */
+@media (max-width: 720px) {
+  html, body { overflow-x: clip; }
+  .table-wrap { overflow-x: auto; }
+
+
+
+  .modal-backdrop { padding: 0; align-items: flex-end; }
+  .modal {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+    width: auto; max-width: none; min-width: 0;
+    max-height: calc(100dvh - 20px); border-radius: 14px 14px 0 0;
+    box-sizing: border-box;
+  }
+  .modal header { padding: 12px; min-width: 0; }
+  .modal header > div { min-width: 0; }
+  .modal .body { padding: 12px; gap: 10px; min-width: 0; }
+  .modal footer {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    flex-direction: column-reverse; align-items: stretch;
+    position: sticky; bottom: 0; z-index: 2;
+    box-shadow: 0 -8px 20px rgba(15, 25, 40, .08);
+  }
+  .modal footer .btn { width: 100%; min-width: 0; }
+
+  .pick-item { flex-wrap: wrap; row-gap: 6px; min-width: 0; }
+  .pick-item .meta { flex: 1 1 100%; min-width: 0; }
+  .pick-item .meta b, .pick-item .meta span { overflow-wrap: anywhere; white-space: normal; }
+  .pick-item .signal-wrap { margin-left: 0; }
+  .pick-item .btn { width: 100%; min-width: 0; }
+  .pick-item > .pill { align-self: flex-start; }
+
+  .modal .status-line { flex-wrap: wrap; }
+  /* Pills are nowrap by design; a long status line would otherwise force the
+   * whole dialog wider than the phone. */
+  .modal .status-line .pill, .modal .toolbar .pill { white-space: normal; }
+  .modal .body > * { min-width: 0; }
+  .modal .note, .modal .hint-box { overflow-wrap: anywhere; }
+  .air-box table { font-size: 11px; }
+}
+/* ---------- SIM-модуль ---------- */
+/* Плашка состояния: цвет и левая полоса дают понять статус с одного взгляда. */
+.sim-banner {
+  display: flex; align-items: center; gap: 11px; flex-wrap: wrap;
+  padding: 9px 13px; margin-bottom: 10px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  min-width: 0;
+}
+.sim-banner .ico {
+  width: 34px; height: 34px; flex: 0 0 auto;
+  display: grid; place-items: center; border-radius: 9px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.sim-banner .ico svg { width: 20px; height: 20px; }
+.sim-banner .main { flex: 1 1 auto; min-width: 0; }
+.sim-banner .title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.sim-banner .hint { margin-top: 1px; font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
+.sim-banner .pill { margin-left: auto; }
+.sim-banner.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+.sim-banner.ok .ico { background: rgba(18, 145, 90, .14); color: var(--ok); }
+.sim-banner.ok .title { color: var(--ok); }
+.sim-banner.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.sim-banner.warn .ico { background: rgba(217, 134, 0, .14); color: var(--warn); }
+.sim-banner.warn .title { color: var(--warn); }
+.sim-banner.bad { border-left-color: var(--danger); background: var(--danger-soft); }
+.sim-banner.bad .ico { background: rgba(214, 69, 69, .14); color: var(--danger); }
+.sim-banner.bad .title { color: var(--danger); }
+
+/* Пять сегментов сигнала (net.bars), в отличие от четырёх в таблице пультов. */
+.sigbars { display: inline-flex; align-items: flex-end; gap: 3px; height: 14px; margin: 1px 0 2px; }
+.sigbars i { display: block; width: 5px; border-radius: 2px; background: var(--line-strong); height: 20%; }
+.sigbars i:nth-child(2) { height: 40%; }
+.sigbars i:nth-child(3) { height: 60%; }
+.sigbars i:nth-child(4) { height: 80%; }
+.sigbars i:nth-child(5) { height: 100%; }
+.sigbars[data-level="1"] i:nth-child(-n+1),
+.sigbars[data-level="2"] i:nth-child(-n+2),
+.sigbars[data-level="3"] i:nth-child(-n+3),
+.sigbars[data-level="4"] i:nth-child(-n+4),
+.sigbars[data-level="5"] i:nth-child(-n+5) { background: var(--ok); }
+.sigbars[data-level="1"] i:nth-child(-n+1) { background: var(--danger); }
+.sigbars[data-level="2"] i:nth-child(-n+2) { background: var(--warn); }
+.sim-bars-row { display: flex; align-items: center; gap: 9px; margin-top: 9px; font-size: 11.5px; }
+
+/* Подзаголовок внутри карточки: отделяет блок, не добавляя новой карточки. */
+.sim-sub {
+  margin: 12px 0 6px; padding-top: 9px;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px; font-weight: 600; letter-spacing: .7px;
+  text-transform: uppercase; color: var(--text-3);
+}
+
+/* Вертикальный список ссылок (загрузка утилиты и прошивок модема). */
+.link-list { display: grid; gap: 6px; }
+.link-list a {
+  display: block; padding: 7px 9px; border: 1px solid var(--line);
+  border-radius: 8px; color: var(--accent); font-size: 12.5px;
+  text-decoration: none; background: var(--surface-2);
+}
+.link-list a:hover { border-color: var(--accent); }
+
+/* Компактная таблица SMS: текст раскрывается через details. */
+.sms-table { max-height: 260px; overflow: auto; }
+.sms-table td { padding: 4px 9px; }
+
+/* Журнал вызовов: три строки, дальше прокрутка. */
+.call-log { max-height: 132px; overflow: auto; }
+.call-log td { padding: 3px 9px; font-size: 12px; }
+.call-log th { font-size: 11px; white-space: nowrap; }
+.call-log td.c { text-align: center; }
+.call-log td.r { text-align: right; }
+.sms-table tbody tr.unread td { background: rgba(217, 134, 0, .055); }
+.sms-new { margin-left: 6px; padding: 1px 6px; font-size: 10px; }
+.sms-ts { font-size: 11px; color: var(--text-3); }
+.sms-text { max-width: 560px; }
+.sms-text details > summary {
+  display: flex; align-items: baseline; gap: 6px;
+  list-style: none; cursor: pointer; min-width: 0;
+}
+.sms-text details > summary::-webkit-details-marker { display: none; }
+.sms-text details > summary::before { content: "▸"; flex: 0 0 auto; font-size: 10px; color: var(--text-3); }
+.sms-text details[open] > summary::before { content: "▾"; }
+.sms-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sms-full {
+  padding: 4px 0 2px 14px; font-size: 12px; color: var(--text-2);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* Журнал AT: моноширинный, tx/rx разного цвета, тёмная тема — на переменных. */
+.at-log {
+  height: 230px; overflow: auto;
+  padding: 6px 9px;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+}
+.at-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.at-line .at-time { flex: 0 0 62px; font-size: 9.5px; color: var(--text-3); }
+.at-line .at-dir { flex: 0 0 24px; font-size: 9.5px; letter-spacing: .5px; color: var(--text-3); }
+.at-line .at-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
+.at-line.tx .at-dir { color: var(--accent); }
+.at-line.tx .at-text { color: var(--accent); }
+.at-log .event-empty { padding: 4px 2px; }
+
+/* Ответ USSD и тело HTTP: многострочно, с ограничением высоты и прокруткой. */
+.ussd-out, .http-out {
+  margin: 8px 0 0; padding: 8px 10px;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.45;
+  white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2);
+  overflow: auto;
+}
+.ussd-out { min-height: 36px; max-height: 160px; }
+.http-out { max-height: 190px; }
+.http-meta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 7px; font-family: var(--mono); font-size: 11.5px; color: var(--text-3); }
+
+/* Проверка скорости интернета: компактный виджет. */
+.speed-result {
+  display: flex; flex-direction: column; gap: 3px; margin-top: 10px;
+  padding: 10px 12px; background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+.speed-big { font-family: var(--mono); font-size: 20px; font-weight: 600; color: var(--accent); }
+.speed-meta { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+
+@media (max-width: 720px) {
+  .sim-banner { align-items: flex-start; padding: 9px 11px; }
+  .sim-banner .pill { margin-left: 0; }
+  .sms-text { max-width: none; }
+  .at-log { height: 190px; }
+}
+/* ---------- SIM-модуль: правки после скриншотов ---------- */
+/* Фиксированная раскладка колонок: кнопки действий не уезжают за край
+ * карточки, а длинный текст SMS обрезается с многоточием (полный — details). */
+.sms-table table { table-layout: fixed; min-width: 620px; }
+.sms-table .sms-text { max-width: none; }
+.sms-table .sms-from, .sms-table .sms-ts {
+  overflow: hidden; text-overflow: ellipsis;
+}
+.sms-table .sms-from .sms-new { margin-left: 4px; }
+
+/* На телефоне четыре пункта меню должны влезать в строку без прокрутки. */
+@media (max-width: 560px) {
+  .sidebar { gap: 2px; padding: 6px 8px; }
+  .nav-item { padding-left: 8px; padding-right: 8px; font-size: 12.5px; }
+  .nav-item svg { width: 16px; height: 16px; }
+  .nav-item .count { margin-left: 4px; }
+}
+/* На очень узком экране иконки меню прячем: четыре подписи должны влезать. */
+@media (max-width: 480px) {
+  .nav-item svg { display: none; }
+  .nav-item { padding-left: 7px; padding-right: 7px; }
+  .sidebar { padding: 6px; }
+}
+/* ---------- Пины (GPIO) ---------- */
+.board-wrap { padding: 0 430px; }
+/* Картинка-распиновка: файл 762×868 не меняем, уменьшен только масштаб показа
+ * (980 → 392 px, в 2,5 раза); строки подписей позиционируются в процентах. */
+.board-photo { position: relative; margin: 0 auto; max-width: 517px; }
+.board-photo img { width: 100%; display: block; border-radius: 10px; border: 1px solid var(--line); }
+/* Слой поверх картинки: строки ставятся абсолютно по выноскам распиновки. */
+.pin-col { position: absolute; top: 0; height: 100%; width: 430px; pointer-events: none; }
+.pin-ov { position: absolute; display: flex; align-items: center; gap: 4px; height: 15px; transform: translateY(-50%); pointer-events: auto; }
+/* Ряды «прижаты» к картинке: слева точка у правого края, справа — у левого. */
+.pin-ov.left { right: 0; }
+.pin-ov.right { left: 0; }
+/* Подписи: цвет темы (чёрный на светлой, белый на тёмной), крупнее и жирнее;
+ * примечание из таблицы — чуть мельче. */
+.pin-lbl { font-size: 14px; line-height: 1; color: var(--text); font-weight: 700; min-width: 26px; }
+.pin-lbl .pin-note { font-size: 12px; font-weight: 400; }
+.pin-lbl .pin-sep { color: var(--text); font-weight: 400; }
+.pin-ov.left .pin-lbl { text-align: right; }
+.pin-ov.right .pin-lbl { text-align: left; }
+/* Точки состояния — как сигналы на «Логике»: цифровые 0 — синий, 1 — красный;
+ * аналоговый VBAT (GPIO35) — зелёный при 0, фиолетовый при >0. */
+.pin-level { width: 11px; height: 11px; border-radius: 50%; background: var(--line-strong); flex: 0 0 auto; }
+.pin-level.lvl0 { background: #3b82f6; }
+.pin-level.lvl1 { background: #e5484d; }
+.pin-level.analog { background: #22c55e; }
+.pin-level.analog.on { background: #8b5cf6; }
+.pin-ph { width: 30px; height: 15px; flex: 0 0 auto; }
+.pin-slot { height: 14px; display: flex; align-items: center; justify-content: center; }
+.pin-col.left { left: -430px; align-items: flex-end; }
+.pin-col.right { right: -430px; align-items: flex-start; }
+.pin-name { flex: 1 1 auto; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pin-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: 0 0 auto; }
+.pin-dot.on { background: var(--ok); box-shadow: 0 0 0 3px rgba(18, 145, 90, .16); }
+.pin-sw { width: 30px; height: 15px; border-radius: 8px; border: 1.5px solid #6b7483; background: #c6cdda; position: relative; cursor: pointer; flex: 0 0 auto; padding: 0; }
+.pin-sw.on { background: var(--ok); border-color: #0c6b43; }
+.pin-sw::after { content: ""; position: absolute; top: 1px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: left .12s; }
+.pin-sw.on::after { left: 15px; }
+.pin-pulse { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); cursor: pointer; flex: 0 0 auto; }
+.pin-row.ro .pin-name { color: var(--text-3); }
+.bt-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-2); margin-right: 8px; }
+@media (max-width: 900px) {
+  .board-wrap { padding: 0; }
+  .board-photo { width: 100%; }
+  .pin-col { display: none; }
+}
+</style>
+</head>

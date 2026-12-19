@@ -1,0 +1,4 @@
+{
+  "board": "esp32-wrover-b",
+  "target": "esp32"
+}

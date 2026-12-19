@@ -1,0 +1,96 @@
+# tcalldash — LilyGO T-Call V1.4: ESP32-WROVER-B, 4 MB flash, 8 MB PSRAM (quad)
+
+# ---- Partitions, console, CPU, PSRAM ----
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# The T-Call V1.4 in this kit carries an ESP32-D0WD rev v1.1 (checked with
+# esptool flash_id): REV_MIN_3 would make the image refuse to boot, so the
+# minimum stays at v1.0.
+CONFIG_ESP32_REV_MIN_1=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+# Large, long-lived buffers (modem snapshot, AT ring, the /api/modem document)
+# are placed in PSRAM: the internal DRAM has to fit the Wi-Fi + BLE stacks.
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+
+# ---- Wi-Fi ----
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16
+CONFIG_LWIP_MAX_SOCKETS=10
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=5840
+CONFIG_LWIP_TCP_WND_DEFAULT=5840
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=256
+
+# The SIM800L answer is polled from a page that also polls /api/status: keep
+# more header room and sockets than the defaults.
+CONFIG_LWIP_MAX_ACTIVE_TCP=16
+
+# ---- Time: lwIP SNTP keeps the clock; the page picks server/zone/period ----
+CONFIG_LWIP_SNTP_MAX_SERVERS=1
+CONFIG_LWIP_SNTP_UPDATE_DELAY=3600000
+CONFIG_LWIP_SNTP_STARTUP_DELAY=y
+CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY=5000
+
+# ---- Bluetooth: BLE via NimBLE ----
+# The ESP32 does have Bluetooth Classic hardware, but this firmware keeps the
+# BLE-only NimBLE stack of SysDash (one radio stack, verified behaviour).
+# Extended advertising is a BLE 5 feature the ESP32 does not have.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=y
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y
+CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
+CONFIG_BT_NIMBLE_SM_LEGACY=y
+CONFIG_BT_NIMBLE_SM_SC=y
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=6
+CONFIG_BT_NIMBLE_MAX_BONDS=8
+CONFIG_BT_NIMBLE_MAX_CCCDS=16
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=5120
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=256
+CONFIG_BT_NIMBLE_EXT_ADV=n
+
+# ---- FreeRTOS introspection used by the telemetry ----
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+
+# ---- Firmware identity ----
+CONFIG_APP_PROJECT_VER_FROM_CONFIG=y
+CONFIG_APP_PROJECT_VER="1.0.0"
+
+# The scan runs continuously; without this the host refuses every connect
+# with BLE_HS_EBUSY while the radio is listening (remotes took a minute).
+CONFIG_BT_NIMBLE_HOST_ALLOW_CONNECT_WITH_SCAN=y
+
+
+# ---- IRAM: FreeRTOS non-ISR functions into flash ----
+# Almost the whole IRAM is occupied by Wi-Fi + BLE + PSRAM cache libs. The
+# power-off button needs esp_deep_sleep_start (its rtc_sleep/sleep_modes code
+# must live in IRAM) - it did not fit (~3.3 KB overflow). Moving the non-ISR
+# FreeRTOS functions into flash frees up to 8 KB of IRAM; ISR-called functions
+# stay in IRAM.
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+
+CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY=y
+
+CONFIG_ESP_TLS_INSECURE=y
+
+# CONFIG_MBEDTLS_SSL_PROTO_TLS1_3 is not set
+
+CONFIG_MBEDTLS_SSL_VARIABLE_BUFFER_LENGTH=y
+
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y

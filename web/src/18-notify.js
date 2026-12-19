@@ -1,0 +1,208 @@
+/* tcalldash — страница «Система»: карточки уведомлений.
+ *
+ * Telegram-бот, почтовый клиент (SMTP) и MQTT-клиент. Поля и чекбоксы хранятся
+ * в NVS платы (GET/POST /api/notify); пароли — в type="password" и
+ * раскрываются кнопкой-глазом (.pw-eye, обработчик в 13-boot.js).
+ *
+ * События — те же, что у блока логики «Событие», плюс «Температура чипа»:
+ * бит i маски = NT_EVENTS[i]. Уведомление уходит при любом изменении
+ * состояния (появилось/пропало). Периодический отчёт (день/неделя/месяц
+ * в 12:00) и отчёт о перезагрузке (через 3 с) — как в примере проекта.
+ *
+ * Интерфейс отправки (select в каждой карточке): 0 — только Wi-Fi,
+ * 1 — Wi-Fi, при отказе резерв GPRS, 2 — только GPRS (модем SIM800L).
+ */
+'use strict';
+
+/* Названия событий — порядок совпадает с битами маски в notify.h. */
+var NT_EVENTS = [
+  'Питание от USB', 'Заряд АКБ', 'Время не установлено', 'Время не синхронизировано',
+  'Перезагрузка', 'WiFi соединение', 'Батарея ниже 3В', 'Модем питание',
+  'GPRS подключен', 'SIM готова', 'SIM зарегистрирована', 'Температура чипа'
+];
+
+/* Чекбоксы событий для карточки: ch = tg / em / mq, mask — биты с платы. */
+function ntEventsHtml(ch, mask) {
+  var h = '';
+  for (var i = 0; i < NT_EVENTS.length; i++) {
+    h += '<label title="' + NT_EVENTS[i] + '"><input type="checkbox" id="' + ch + 'Ev' + i + '"' +
+         ((mask & (1 << i)) ? ' checked' : '') + '> ' + NT_EVENTS[i] + '</label>';
+  }
+  return h;
+}
+
+/* Обратное: маска событий из отмеченных чекбоксов карточки. */
+function ntMask(ch) {
+  var m = 0;
+  for (var i = 0; i < NT_EVENTS.length; i++) {
+    var el = $(ch + 'Ev' + i);
+    if (el && el.checked) m |= (1 << i);
+  }
+  return m;
+}
+
+/* Строка статуса канала: текст + счётчик отправленных. */
+function ntStatusHtml(st) {
+  st = st || {};
+  return 'Статус: <b>' + esc(st.text || '—') + '</b>' +
+         (st.sent ? ' · отправлено: ' + st.sent : '');
+}
+
+/* Заполняет все поля карточек из ответа /api/notify (поля + статусы). */
+function notifyFill(d) {
+  var tg = d.tg || {}, em = d.em || {}, mq = d.mq || {}, tp = d.temp || {}, st = d.status || {};
+  $('tgToken').value = tg.token || '';
+  $('tgChat').value = tg.chat || '';
+  $('tgEnable').value = tg.enable ? '1' : '0';
+  $('tgPeriod').value = String(tg.period || 0);
+  $('tgLink').value = String(tg.link || 0);
+  $('tgEvents').innerHTML = ntEventsHtml('tg', tg.events || 0);
+
+  $('emHost').value = em.host || '';
+  $('emPort').value = em.port || 465;
+  $('emUser').value = em.user || '';
+  $('emPass').value = em.pass || '';
+  $('emFrom').value = em.from || '';
+  $('emTo').value = em.to || '';
+  $('emEnable').value = em.enable ? '1' : '0';
+  $('emPeriod').value = String(em.period || 0);
+  $('emLink').value = String(em.link || 0);
+  $('emEvents').innerHTML = ntEventsHtml('em', em.events || 0);
+
+  $('mqHost').value = mq.host || '';
+  $('mqPort').value = mq.port || 1883;
+  $('mqUser').value = mq.user || '';
+  $('mqPass').value = mq.pass || '';
+  $('mqClient').value = mq.client || '';
+  $('mqBase').value = mq.base || 'tcalldash';
+  $('mqEnable').value = mq.enable ? '1' : '0';
+  $('mqPeriod').value = mq.period_s || 0;
+  $('mqLink').value = String(mq.link || 0);
+  $('mqEvents').innerHTML = ntEventsHtml('mq', mq.events || 0);
+
+  /* Пороги температуры общие для всех каналов — показываем во всех карточках. */
+  var hi = tp.high || 75, lo = tp.low || 70;
+  ['tg', 'em', 'mq'].forEach(function (ch) {
+    $(ch + 'TempHi').value = hi;
+    $(ch + 'TempLo').value = lo;
+  });
+
+  $('tgStatus').innerHTML = ntStatusHtml(st.tg);
+  $('emStatus').innerHTML = ntStatusHtml(st.em);
+  $('mqStatus').innerHTML = ntStatusHtml(st.mq);
+}
+
+/* Загрузка конфигурации и статусов с платы; при первом вызове вешает обработчики. */
+function loadNotify() {
+  bindNotify();
+  fetchJSON('/api/notify').then(function (d) {
+    notifyFill(d);
+  }).catch(function () {});
+}
+
+/* Обработчики: «Сохранить» (JSON-телом) и «Тест» (POST ?ch=0|1|2). */
+var ntBound = false;
+function bindNotify() {
+  if (ntBound) return;
+  ntBound = true;
+  var names = { tg: 'Telegram', em: 'Почта', mq: 'MQTT' };
+  ['tg', 'em', 'mq'].forEach(function (ch) {
+    var save = $(ch + 'Save'), reset = $(ch + 'Reset'), test = $(ch + 'Test');
+    if (save) save.addEventListener('click', notifySave);
+    if (reset) reset.addEventListener('click', loadNotify);
+    if (test) test.addEventListener('click', function () {
+      if (ch === 'tg') notifyTest(0);
+      else if (ch === 'em') notifyTest(1);
+      else notifyTest(2);
+    });
+  });
+  /* Пороги температуры: правка в любой карточке дублируется в остальные,
+   * чтобы «Сохранить» из любой карточки записала одно и то же значение. */
+  ['tg', 'em', 'mq'].forEach(function (ch) {
+    ['TempHi', 'TempLo'].forEach(function (k) {
+      var el = $(ch + k);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        ['tg', 'em', 'mq'].forEach(function (o) {
+          var oe = $(o + k);
+          if (oe && oe !== el) oe.value = el.value;
+        });
+      });
+    });
+  });
+}
+
+/* Сохранение: собираем JSON всех трёх карточек и отправляем в /api/notify.
+ * Пороги температуры берём из карточки Telegram (они синхронизированы). */
+function notifySave() {
+  var cfg = {
+    tg: {
+      enable: Number($('tgEnable').value), link: Number($('tgLink').value),
+      period: Number($('tgPeriod').value), events: ntMask('tg'),
+      token: $('tgToken').value.trim(), chat: $('tgChat').value.trim()
+    },
+    em: {
+      enable: Number($('emEnable').value), link: Number($('emLink').value),
+      period: Number($('emPeriod').value), events: ntMask('em'),
+      host: $('emHost').value.trim(), port: Number($('emPort').value) || 465,
+      user: $('emUser').value.trim(), pass: $('emPass').value,
+      from: $('emFrom').value.trim(), to: $('emTo').value.trim()
+    },
+    mq: {
+      enable: Number($('mqEnable').value), link: Number($('mqLink').value),
+      events: ntMask('mq'), period_s: Number($('mqPeriod').value) || 0,
+      host: $('mqHost').value.trim(), port: Number($('mqPort').value) || 1883,
+      user: $('mqUser').value.trim(), pass: $('mqPass').value,
+      client: $('mqClient').value.trim(), base: $('mqBase').value.trim()
+    },
+    temp: {
+      high: Number($('tgTempHi').value) || 75,
+      low: Number($('tgTempLo').value) || 70
+    }
+  };
+  return fetch('/api/notify', {
+    method: 'POST', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify(cfg)
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (b) {
+      if (!r.ok || b.ok === false) throw new Error(b.error || ('HTTP ' + r.status));
+      toast('Уведомления', 'Настройки сохранены в NVS', 'ok');
+      loadNotify();
+    });
+  }).catch(function (e) {
+    toast('Не сохранено', e.message, 'bad');
+  });
+}
+
+/* Тест канала: сервер ставит сообщение в очередь, статус обновится позже. */
+function notifyTest(ch) {
+  var names = ['Telegram', 'Почта', 'MQTT'];
+  api('/api/notify/test', { ch: ch }).then(function () {
+    toast(names[ch], 'Тестовое сообщение в очереди', 'ok');
+    setTimeout(loadNotify, 2000);
+  }).catch(function (e) {
+    toast(names[ch], e.message, 'bad');
+  });
+}
+
+/* Плашки статусов уведомлений в шапке (SMTP / Telegram / MQTT).
+ * Данные приходят в /api/status (поле notify) и обновляются общим опросом.
+ * Цвет точки: зелёный — канал включён и настроен, жёлтый — не настроен,
+ * красный — последняя отправка не удалась (текст ошибки — в подсказке),
+ * серый — отправка выключена. */
+function notifyChips(st) {
+  var n = (st && st.notify) || {};
+  [['chipSmtp', 'em', 'SMTP'], ['chipTg', 'tg', 'Telegram'], ['chipMqtt', 'mq', 'MQTT']].forEach(function (a) {
+    var chip = $(a[0]), dot = $(a[0] + 'Dot'), txt = $(a[0] + 'Text');
+    if (!chip) return;
+    var s = n[a[1]] || {};
+    var stt = Number(s.state) || 0;
+    var cls = stt === 2 ? 'ok' : (stt === 3 ? 'bad' : (stt === 1 ? 'warn' : ''));
+    chip.className = 'chip' + (cls ? ' ' + cls : '');
+    if (dot) dot.className = 'dot' + (cls ? ' ' + cls : '');
+    if (txt) txt.textContent = a[2];
+    chip.title = a[2] + ': ' + (s.text || '—') +
+                 (s.sent ? ' · отправлено: ' + s.sent : '');
+  });
+}

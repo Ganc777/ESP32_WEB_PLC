@@ -1,0 +1,914 @@
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 9.6C3.4 6.9 7.2 5 12 5s8.6 1.9 8.6 4.6"/><path d="M5.9 12.4h12.2l1.7 6.6H4.2l1.7-6.6z"/><g fill="currentColor" stroke="none"><circle cx="8.9" cy="14.4" r="0.75"/><circle cx="12" cy="14.4" r="0.75"/><circle cx="15.1" cy="14.4" r="0.75"/><circle cx="8.9" cy="16.6" r="0.75"/><circle cx="12" cy="16.6" r="0.75"/><circle cx="15.1" cy="16.6" r="0.75"/></g></svg></div>
+    <div>
+      <div class="title" id="brandTitle">ESP32 WEB PLK</div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <span class="chip" id="chipLink" title="USB / питание (IP5306)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 7V2M15 7V2"/><path d="M6 13V8h12v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4Z"/></svg><span class="dot" id="chipLinkDot"></span><span id="chipLinkText">USB —</span></span>
+  <span class="chip" id="chipBt" title="Bluetooth"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg><span class="dot" id="chipBtDot"></span><span id="chipBtText">BT —</span></span>
+  <span class="chip" id="chipSim" title="SIM-карта"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 16v2M14 16v2"/></svg><span class="dot" id="chipSimDot"></span><span id="chipSimText">SIM —</span></span>
+  <span class="chip" id="chipWifi" title="Сеть Wi-Fi"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg><span class="dot" id="chipWifiDot"></span><span id="chipWifiText">Wi-Fi</span></span>
+  <span class="chip" id="chipSmtp" title="Почта (SMTP)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span class="dot" id="chipSmtpDot"></span><span id="chipSmtpText">SMTP</span></span>
+  <span class="chip" id="chipTg" title="Telegram бот"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg><span class="dot" id="chipTgDot"></span><span id="chipTgText">Telegram</span></span>
+  <span class="chip" id="chipMqtt" title="MQTT клиент"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a4 4 0 0 0 4-4V8"/></svg><span class="dot" id="chipMqttDot"></span><span id="chipMqttText">MQTT</span></span>
+  <button class="chip power-btn" id="chipPower" type="button" title="Выключить плату целиком (питание платы). Включение — кнопкой на плате"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg><span id="chipPowerText">Выключить</span></button>
+  <span class="chip mono" id="clock">--:--:--</span>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <button class="nav-toggle" id="navToggle" type="button" title="Свернуть/развернуть меню">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      <span class="nav-label" id="navToggleLabel">Скрыть меню</span>
+    </button>
+    <button class="nav-item active" data-view="system">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+      <span class="nav-label">Система</span>
+    </button>
+    <button class="nav-item" data-view="bluetooth">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>
+      <span class="nav-label">Пульты</span> <span class="count" id="btNavCount">0</span>
+    </button>
+    <button class="nav-item" data-view="sim">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 16v2M14 16v2"/></svg>
+      <span class="nav-label">SIM-модуль</span>
+    </button>
+    <button class="nav-item" data-view="gpio">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2"/></svg>
+      <span class="nav-label">Пины</span>
+    </button>
+    <button class="nav-item" data-view="logic" title="Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс.">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="7" height="5" rx="1"/><rect x="14" y="14" width="7" height="5" rx="1"/><path d="M10 7.5h4M7.5 10v4M7.5 14h6.5"/></svg>
+      <span class="nav-label">Логика</span>
+    </button>
+    <div class="foot">
+      <span class="pill ok">версия 2.51.3</span>
+      <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLK" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLK на GitHub (Ganc777)">© Ganc777</a>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ======================= SYSTEM ======================= -->
+    <section class="view active" id="view-system">
+      <div class="grid kpis" style="margin-bottom:10px">
+        <div class="card kpi">
+          <div class="label">Загрузка CPU</div>
+          <div class="value" id="kpiCpu">—<small> %</small></div>
+          <div class="bar" id="kpiCpuBar"><span></span></div>
+          <div class="hint" id="kpiCpuHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">Внутренняя память</div>
+          <div class="value" id="kpiRam">—</div>
+          <div class="bar" id="kpiRamBar"><span></span></div>
+          <div class="hint" id="kpiRamHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">PSRAM</div>
+          <div class="value" id="kpiPsram">—</div>
+          <div class="bar" id="kpiPsramBar"><span></span></div>
+          <div class="hint" id="kpiPsramHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">Температура чипа</div>
+          <div class="value" id="kpiTemp">—<small> °C</small></div>
+          <div class="bar" id="kpiTempBar"><span></span></div>
+          <div class="hint" id="kpiTempHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">Время работы</div>
+          <div class="value sm" id="kpiUptime">—</div>
+          <div class="hint" id="kpiUptimeHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">Время NTP</div>
+          <div class="value sm" id="kpiTime">—</div>
+          <div class="hint" id="kpiTimeHint">—</div>
+        </div>
+      </div>
+
+      <!-- One grid for the whole page: every card has the same width and the
+           rows fill left to right, top to bottom. -->
+      <div class="grid three">
+        <div class="card chart-card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4a2 2 0 0 1 2 2v10a4 4 0 1 1-4 0V6a2 2 0 0 1 2-2z"/><path d="M14 9v6"/></svg>Температура и загрузка CPU</h2>
+          <div class="chart-legend between">
+            <span><i style="background:#d98600"></i>CPU, °C</span>
+            <span><i style="background:#0a67c2"></i>CPU, %</span>
+          </div>
+          <canvas class="chart" id="chartTemp" height="150"></canvas>
+        </div>
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>Процессор</h2>
+          <div class="rows">
+            <div class="row"><span class="k">Модель</span><span></span><span class="v">ESP32-S3</span></div>
+            <div class="row"><span class="k">Частота</span><span></span><span class="v" id="cpuMhz">—</span></div>
+            <div class="row"><span class="k">Ядра</span><span></span><span class="v" id="cpuCores">—</span></div>
+            <div class="row"><span class="k">Ядро 0</span><div class="mini-bar"><span id="cpu0Bar"></span></div><span class="v" id="cpu0">—</span></div>
+            <div class="row"><span class="k">Ядро 1</span><div class="mini-bar"><span id="cpu1Bar"></span></div><span class="v" id="cpu1">—</span></div>
+            <div class="row"><span class="k">Задачи</span><span></span><span class="v" id="cpuTasks">—</span></div>
+            <div class="row"><span class="k">Температура</span><span></span><span class="v" id="cpuTemp">—</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v4M8 16v4M16 4v4M16 16v4M4 8h4M4 16h4M16 8h4M16 16h4"/></svg>Память</h2>
+          <div class="rows">
+            <div class="row"><span class="k">Heap всего</span><span></span><span class="v" id="memTotal">—</span></div>
+            <div class="row"><span class="k">Heap свободно</span><span></span><span class="v" id="memFree">—</span></div>
+            <div class="row"><span class="k">Минимум за сессию</span><span></span><span class="v" id="memMin">—</span></div>
+            <div class="row"><span class="k">Крупнейший блок</span><span></span><span class="v" id="memLargest">—</span></div>
+            <div class="row"><span class="k">Фрагментация</span><span></span><span class="v" id="memFrag">—</span></div>
+            <div class="row"><span class="k">PSRAM чип</span><span></span><span class="v" id="memPsramChip">—</span></div>
+            <div class="row"><span class="k">PSRAM heap всего</span><span></span><span class="v" id="memPsramTotal">—</span></div>
+            <div class="row"><span class="k">PSRAM свободно</span><span></span><span class="v" id="memPsramFree">—</span></div>
+          </div>
+          <div class="note">ESP32 адресует не более 4 МБ PSRAM; часть занимает статика (движок логики, журналы, буферы), остальное — heap. «PSRAM чип» — физический объём модуля.</div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>Wi-Fi соединение</h2>
+          <div class="rows">
+            <div class="row"><span class="k">Сеть</span><span></span><span class="v" id="wfSsid">—</span></div>
+            <div class="row"><span class="k">IP адрес</span><span></span><span class="v" id="wfIp">—</span></div>
+            <div class="row"><span class="k">Шлюз</span><span></span><span class="v" id="wfGw">—</span></div>
+            <div class="row"><span class="k">BSSID</span><span></span><span class="v" id="wfBssid">—</span></div>
+            <div class="row"><span class="k">Канал</span><span></span><span class="v" id="wfCh">—</span></div>
+            <div class="row"><span class="k">MAC</span><span></span><span class="v" id="wfMac">—</span></div>
+            <div class="row"><span class="k">Подключений</span><span></span><span class="v" id="wfCounts">—</span></div>
+            <div class="row" id="wfApRow" style="display:none"><span class="k">Точка доступа</span><span></span><span class="v" id="wfAp">—</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Bluetooth</h2>
+          <div class="rows">
+            <div class="row"><span class="k">Состояние</span><span></span><span class="v" id="btState">—</span></div>
+            <div class="row"><span class="k">Имя</span><span></span><span class="v" id="btName">—</span></div>
+            <div class="row"><span class="k">Адрес</span><span></span><span class="v" id="btAddr">—</span></div>
+            <div class="row"><span class="k">Сопряжено</span><span></span><span class="v" id="btBonded">—</span></div>
+            <div class="row"><span class="k">Связей</span><span></span><span class="v" id="btLinks">—</span></div>
+            <div class="row"><span class="k">Подписки дашборда</span><span></span><span class="v" id="btSubs">—</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M6 11v2"/></svg>Питание</h2>
+          <div class="rows">
+            <div class="row"><span class="k">Источник</span><span></span><span class="v" id="pwSrc">—</span></div>
+            <div class="row"><span class="k">Заряд</span><span></span><span class="v" id="pwCharge">—</span></div>
+            <div class="row"><span class="k">Аккумулятор</span><span></span><span class="v" id="pwVolt">—</span></div>
+            <div class="bar" id="pwBar"><span></span></div>
+            <div class="row"><span class="k">Уровень</span><span></span><span class="v" id="pwPct">—</span></div>
+            <div class="row"><span class="k">IP5306 · SYS_CTL0</span><span></span><span class="v" id="pwIp">—</span></div>
+            <div class="row"><span class="k">Boost · bit5</span><span></span><span class="v" id="pwBoost">—</span></div>
+            <div class="row"><span class="k">Keep-on · bit1</span><span></span><span class="v" id="pwKeep">—</span></div>
+          </div>
+          <div class="note">Напряжение ячейки через делитель 1:2 на GPIO35. Boost bit5 — включён ли 5В-преобразователь; Keep-on bit1 — не гаснуть при малой нагрузке. Источник и заряд определяются по битам IP5306 (0x70.3 зарядка, 0x71.3 заряд завершён).</div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16l4-9 4 9M6 13h4M16 7v10M13 10h6"/></svg>Прошивка</h2>
+          <div class="rows">
+            <div class="row"><span class="k">Версия</span><span></span><span class="v" id="fwVer">—</span></div>
+            <div class="row"><span class="k">ESP-IDF</span><span></span><span class="v" id="fwIdf">—</span></div>
+            <div class="row"><span class="k">Flash</span><span></span><span class="v" id="fwFlash">—</span></div>
+            <div class="row"><span class="k">Страница</span><span></span><span class="v" id="fwAsset">—</span></div>
+            <div class="row"><span class="k">Причина перезагрузки</span><span></span><span class="v" id="fwReset">—</span></div>
+            <div class="row"><span class="k">Загрузок</span><span></span><span class="v" id="fwBoots">—</span></div>
+          </div>
+        </div>
+
+        <div class="card" id="timeCardSlot">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Синхронизация времени
+            <span class="spacer"></span>
+            <span id="timeStatus" class="pill">—</span>
+          </h2>
+          <div class="rows compact">
+            <div class="row"><span class="k">Локальное время</span><span></span><span class="v" id="timeLocal">—</span></div>
+            <div class="row"><span class="k">Часовой пояс</span><span></span><span class="v" id="timeTz">—</span></div>
+            <div class="row"><span class="k">Сервер</span><span></span><span class="v" id="timeServer">—</span></div>
+            <div class="row"><span class="k">HTTP сервер (только HTTP)</span><span></span><span class="v" id="timeHttpServer">—</span></div>
+            <div class="row"><span class="k">Синхронизация</span><span></span><span class="v" id="timeLast">—</span></div>
+            <div class="row"><span class="k">Последняя от</span><span></span><span class="v" id="timeLastSource">—</span></div>
+            <div class="row"><span class="k">Следующая</span><span></span><span class="v" id="timeNext">—</span></div>
+            <div class="row"><span class="k">HTTP (резерв)</span><span></span><span class="v" id="timeHttpNext">через 3 суток</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid two" style="margin-top:14px">
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>Wi-Fi</h2>
+          <div class="field"><label for="setSsid">Сеть (SSID)</label><input type="text" id="setSsid" maxlength="32" title="Имя Wi-Fi-сети, к которой плата подключается как клиент. Хранится в NVS, смена применяется сразу"></div>
+          <div class="field"><label for="setPass">Пароль</label><div class="pw-wrap"><input type="password" id="setPass" maxlength="64" autocomplete="new-password" title="Пароль Wi-Fi-сети. Пусто — открытая сеть. Хранится в NVS платы"><button class="pw-eye" data-target="setPass" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="help">Пусто — открытая сеть. Хранится в NVS платы.</div></div>
+          <div class="field"><label for="setDhcp">Адрес</label>
+            <select id="setDhcp" title="DHCP — адрес выдаёт роутер; «Статический» — плата использует IP/маску/шлюз/DNS из полей ниже"><option value="0">Статический</option><option value="1">DHCP (автоматически)</option></select>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="setIp">IP</label><input type="text" id="setIp" maxlength="15" title="Статический IP-адрес платы в сети роутера, например 192.168.1.153"></div>
+            <div class="field"><label for="setMask">Маска</label><input type="text" id="setMask" maxlength="15" title="Маска подсети, обычно 255.255.255.0"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="setGw">Шлюз</label><input type="text" id="setGw" maxlength="15" title="Адрес шлюза (роутера), обычно 192.168.1.1"></div>
+            <div class="field"><label for="setDns">DNS</label><input type="text" id="setDns" maxlength="15" title="DNS-сервер; пусто — будет использован шлюз"></div>
+          </div>
+          <div class="sim-sub">Точка доступа (прямое подключение телефона)</div>
+          <div class="field"><label for="setApEnabled">Точка доступа</label>
+            <select id="setApEnabled" title="Включить SoftAP: телефон подключается к плате напрямую, без роутера"><option value="0">выключена</option><option value="1">включена</option></select>
+          </div>
+          <div class="field"><label for="setApSsid">SSID точки</label><input type="text" id="setApSsid" maxlength="32" placeholder="TCALL-XXXX" title="Имя сети точки доступа, которую видит телефон"></div>
+          <div class="field"><label for="setApPass">Пароль точки</label><div class="pw-wrap"><input type="password" id="setApPass" maxlength="64" autocomplete="new-password" placeholder="не менее 8 символов" title="Пароль точки доступа. Пусто — открытая сеть (не рекомендуется)"><button class="pw-eye" data-target="setApPass" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+          <div class="field"><label for="setApIp">Адрес DHCP сервера</label><input type="text" id="setApIp" maxlength="15" value="192.168.4.1" title="IP-адрес точки доступа (он же адрес DHCP-сервера). С телефона открывать http://этот-адрес. По умолчанию 192.168.4.1"></div>
+          <div class="note">Телефон подключается к SSID точки и открывает <b>http://адрес из поля «Адрес DHCP сервера»</b> (по умолчанию <b>192.168.4.1</b>, именно http). Адрес STA 192.168.x.x из сети точки недоступен; после смены адреса переподключите телефон.</div>
+          <div class="form-actions">
+            <button class="btn small primary" id="saveWifi" title="Сохранить Wi-Fi и точку доступа в NVS и применить: плата переподключится, точка перезапустится">Сохранить и применить</button>
+            <button class="btn small" id="resetWifi" title="Вернуть в поля текущие значения с платы, не сохраняя их">Вернуть текущие</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Время (NTP/HTTP)</h2>
+          <div class="field"><label for="setNtpEnabled">Синхронизация</label>
+            <select id="setNtpEnabled" title="Включить автоматическую синхронизацию часов по NTP"><option value="1">включена</option><option value="0">выключена</option></select>
+          </div>
+          <div class="field"><label for="setNtpServer">Сервер</label><input type="text" id="setNtpServer" maxlength="63" title="NTP-сервер, например pool.ntp.org"></div>
+          <div class="field"><label for="setHttpTimeUrl">HTTP сервер (только HTTP, не работает с HTTPS)</label>
+            <input type="text" id="setHttpTimeUrl" maxlength="127" title="HTTP-адрес, отдающий время (число unixtime или JSON с полем unixtime). Только простой HTTP — модем не умеет TLS/HTTPS.">
+          </div>
+          <div class="row2">
+            <div class="field"><label for="setTz">Часовой пояс</label><select id="setTz" title="Смещение часового пояса относительно UTC; применяется к отображению времени"></select></div>
+            <div class="field"><label for="setSyncMin">Периодичность</label>
+              <select id="setSyncMin" title="Как часто плата сверяет часы с NTP-сервером">
+                <option value="15">каждые 15 минут</option>
+                <option value="30">каждые 30 минут</option>
+                <option value="60">каждый час</option>
+                <option value="180">каждые 3 часа</option>
+                <option value="360">каждые 6 часов</option>
+                <option value="720">каждые 12 часов</option>
+                <option value="1440">раз в сутки</option>
+              </select>
+            </div>
+          </div>
+          <div class="row"><span class="k">Последняя синхронизация от</span><span></span><span class="v" id="lastSyncSource">—</span></div>
+          <div class="form-actions">
+            <button class="btn small primary" id="saveNtp" title="Сохранить настройки времени (NTP, часовой пояс, периодичность) в NVS платы">Сохранить</button>
+            <button class="btn small" id="syncNow" title="Сразу запросить время у NTP-сервера, не дожидаясь периода">Синхронизировать сейчас</button>
+          </div>
+          <div class="sim-sub">Время через модем (HTTP, резерв)</div>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small primary" id="saveHttpTime" title="Сохранить URL HTTP-источника времени">Сохранить</button>
+            <button class="btn small" id="httpTimeCheck" title="Проверить HTTP-источник времени через модем (только проверка, часы не устанавливает)">Проверить</button>
+            <span class="mono" id="httpTimeResult">—</span>
+          </div>
+          <div class="note" id="ntpStatus">—</div>
+          <div class="sim-sub">Ручная установка времени</div>
+          <div class="field"><label for="setTimeManual">Дата и время</label>
+            <input type="datetime-local" id="setTimeManual" step="1" title="Ручная установка часов, если сервисы времени недоступны. Такой ввод считается как «время не синхронизировано более 72 ч»">
+          </div>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small primary" id="timeSetManual" title="Установить часы вручную; время будет считаться несинхронизированным более 72 ч">Установить</button>
+          </div>
+        </div>
+
+        <!-- ============================================================
+             УВЕДОМЛЕНИЯ — три карточки: Telegram-бот, почта (SMTP), MQTT.
+             Поля и чекбоксы хранятся в NVS платы (/api/notify), пароли
+             скрыты точками и раскрываются кнопкой-глазом (как у Wi-Fi).
+             События — те же состояния, что у блока логики «Событие», плюс
+             температура чипа. Уведомление уходит при любом изменении
+             состояния (появилось/пропало), плюс периодический отчёт
+             (день/неделя/месяц в 12:00) и отчёт о перезагрузке (3 с).
+             Интерфейс отправки выбирается в каждой карточке:
+             Wi-Fi / Wi-Fi и при отказе GPRS / только GPRS (модем).
+             ============================================================ -->
+
+        <!-- ---------- Telegram-бот ---------- -->
+        <div class="card" id="cardTg">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Telegram бот</h2>
+          <div class="note">Сообщения отправляются через Telegram Bot API (HTTPS). Токен и Chat ID хранятся в NVS и не попадают в прошивку. Уведомление приходит при любом изменении выбранных событий, а также периодическим отчётом и отчётом о перезагрузке.</div>
+          <div class="row2">
+            <div class="field"><label for="tgToken">Bot Token</label><div class="pw-wrap"><input type="password" id="tgToken" maxlength="95" autocomplete="new-password" placeholder="123456789:AA..." title="Токен бота от @BotFather. Хранится в NVS платы"><button class="pw-eye" data-target="tgToken,tgChat" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="help">Получить у @BotFather</div></div>
+            <div class="field"><label for="tgChat">Chat ID</label><input type="password" id="tgChat" maxlength="23" autocomplete="off" class="mono" placeholder="123456789" title="ID чата получателя. Узнать у @userinfobot; не забудьте написать боту /start"><div class="help">Узнать у @userinfobot</div></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="tgEnable">Отправка включена</label><select id="tgEnable" title="Глобальный флаг отправки уведомлений в Telegram"><option value="0">нет</option><option value="1">да</option></select></div>
+            <div class="field"><label for="tgPeriod">Периодический отчёт</label><select id="tgPeriod" title="Периодический отчёт: нет / каждый день / по понедельникам / 1-го числа, в 12:00"><option value="0">нет</option><option value="1">день</option><option value="2">неделя</option><option value="3">месяц</option></select></div>
+          </div>
+          <div class="field"><label for="tgLink">Интерфейс отправки</label><select id="tgLink" title="Через какой канал отправлять: только Wi-Fi; Wi-Fi, а при его отказе — GPRS модема; только GPRS"><option value="0">Только Wi-Fi</option><option value="1">Wi-Fi, иначе GPRS</option><option value="2">Только GPRS</option></select></div>
+          <div class="field"><label>События для отправки</label><div class="nt-events" id="tgEvents"></div></div>
+          <div class="row2">
+            <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="tgTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="tgTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+          </div>
+          <div class="nt-status" id="tgStatus">Статус: —</div>
+          <div class="form-actions" style="margin-top:8px">
+            <button class="btn small primary" id="tgSave" type="button" title="Сохранить поля Telegram в NVS платы">Сохранить</button>
+            <button class="btn small" id="tgReset" type="button" title="Вернуть в поля значения с платы, не сохраняя их">Сбросить</button>
+            <button class="btn small" id="tgTest" type="button" title="Отправить тестовое сообщение (требует включённой отправки)">Отправить тестовое сообщение</button>
+          </div>
+          <div class="note" style="border:0;margin:6px 0 0;padding:0">Тест ставится в очередь; результат и ошибка видны в строке статуса после следующего обновления.</div>
+        </div>
+
+        <!-- ---------- Почта (SMTP) ---------- -->
+        <div class="card" id="cardEm">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Почтовый клиент (SMTP)</h2>
+          <div class="note">Письма отправляются напрямую через SMTP-сервер по SSL (implicit TLS, обычно порт 465). Провайдер по умолчанию — Mail.ru (smtp.mail.ru:465); для Mail.ru нужен «пароль для внешнего приложения», обычный пароль не подойдёт. Все поля хранятся в NVS.</div>
+          <div class="row2">
+            <div class="field"><label for="emHost">SMTP-сервер</label><input type="text" id="emHost" maxlength="63" class="mono" placeholder="smtp.mail.ru" title="SMTP-сервер, например smtp.mail.ru"></div>
+            <div class="field"><label for="emPort">Порт (465 — SSL)</label><input type="text" inputmode="numeric" id="emPort" maxlength="6" placeholder="465" title="Порт SMTP; для Mail.ru — 465 (SSL, implicit TLS)"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="emUser">Логин (email)</label><input type="password" id="emUser" maxlength="63" autocomplete="off" placeholder="user@mail.ru" title="Логин — полный адрес email"><div class="help">Обычно совпадает с адресом From</div></div>
+            <div class="field"><label for="emPass">Пароль (App Password)</label><div class="pw-wrap"><input type="password" id="emPass" maxlength="63" autocomplete="new-password" placeholder="******" title="Пароль для внешнего приложения (не обычный пароль!). Mail.ru: Настройки → Безопасность → Пароли для внешних приложений"><button class="pw-eye" data-target="emPass,emUser,emFrom,emTo" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="help">Хранится в NVS платы</div></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="emFrom">От кого (From)</label><input type="password" id="emFrom" maxlength="63" autocomplete="off" placeholder="user@mail.ru" title="Адрес отправителя (обычно совпадает с логином)"></div>
+            <div class="field"><label for="emTo">Кому (To)</label><input type="password" id="emTo" maxlength="63" autocomplete="off" placeholder="user@mail.ru" title="Адрес получателя"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="emEnable">Отправка включена</label><select id="emEnable" title="Глобальный флаг отправки уведомлений по Email"><option value="0">нет</option><option value="1">да</option></select></div>
+            <div class="field"><label for="emPeriod">Периодический отчёт</label><select id="emPeriod" title="Периодический отчёт: нет / каждый день / по понедельникам / 1-го числа, в 12:00"><option value="0">нет</option><option value="1">день</option><option value="2">неделя</option><option value="3">месяц</option></select></div>
+          </div>
+          <div class="field"><label for="emLink">Интерфейс отправки</label><select id="emLink" title="Через какой канал отправлять: только Wi-Fi; Wi-Fi, а при его отказе — GPRS модема; только GPRS"><option value="0">Только Wi-Fi</option><option value="1">Wi-Fi, иначе GPRS</option><option value="2">Только GPRS</option></select></div>
+          <div class="field"><label>События для отправки</label><div class="nt-events" id="emEvents"></div></div>
+          <div class="row2">
+            <div class="field"><label for="emTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="emTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="emTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="emTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+          </div>
+          <div class="nt-status" id="emStatus">Статус: —</div>
+          <div class="form-actions" style="margin-top:8px">
+            <button class="btn small primary" id="emSave" type="button" title="Сохранить поля почты в NVS платы">Сохранить</button>
+            <button class="btn small" id="emReset" type="button" title="Вернуть в поля значения с платы, не сохраняя их">Сбросить</button>
+            <button class="btn small" id="emTest" type="button" title="Отправить тестовое письмо (требует включённой отправки)">Отправить тестовое письмо</button>
+          </div>
+        </div>
+
+        <!-- ---------- MQTT-клиент ---------- -->
+        <div class="card" id="cardMq">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a4 4 0 0 0 4-4V8"/></svg>MQTT клиент</h2>
+          <div class="note">Состояние и события публикуются в MQTT-брокер (Mosquitto, Home Assistant и т.п.) в топик <b>&lt;база&gt;</b> (сейчас <b>tcalldash</b>); <b>&lt;база&gt;/availability</b> — LWT-топик (offline: соединение короткое, на одну отправку, публикация online не ведётся). GPRS-режим (модем SIM800L) пока заглушка — см. README. Адрес, логин и пароль хранятся в NVS.</div>
+          <div class="row2">
+            <div class="field"><label for="mqHost">MQTT-сервер</label><input type="text" id="mqHost" maxlength="63" class="mono" placeholder="192.168.1.100" title="IP или имя брокера"><div class="help">IP или имя брокера</div></div>
+            <div class="field"><label for="mqPort">Порт</label><input type="text" inputmode="numeric" id="mqPort" maxlength="6" placeholder="1883" title="Порт брокера (обычно 1883)"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="mqUser">Логин</label><input type="text" id="mqUser" maxlength="63" autocomplete="off" placeholder="не обязателен" title="Логин брокера; пусто — без авторизации"></div>
+            <div class="field"><label for="mqPass">Пароль</label><div class="pw-wrap"><input type="password" id="mqPass" maxlength="63" autocomplete="new-password" placeholder="******" title="Пароль брокера; пусто — без авторизации"><button class="pw-eye" data-target="mqPass" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="mqClient">Client ID</label><input type="text" id="mqClient" maxlength="39" class="mono" placeholder="tcalldash" title="Идентификатор клиента; пусто — tcalldash"></div>
+            <div class="field"><label for="mqBase">База топиков</label><input type="text" id="mqBase" maxlength="47" class="mono" placeholder="tcalldash" title="База топиков: &lt;база&gt;/status, &lt;база&gt;/event, &lt;база&gt;/availability"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="mqEnable">Отправка включена</label><select id="mqEnable" title="Глобальный флаг публикации в MQTT"><option value="0">нет</option><option value="1">да</option></select></div>
+            <div class="field"><label for="mqPeriod">Период статуса, с</label><input type="text" inputmode="numeric" id="mqPeriod" maxlength="6" placeholder="60" title="Период публикации &lt;база&gt;; 0 — только по событию"></div>
+          </div>
+          <div class="field"><label for="mqLink">Интерфейс отправки</label><select id="mqLink" title="Через какой канал отправлять: только Wi-Fi; Wi-Fi, а при его отказе — GPRS модема; только GPRS"><option value="0">Только Wi-Fi</option><option value="1">Wi-Fi, иначе GPRS</option><option value="2">Только GPRS</option></select></div>
+          <div class="field"><label>События для публикации</label><div class="nt-events" id="mqEvents"></div></div>
+          <div class="row2">
+            <div class="field"><label for="mqTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="mqTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="mqTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="mqTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+          </div>
+          <div class="nt-status" id="mqStatus">Статус: —</div>
+          <div class="form-actions" style="margin-top:8px">
+            <button class="btn small primary" id="mqSave" type="button" title="Сохранить поля MQTT в NVS платы">Сохранить</button>
+            <button class="btn small" id="mqReset" type="button" title="Вернуть в поля значения с платы, не сохраняя их">Сбросить</button>
+            <button class="btn small" id="mqTest" type="button" title="Опубликовать тестовое сообщение (требует включённой отправки)">Отправить тестовое сообщение</button>
+          </div>
+        </div>
+
+        <!-- ---------- Резервное копирование ---------- -->
+        <div class="card" id="cardBackup">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>Резервное копирование и обновление</h2>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small primary" id="bkSave" type="button" title="Сохранить выбранную конфигурацию платы в JSON-файл на компьютере">Сохранить</button>
+            <button class="btn small" id="bkLoadBtn" type="button" title="Выбрать JSON-файл резервной копии и развернуть отмеченные разделы на плате">Восстановить</button>
+            <button class="btn small" id="otaBtn" type="button" title="Обновить прошивку по воздуху: выбрать .bin-файл, плата запишет его в резервный раздел и перезагрузится">Обновить</button>
+            <input type="file" id="bkFile" accept=".json,application/json" hidden>
+            <input type="file" id="otaFile" accept=".bin,application/octet-stream" hidden>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label>Выбор параметров для сохранения/восстановления:</label>
+            <div class="bk-list">
+              <label title="Пароли Wi‑Fi/точки доступа, APN (логин и пароль), токен и Chat ID Telegram, логин, от/кому и пароль почты, логин, пароль и Client ID MQTT, номера телефонов и тексты логических блоков"><input type="checkbox" id="bkSec" checked> Пароли, ID, ключи, логины, email и телефоны</label>
+              <label title="DHCP/статика, IP, шлюз, маска, DNS станции и IP точки доступа"><input type="checkbox" id="bkIp" checked> IP адрес (настройки подключения)</label>
+              <label title="SSID станции, включение и SSID точки доступа"><input type="checkbox" id="bkWifi" checked> Сеть WiFi</label>
+              <label title="Telegram: включение, интерфейс, периодический отчёт, события"><input type="checkbox" id="bkTg" checked> Телеграм</label>
+              <label title="Почта (SMTP): сервер, порт, логин, от/кому, включение, период, события"><input type="checkbox" id="bkEm" checked> Почта</label>
+              <label title="MQTT: сервер, порт, логин, база, период, события"><input type="checkbox" id="bkMq" checked> MQTT</label>
+              <label title="Логическая программа: блоки, связи и состояние «Программа запущена»"><input type="checkbox" id="bkLogic" checked> Логическая программа</label>
+              <label title="Регистрации пультов: адреса, имена и коды команд (BLE-пары не переносятся)"><input type="checkbox" id="bkDevs" checked> Пульты</label>
+              <label title="NTP, APN, GPRS, источник времени, HTTP-время, ссылка скорости, R петли, входы SIM, пороги температуры чипа"><input type="checkbox" id="bkMisc" checked> Прочие настройки (NTP, APN, GPRS, время, ссылки)</label>
+            </div>
+          </div>
+          <div class="note">Сохраняет в один JSON-файл отмеченные разделы конфигурации платы. «Восстановить» разворачивает такой файл обратно: неотмеченные разделы не изменяются, даже если они есть в файле; поля, которых нет в файле, тоже не меняют текущие значения.<br><b style="color:var(--warn)">Важно:</b> восстановленные параметры вступают в силу только после нажатия кнопки «Перезагрузить плату» в карточке «СБРОС»; до перезагрузки их можно скорректировать в карточках.<br><b style="color:var(--warn)">Обновление по воздуху (OTA):</b> кнопка «Обновить» — выбрать .bin-файл прошивки (например <code>Test_ESP32_WROVER_SIMmodule.bin</code> из папки сборки); плата запишет его в резервный раздел и перезагрузится. Не выключайте питание во время обновления. Если файл не подходит, обновление отменится и старая прошивка останется рабочей.<br><b>Что не сохраняется:</b> журнал событий и системный лог, телеметрия и графики, SMS в SIM, журнал звонков, счётчики загрузок, тема оформления (хранится в браузере) и сама прошивка. Регистрации пультов сохраняются, но сами BLE-пары (бонды) — нет: после восстановления пульты нужно сопрячь заново.</div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Тема<svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></h2>
+          <div class="field">
+            <label for="setTheme">Оформление</label>
+            <select id="setTheme" title="Цветовая тема интерфейса">
+              <option value="system">Системная (как в устройстве)</option>
+              <option value="light">Светлая</option>
+              <option value="dark">Тёмная</option>
+            </select>
+          </div>
+          <div class="note">Применяется сразу и сохраняется в этом браузере.</div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.8-6.6M3 4v4h4"/></svg>СБРОС</h2>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small primary" id="doReboot" title="Перезагрузить ESP32 (Wi-Fi/HTTP/модем перезапустятся)">Перезагрузить плату</button>
+            <button class="btn small danger" id="factoryReset" title="Вернуть Wi-Fi, NTP, APN и устройства к заводским значениям (сотрёт сопряжённые пульты)">Сбросить к заводским</button>
+          </div>
+          <div class="note" style="border:0;margin:0;padding:0">
+            Перезагрузка нужна только после ручных правок. Заводской сброс возвращает Wi-Fi, NTP
+            и таблицу устройств к значениям прошивки; сопряжённые устройства удаляются.
+          </div>
+        </div>
+
+        <div class="card fill span2">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Системный журнал<span class="spacer"></span><span class="pill event-count" title="Количество событий в журнале">0</span><label class="chk" title="Автоматически прокручивать к новым"><input type="checkbox" class="event-auto" checked>автопрокрутка</label><span class="head-actions"><button class="btn small event-download" title="Скачать журнал событий">Скачать</button><button class="btn small event-clear" title="Очистить журнал событий">Сбросить</button></span></h2>
+          <div class="event-list scroll">
+            <div class="event-empty">Событий пока нет</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= BLUETOOTH ======================= -->
+    <section class="view" id="view-bluetooth">
+      <div class="card slim" style="margin-bottom:10px">
+        <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8" y="3" width="8" height="18" rx="2"/><circle cx="12" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="16" r="1.6"/></svg>Светофор<span class="spacer"></span><span class="faint" id="lightHint" style="text-transform:none;letter-spacing:0;font-weight:400">вспышка 0,2 с</span></h2>
+        <div class="light" id="trafficLight">
+          <div class="light-panel" data-action="0">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12l4 4 10-9"/></svg>
+            <span class="lt-name">ОТКРЫТЬ</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+          <div class="light-panel" data-action="1">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            <span class="lt-name">ЗАКРЫТЬ</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+          <div class="light-panel" data-action="2">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+            <span class="lt-name">СТОП</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card fill" style="margin-bottom:10px">
+        <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="6" width="16" height="12" rx="3"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/></svg>Сопряжённые пульты
+          <span class="spacer"></span>
+          <span class="head-actions">
+            <span class="bt-toggle"><button class="pin-sw" id="btEnable" type="button" data-on="1" title="Bluetooth вкл/выкл"></button><span id="btEnableLabel">Bluetooth</span></span>
+            <button class="btn small primary" id="addDevice">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              Добавить пульт
+            </button>
+          </span>
+        </h2>
+        <div class="toolbar">
+          <span class="pill" id="btScanState">сканирование не выполнялось</span>
+          <span class="pill info" id="btOwnChip">плата: <b class="mono" id="btOwnName">—</b></span>
+          <span class="sep"></span>
+          <span class="pill" id="btPairedCount">0 сопряжено</span>
+          <span class="spacer"></span>
+
+        </div>
+        <div class="table-wrap scroll" id="btTableWrap">
+          <table id="btTable">
+            <thead>
+              <tr>
+                <th>Пульт</th>
+                <th>Состояние</th>
+                <th class="nowrap">Сигнал</th>
+                <th>Команды</th>
+                <th style="width:64px;text-align:right"></th>
+              </tr>
+            </thead>
+            <tbody id="btRows">
+              <tr class="empty-row"><td colspan="5">Пока нет сопряжённых пультов. Нажмите «Добавить пульт».</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="pairableWrap" class="hidden" style="margin-top:14px">
+          <h2 style="margin-bottom:10px">Готовы к сопряжению</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Устройство</th><th class="nowrap">Сигнал</th><th style="width:150px;text-align:right"></th></tr>
+              </thead>
+              <tbody id="pairableRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card fill span2">
+        <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Системный журнал<span class="spacer"></span><span class="pill event-count" title="Количество событий в журнале">0</span><label class="chk" title="Автоматически прокручивать к новым"><input type="checkbox" class="event-auto" checked>автопрокрутка</label><span class="head-actions"><button class="btn small event-download" title="Скачать журнал событий">Скачать</button><button class="btn small event-clear" title="Очистить журнал событий">Сбросить</button></span></h2>
+        <div class="event-list scroll">
+          <div class="event-empty">Событий пока нет</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= SIM ======================= -->
+    <section class="view" id="view-sim">
+      <div class="grid kpis" style="margin-bottom:10px">
+        <div class="card kpi">
+          <div class="label">Состояние модема</div>
+          <div class="value sm" id="kpiSimState">—</div>
+          <div class="hint" id="kpiSimStateHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">Сигнал</div>
+          <div class="value" id="kpiSimSignal">—</div>
+          <div class="sigbars" id="kpiSimBars" data-level="0"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="hint" id="kpiSimSignalHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">Оператор</div>
+          <div class="value sm" id="kpiSimOperator">—</div>
+          <div class="hint" id="kpiSimOperatorHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">SIM-карта</div>
+          <div class="value sm" id="kpiSimCard">—</div>
+          <div class="hint" id="kpiSimCardHint">—</div>
+        </div>
+        <div class="card kpi">
+          <div class="label">Батарея</div>
+          <div class="value" id="kpiSimBat">—</div>
+          <div class="bar" id="kpiSimBatBar"><span></span></div>
+          <div class="hint" id="kpiSimBatHint">—</div>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 8v3M12 13h.01"/></svg>Модем и питание<span class="spacer"></span><span class="pill" id="simPowerPill">—</span></h2>
+          <div class="rows compact">
+            <div class="row"><span class="k">Модель</span><span></span><span class="v" id="simModel">—</span></div>
+            <div class="row"><span class="k">Прошивка</span><span></span><span class="v" id="simFw">—</span></div>
+            <div class="row"><span class="k">IMEI</span><span></span><span class="v" id="simImei">—</span></div>
+            <div class="row"><span class="k">IMSI</span><span></span><span class="v" id="simImsi">—</span></div>
+            <div class="row"><span class="k">ICCID</span><span></span><span class="v" id="simIccid">—</span></div>
+            <div class="row"><span class="k">Питание</span><span></span><span class="v" id="simPowerState">—</span></div>
+          </div>
+          <div class="sim-sub">Пины</div>
+          <div class="rows compact two-col">
+            <div class="row"><span class="k">UART TX</span><span></span><span class="v" id="simPinTx">—</span></div>
+            <div class="row"><span class="k">UART RX</span><span></span><span class="v" id="simPinRx">—</span></div>
+            <div class="row"><span class="k">POWER</span><span></span><span class="v" id="simPinPower">—</span></div>
+            <div class="row"><span class="k">PWRKEY</span><span></span><span class="v" id="simPinPwrkey">—</span></div>
+            <div class="row"><span class="k">RST</span><span></span><span class="v" id="simPinRst">—</span></div>
+            <div class="row"><span class="k">BAT (ADC)</span><span></span><span class="v" id="simPinBat">—</span></div>
+            <div class="row"><span class="k">UART</span><span></span><span class="v" id="simPinBaud">—</span></div>
+            <div class="row"><span class="k">IP5306</span><span></span><span class="v" id="simIp5306">—</span></div>
+          </div>
+          <div class="sim-sub">Счётчики</div>
+          <div class="rows compact two-col">
+            <div class="row"><span class="k">Команд</span><span></span><span class="v" id="simCntCmds">—</span></div>
+            <div class="row"><span class="k">Ошибок</span><span></span><span class="v" id="simCntErrors">—</span></div>
+            <div class="row"><span class="k">Таймаутов</span><span></span><span class="v" id="simCntTimeouts">—</span></div>
+            <div class="row"><span class="k">Перезапусков</span><span></span><span class="v" id="simCntRestarts">—</span></div>
+          </div>
+          <div class="form-actions">
+            <button class="btn small" id="simPowerOn" data-sim-action type="button" title="Включить питание модема (GPIO23)">Включить</button>
+            <button class="btn small" id="simPowerOff" data-sim-action type="button" title="Выключить питание модема">Выключить</button>
+            <button class="btn small" id="simPowerRestart" data-sim-action type="button" title="Перезапустить модем (выкл → вкл)">Перезапуск</button>
+            <button class="btn small" id="simResetRst" data-sim-action type="button" title="Импульс RST (аппаратный сброс модема)">Сброс RST</button>
+            <button class="btn small primary" id="simRefresh" data-sim-action type="button" title="Перечитать состояние модема">Проверить</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20v-4M9 20v-8M14 20v-12M19 20V8"/></svg>Сеть и регистрация<span class="spacer"></span><span class="pill" id="simNetTechPill">—</span></h2>
+          <div class="rows compact">
+            <div class="row"><span class="k">Регистрация</span><span></span><span class="v" id="simNetReg">—</span></div>
+            <div class="row"><span class="k">LAC</span><span></span><span class="v" id="simNetLac">—</span></div>
+            <div class="row"><span class="k">CID</span><span></span><span class="v" id="simNetCid">—</span></div>
+            <div class="row"><span class="k">GPRS attach</span><span></span><span class="v" id="simNetAttach">—</span></div>
+            <div class="row"><span class="k">Роуминг</span><span></span><span class="v" id="simNetRoaming">—</span></div>
+            <div class="row"><span class="k">Оператор</span><span></span><span class="v" id="simNetOperator">—</span></div>
+            <div class="row"><span class="k">Технология</span><span></span><span class="v" id="simNetTech">—</span></div>
+            <div class="row"><span class="k">CSQ</span><span></span><span class="v" id="simNetCsq">—</span></div>
+            <div class="row"><span class="k">BER</span><span></span><span class="v" id="simNetBer">—</span></div>
+            <div class="row"><span class="k">Уровень</span><span></span><span class="v" id="simNetDbm">—</span></div>
+          </div>
+          <div class="sim-bars-row">
+            <span class="sigbars" id="simNetBars" data-level="0"><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="faint" id="simNetBarsHint">—</span>
+          </div>
+          <div class="note">CSQ 99 означает «нет сигнала». Уровень в плитке — 5 сегментов по значению <code>net.bars</code>.</div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>Прошивка модема<span class="spacer"></span><span class="pill" id="simFwPill">—</span></h2>
+          <div class="rows compact">
+            <div class="row"><span class="k">Модель</span><span></span><span class="v" id="simFwModel">—</span></div>
+            <div class="row"><span class="k">Прошивка</span><span></span><span class="v" id="simFwRev">—</span></div>
+          </div>
+          <div class="form-actions">
+            <button class="btn small primary" id="simFwUpdate" data-sim-action type="button">Мост UART (обновление)</button>
+          </div>
+          <div class="sim-sub">Обновление прошивки</div>
+          <div class="link-list">
+            <a href="https://drive.google.com/file/d/10vdCpkkIqNJgv__gS-UiqMGG8SjLcOAY/view?usp=sharing" target="_blank" rel="noopener">Утилита Flash_tool.exe</a>
+            <a href="https://letmeknow.fr/blog/132-tuto-update-firmware-sim8xx" target="_blank" rel="noopener">Прошивка SIM800L 1418B05 (вариант L24)</a>
+            <a href="https://github.com/Xinyuan-LilyGO/LilyGo-T-Call-SIM800/blob/master/doc/How%20to%20update%20firmware.md" target="_blank" rel="noopener">Инструкция обновления</a>
+          </div>
+          <div class="hint" style="margin-top:8px">Модуль — вариант <b>L24</b> (Revision …SIM800L24). Не прошивайте версией L16: они несовместимы. 1418B05 — последняя широко доступная; существует 1418B06 (добавляет HTTPS), но только на CSDN. Выход из моста — RESET.</div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>Журнал AT<span class="spacer"></span>
+            <span class="pill" id="simLogSeq" title="Счётчик logSeq">0</span>
+            <label class="chk" title="Автоматически прокручивать вниз"><input type="checkbox" id="simLogAuto" checked>автопрокрутка</label>
+            <span class="head-actions">
+              <button class="btn small" id="simLogClear" type="button">Очистить</button>
+            </span>
+          </h2>
+          <div class="toolbar" style="margin-bottom:8px">
+            <input id="simAtCmd" class="mono" placeholder="AT+CSQ" autocomplete="off" spellcheck="false" style="flex:1">
+            <button class="btn small primary" id="simAtSend" type="button" title="Отправить AT-команду модему напрямую">Отправить</button>
+          </div>
+          <div class="at-log scroll" id="simAtLog">
+            <div class="event-empty">Журнал пуст — модем ещё не обменивался командами</div>
+          </div>
+          <div class="note">Последние 64 строки обмена с модемом (<span class="mono">tx</span> — команды плате, <span class="mono">rx</span> — ответы). «Очистить» действует только в этой странице.</div>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>Звонки и USSD<span class="spacer"></span><button class="btn small" id="simCallMask" type="button" aria-label="Скрыть номера" title="Скрыть номера в журнале вызовов звёздочками и очистить поле набора"><svg class="ico-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ico-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></button></h2>
+          <div class="field"><label for="simCallInput">Номер для звонка</label><input type="text" id="simCallInput" inputmode="tel" maxlength="24" placeholder="+7 900 123-45-67"></div>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small primary" id="simCallDial" data-sim-action type="button" title="Позвонить на указанный номер">Позвонить</button>
+            <button class="btn small" id="simCallAnswer" data-sim-action type="button" title="Ответить на входящий звонок">Ответить</button>
+            <button class="btn small danger" id="simCallHangup" data-sim-action type="button" title="Сбросить текущий звонок">Сбросить</button>
+          </div>
+          <div class="status-line" style="margin-top:8px;flex-wrap:wrap">
+            <span class="pill" id="simCallState">—</span>
+            <span class="mono" id="simCallCurrent">—</span>
+            <span class="faint" id="simCallMinutes">0 мин</span>
+          </div>
+          <div class="sim-sub">Журнал вызовов</div>
+          <div class="table-wrap call-log">
+            <table>
+              <thead>
+                <tr><th>Дата</th><th>Время</th><th>Номер</th><th class="c">Напр.</th><th class="r">Разговор</th></tr>
+              </thead>
+              <tbody id="simCallRows">
+                <tr class="empty-row"><td colspan="5">Вызовов пока не было</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sim-sub">USSD-запрос</div>
+          <div class="field"><label for="simUssdCode">Код</label><input type="text" id="simUssdCode" maxlength="64" value="*100#"></div>
+          <div class="form-actions">
+            <button class="btn small" id="simUssdSend" data-sim-action type="button" title="Отправить USSD-код (например *100# — баланс)">Запрос</button>
+            <span class="pill" id="simUssdState">—</span>
+          </div>
+          <pre class="ussd-out" id="simUssdText">—</pre>
+        </div>
+
+        <div class="card">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>Интернет (APN)<span class="spacer"></span><span class="pill" id="simGprsState">—</span></h2>
+          <div class="field"><label for="simApn">Точка доступа (APN)</label><input type="text" id="simApn" maxlength="64" placeholder="internet"></div>
+          <div class="row2">
+            <div class="field"><label for="simApnUser">Логин</label><input type="text" id="simApnUser" maxlength="32" autocomplete="off"></div>
+            <div class="field"><label for="simApnPass">Пароль</label><div class="pw-wrap"><input type="password" id="simApnPass" maxlength="32" autocomplete="new-password"><button class="pw-eye" data-target="simApnPass" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+          </div>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small primary" id="simApnSave" data-sim-action type="button" title="Сохранить APN/логин/пароль в NVS платы">Сохранить</button>
+            <button class="btn small" id="simApnLoad" data-sim-action type="button" title="Загрузить сохранённый APN из NVS в поля">Загрузить</button>
+            <button class="btn small" id="simGprsUp" data-sim-action type="button" title="Подключить мобильный интернет. Состояние сохраняется — после перезагрузки плата подключится сама">Подключить</button>
+            <button class="btn small" id="simGprsDown" data-sim-action type="button" title="Отключить мобильный интернет">Отключить</button>
+          </div>
+          <div class="rows compact" style="margin-top:8px">
+            <div class="row"><span class="k">Состояние</span><span></span><span class="v" id="simGprsStateText">—</span></div>
+            <div class="row"><span class="k">IP-адрес</span><span></span><span class="v" id="simGprsIp">—</span></div>
+            <div class="row"><span class="k">Attach</span><span></span><span class="v" id="simGprsAttached">—</span></div>
+            <div class="row"><span class="k">Текущий APN</span><span></span><span class="v" id="simGprsApnCurrent">—</span></div>
+          </div>
+          <div class="field" style="margin-top:8px"><label for="simGprsCheck">Период проверки GPRS, мин</label>
+            <div class="toolbar" style="margin:0">
+              <input type="text" id="simGprsCheck" class="mono" inputmode="numeric" maxlength="4" value="5" style="flex:1">
+              <button class="btn small" id="simGprsCheckSave" data-sim-action type="button" title="Сохранить период в NVS и применить">Применить</button>
+            </div>
+            <div class="help" id="simGprsCheckNote">Проверка и переподключение GPRS выполняются автоматически раз в 5 мин: обрыв не виден снаружи, пока не потребуется передача данных.</div>
+          </div>
+          <div class="sim-sub">Проверка скорости интернета</div>
+          <div class="field"><label for="simSpeedUrl">Ссылка для замера</label>
+            <div class="toolbar" style="margin:0">
+              <input type="text" id="simSpeedUrl" class="mono" maxlength="120" placeholder="http://example.com/" autocomplete="off" spellcheck="false" style="flex:1">
+              <button class="btn small" id="simSpeedSave" data-sim-action type="button" title="Сохранить ссылку в NVS платы">Сохранить</button>
+            </div>
+          </div>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small primary" id="simSpeedTest" data-sim-action type="button" title="Скачать небольшой файл через модем и замерить скорость">Проверить скорость</button>
+            <span class="pill" id="simHttpState">—</span>
+          </div>
+          <div class="speed-result" id="simSpeedResult">
+            <span class="speed-big" id="simSpeedKbps">—</span>
+            <span class="speed-meta" id="simSpeedMeta">скачивается небольшой файл и замеряется время</span>
+          </div>
+        </div>
+
+        <div class="card span2">
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>SMS<span class="spacer"></span>
+            <span class="pill" id="simSmsUnread">—</span>
+            <span class="head-actions">
+              <button class="btn small" id="simSmsMask" type="button" aria-label="Скрыть номера" title="Скрыть номера отправителей SMS звёздочками и очистить поле получателя"><svg class="ico-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ico-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></button>
+              <button class="btn small" id="simSmsRefresh" data-sim-action type="button" title="Перечитать список SMS с SIM-карты">Обновить</button>
+              <button class="btn small danger" id="simSmsDeleteAll" data-sim-action type="button" title="Удалить все SMS с SIM-карты">Удалить все</button>
+            </span>
+          </h2>
+          <div class="toolbar">
+            <span class="pill" id="simSmsState">—</span>
+            <span class="pill info" id="simSmsUsed">—</span>
+            <span class="faint" id="simSmsKeepNote"></span>
+            <span class="sep"></span>
+            <span class="faint">нажмите на текст, чтобы раскрыть полностью</span>
+          </div>
+          <div class="table-wrap sms-table">
+            <table>
+              <colgroup>
+                <col style="width:44px">
+                <col style="width:186px">
+                <col style="width:130px">
+                <col>
+                <col style="width:170px">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th style="width:42px">№</th>
+                  <th class="nowrap">От кого</th>
+                  <th class="nowrap">Время</th>
+                  <th>Текст</th>
+                  <th style="width:150px;text-align:right"></th>
+                </tr>
+              </thead>
+              <tbody id="simSmsRows">
+                <tr class="empty-row"><td colspan="5">SMS ещё не загружены</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sim-sub">Отправка SMS</div>
+          <div class="field"><label for="simSmsTo">Номер получателя</label><input type="text" id="simSmsTo" inputmode="tel" maxlength="24" placeholder="+7 900 123-45-67"></div>
+          <div class="field"><label for="simSmsText">Текст сообщения</label><textarea id="simSmsText" rows="2" maxlength="480" placeholder="до 480 символов"></textarea></div>
+          <div class="note warn" id="simSmsTextWarn" hidden>Текст содержит кириллицу или не-ASCII символы — SMS не отправится: SIM800L в текстовом режиме их отклоняет. Используйте латиницу и цифры.</div>
+          <div class="form-actions">
+            <button class="btn primary" id="simSmsSend" data-sim-action type="button" title="Отправить SMS (только латиница/цифры)">Отправить</button>
+          </div>
+          <div class="note" id="simSmsSendNote">Отправка ставится в очередь модема; результат появится в состоянии выше.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= GPIO ======================= -->
+    <section class="view" id="view-gpio">
+      <div class="card">
+        <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v4M16 4v4M8 16v4M16 16v4M4 8h4M16 8h4M4 16h4M16 16h4"/></svg>Пины платы<span class="spacer"></span><span class="pill" id="gpioPill">опрос…</span>
+          <span class="pill" id="gpioBoost">IP5306 —</span>
+          <span class="pill" id="gpioBat">АКБ —</span>
+          <span class="head-actions"><button class="btn small" id="gpioRefresh" type="button">Обновить</button></span>
+        </h2>
+        <div class="board-wrap">
+          <div class="board-photo">
+            <img src="/assets/pinout-v2.jpg" alt="Распиновка AM-036 / T-Call V1.4">
+            <div class="pin-col left" id="gpioLeft"></div>
+            <div class="pin-col right" id="gpioRight"></div>
+          </div>
+        </div>
+        <div class="note">Переключайте пины и смотрите на реакцию платы: LED (GPIO13), модем (GPIO4/5/23),
+          UART (26/27), питание (23, 21/22 — I2C IP5306).</div>
+        <div class="note">Значения читаются с платы раз в секунду. IO35 — АЦП1 канал 7 (12 дБ, калибровка eFuse): АКБ → R42/R43 100к/100к → IO35, значит <b>Uакб = Uпина × 2,0 × 0,9766</b> (поправка по мультиметру). Пунктиром отмечены пины,
+          которые нельзя вести (только вход).</div>
+      </div>
+    </section>
+    <!-- ======================= LOGIC ======================= -->
+    <section class="view" id="view-logic">
+      <div class="card slim" style="margin-bottom:10px">
+        <h2 title="Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс."><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="7" height="5" rx="1"/><rect x="14" y="14" width="7" height="5" rx="1"/><path d="M10 7.5h4M7.5 10v4M7.5 14h6.5"/></svg>Логика
+          <span class="lg-left">
+            <button class="btn small" id="logicUndo" title="Отменить (Ctrl+Z)">↶</button>
+            <button class="btn small" id="logicRedo" title="Повторить">↷</button>
+            <button class="btn small" id="logicPaletteToggle" title="Показать/скрыть список блоков. Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс.">☰ Библиотека блоков</button>
+            <button class="btn small" id="logicFullscreen" title="Полноэкранный режим: только холст"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M3 9h14v10H3z" fill="currentColor" stroke="none"/></svg></button>
+            <label class="lg-r" title="Радиус петли связей (разворота провода) R, px; петля включается при |ΔY| &lt; 2R (5…200, хранится в NVS платы)"><span>R</span><input type="number" id="wireLoopR" min="5" max="200" step="1" value="30"></label>
+          </span>
+          <span class="spacer"></span>
+          <span class="lg-stats" id="logicStats" title="Использовано блоков и связей от физического лимита">Блоков 0/32 · Связей 0/64</span>
+          <span class="lg-stats" id="logicCycle" title="Расчётное время одного цикла выполнения всей схемы"></span>
+          <button class="btn small" id="logicRun" title="Запустить выполнение схемы (выходные пины начнут работать)"><span class="lg-run">▶</span> Пуск</button>
+          <button class="btn small" id="logicStop" title="Остановить схему (выходные пины освободятся)"><span class="lg-stop">■</span> Стоп</button>
+          <button class="btn small primary" id="logicSave" title="Сохранить схему в NVS — переживёт перезагрузку платы">Сохранить</button>
+          <button class="btn small danger" id="logicClear" title="Удалить всю схему и связи">Очистить</button>
+        </h2>
+      </div>
+
+      <div class="card lg-main">
+        <aside class="lg-palette" id="logicPalette">
+          <button class="lg-pal-toggle" id="logicPaletteToggle2" type="button" title="Скрыть/показать библиотеку блоков. Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс.">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            <span class="nav-label">Скрыть библиотеку</span>
+          </button>
+          <div class="lg-pal-body" id="logicPaletteBody"></div>
+        </aside>
+        <div class="lg-canvas" id="logicCanvas">
+          <div class="lg-world">
+            <svg class="lg-svg" id="logicSvg"></svg>
+            <div id="logicBlocks"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card lg-edit" id="logicEdit" style="display:none">
+        <h2 id="logicEditTitle">Параметры блока<span class="spacer"></span>
+          <button class="btn small" id="logicEditClose">✕</button></h2>
+        <div class="lg-params" id="logicEditBody"></div>
+      </div>
+    </section>
+    <!-- ======================= SETTINGS (moved to SYSTEM) ======================= -->
+  </main>
+</div>
+
+<!-- ======================= ADD / PAIR / LEARN ======================= -->
+<div class="modal-backdrop" id="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <header>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>
+      <div style="min-width:0">
+        <h3 id="mTitle">Добавить устройство</h3>
+        <div class="addr mono" id="mAddr">поиск устройств рядом</div>
+      </div>
+      <button class="btn-icon close" id="modalClose" title="Закрыть">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div class="body">
+      <!-- step 1: pick -->
+      <div id="stepPick">
+        <div class="status-line" style="margin-bottom:8px">
+          <span class="pill warn" id="pickScanState">сканирую постоянно</span>
+          <button class="btn small" id="pickRefresh" title="Перезапустить скан">Обновить</button>
+        </div>
+        <div class="pick-list" id="pickList"></div>
+        <div class="hint-box" id="pickEmpty">Ищу пульты рядом…</div>
+        <div class="note" id="pickNote">В списке все устройства в эфире. Те, что принимают подключение, можно сопрячь сразу; для остальных включите режим сопряжения. Отсортировано по уровню сигнала.</div>
+      </div>
+
+      <!-- step 2: pairing progress -->
+      <div id="stepPair" class="hidden">
+        <div class="status-line" id="pairLine"><span class="spinner"></span><span id="pairText">Сопряжение…</span></div>
+        <div class="alert bad hidden" id="pairError"></div>
+        <div class="note">Плата подключается и выполняет сопряжение (bond). На устройстве подтверждение обычно не требуется.</div>
+      </div>
+
+      <!-- step 3: learn commands -->
+      <div id="stepLearn" class="hidden">
+        <div class="alert ok" id="pairOk">Сопряжение выполнено — устройство запомнено.</div>
+        <div class="status-line" style="margin-bottom:8px">
+          <span class="pill" id="learnLink">проверяю связь…</span>
+          <span class="faint" style="font-size:12px">нажимайте кнопки, когда статус «на связи»</span>
+        </div>
+        <div class="field"><label for="mName">Название</label><input type="text" id="mName" maxlength="31" placeholder="Например, Ворота"></div>
+        <div class="learn-row">
+          <div class="field" style="margin:0"><label for="mOpen">Код «Открыть»</label><input type="text" id="mOpen" maxlength="190" readonly></div>
+          <div class="field" style="margin:0"><span class="help" id="learnHintOpen">&nbsp;</span></div>
+          <button class="btn" id="learnOpen" type="button">Записать</button>
+        </div>
+        <div class="learn-row">
+          <div class="field" style="margin:0"><label for="mClose">Код «Закрыть»</label><input type="text" id="mClose" maxlength="190" readonly></div>
+          <div class="field" style="margin:0"><span class="help" id="learnHintClose">&nbsp;</span></div>
+          <button class="btn" id="learnClose" type="button">Записать</button>
+        </div>
+        <div class="learn-row">
+          <div class="field" style="margin:0"><label for="mStop">Код «Стоп»</label><input type="text" id="mStop" maxlength="190" readonly></div>
+          <div class="field" style="margin:0"><span class="help" id="learnHintStop">&nbsp;</span></div>
+          <button class="btn" id="learnStop" type="button">Записать</button>
+        </div>
+        <div class="note" id="learnNote">Нажмите «Записать» рядом с полем и один раз нажмите нужную кнопку на пульте. Плата возьмёт первый пакет нажатия — именно он отличает кнопки друг от друга.</div>
+      </div>
+    </div>
+    <footer>
+      <button class="btn ghost danger" id="mDelete" type="button">Удалить</button>
+      <span style="flex:1"></span>
+      <button class="btn" id="mCancel">Отмена</button>
+      <button class="btn primary" id="mSave" disabled>Сохранить устройство</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>

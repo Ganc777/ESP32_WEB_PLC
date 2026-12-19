@@ -1,0 +1,2416 @@
+//==============================================================
+// tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
+// File    : logic_engine.c
+//--------------------------------------------------------------
+// Движок логики: evaluate_tick, все блоки, persist.
+//==============================================================
+#include "logic_engine.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "app_config.h"
+#include "driver/gpio.h"
+#include "driver/dac_oneshot.h"
+#include "esp_attr.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "eventlog.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+#include "power_ip5306.h"
+#include "sysinfo.h"
+#include "modem_sim800.h"
+#include "time_sync.h"
+#include "wifi_net.h"
+
+/* Контроллер синего светодиода находится в main.c; блоки OUTPUT на GPIO13 управляют им. */
+void led_set_base(bool on);
+
+static const char *TAG = "logic";
+
+#define NVS_NS        "logic"
+#define DELAY_CAP     (LOGIC_MAX_DELAY_MS / LOGIC_TICK_MS)   /* 400 */
+#define DELAY_WORDS   ((DELAY_CAP + 63) / 64)                /* 7 x 64 бит */
+#define TIMER_WORDS   ((LOGIC_MAX_TIMER_S + 63) / 64)        /* 57 x 64 бит */
+#define TIMER_TICKS   (1000 / LOGIC_TICK_MS)                 /* 200 тиков = 1 с */
+
+/* История задержки — это битовое кольцо: один бит на тик вместо одного байта. */
+static inline void delay_put(uint64_t *hist, uint16_t idx, uint8_t v)
+{
+    const uint16_t w = (uint16_t)(idx >> 6);
+    const uint16_t bit = (uint16_t)(idx & 63);
+    if (v) {
+        hist[w] |= (1ULL << bit);
+    } else {
+        hist[w] &= ~(1ULL << bit);
+    }
+}
+
+static inline uint8_t delay_get(const uint64_t *hist, uint16_t idx)
+{
+    return (uint8_t)((hist[idx >> 6] >> (idx & 63)) & 1ULL);
+}
+
+typedef struct {
+    logic_block_t blk;
+    uint8_t out[LG_MAX_OUT];
+    uint8_t in[LG_MAX_IN];
+    uint8_t prev_in[LG_MAX_IN];
+    uint8_t in_wired[LG_MAX_IN];
+    uint8_t peaked[LG_MAX_OUT];
+    uint32_t out_mv[LG_MAX_OUT];
+    uint32_t in_mv[LG_MAX_IN];
+    uint32_t smooth_mv;   /* сглаженное EMA значение АЦП для LG_ADC_IN */
+    uint8_t comp_state;
+    /* состояние по типам */
+    uint8_t  sr_q;
+    uint32_t counter;
+    uint64_t delay_hist[DELAY_WORDS];
+    uint16_t delay_head;
+    uint64_t timer_hist[TIMER_WORDS];
+    uint16_t timer_head;
+    uint16_t timer_tick;
+    uint8_t  gen_running;
+    uint32_t gen_phase;
+    uint32_t gen_count;
+    uint8_t  seq_running;
+    uint8_t  seq_step;
+    uint8_t  seq_dir;
+    uint32_t seq_phase;
+    int64_t rem_until_ms;
+    uint8_t  rem_state;
+    int64_t hangup_at_ms;
+    int64_t dtmf_until_ms;   /* CALL_IN: импульс «код DTMF совпал» */
+    /* Действия модема из логики (SMS_OUT / CALL_OUT). */
+    uint8_t  act_state;      /* 0 idle, 1 ждём готовности, 2 ждём результат, 3 ждём ответа, 4 пауза повтора */
+    uint8_t  act_kind;       /* 1 = SMS, 2 = звонок */
+    uint8_t  act_tries;      /* осталось попыток */
+    int64_t  act_deadline_ms;
+    uint32_t act_seq;        /* счётчик действий модема на момент запроса */
+    int64_t  act_retry_ms;   /* время следующей попытки */
+    int64_t  err_until_ms;   /* импульс «ошибка» */
+    int64_t  ok_until_ms;    /* импульс успеха (СМС отправлена / вызов состоялся) */
+    int64_t  nfn_until_ms;   /* импульс «сервис не настроен» (Текст в TG/EML) */
+    int64_t  rej_until_ms;   /* импульс «вызов отклонен» */
+    int64_t verify_at_ms;   /* крайний срок проверки LG_EVENT */
+    int64_t pid_integral;   /* интегральная сумма ПИД-аналогового (мВ·тик) */
+    int64_t lpf_state;      /* сглаженное значение фильтра инерции (×65536) */
+    uint32_t pid_bal_ticks; /* ПИД: тиков подряд в балансе (для антиспама журнала) */
+} bstate_t;
+
+static EXT_RAM_BSS_ATTR bstate_t      s_b[LOGIC_MAX_BLOCKS];
+static EXT_RAM_BSS_ATTR logic_wire_t  s_w[LOGIC_MAX_WIRES];
+static EXT_RAM_BSS_ATTR uint32_t      s_persist[LOGIC_MAX_BLOCKS];
+static volatile uint32_t s_eval_us;   /* длительность последнего evaluate_tick */
+static char s_call_dtmf[24];          /* принятые DTMF-коды текущего звонка */
+static volatile bool s_persist_dirty; /* состояние пульта/защёлки/календаря изменилось */
+static int64_t s_persist_last_us;     /* когда состояние последний раз писали в NVS */
+static EXT_RAM_BSS_ATTR uint32_t s_persist_obs[LOGIC_MAX_BLOCKS]; /* последние наблюдённые значения */
+static int64_t s_persist_chg_us;      /* когда состояние последний раз изменилось */
+static bool s_persist_chg_seen;       /* было ли уже изменение (для интервала) */
+static bool s_persist_blocked;        /* запись в NVS приостановлена (частые изменения) */
+static int s_persist_bad_blk = -1;    /* блок, из-за которого запись приостановлена */
+static bool s_cfg_dirty;              /* live-правка блоков ждёт записи в NVS */
+static int64_t s_cfg_dirty_us;        /* время последней live-правки блоков */
+/* Какие блоки ждут записи в NVS по отдельности (бит на блок): live-правка
+ * пишет только изменённый блок (~140 Б), а не весь массив (~4,5 КБ). */
+static uint8_t s_cfg_dirty_mask[(LOGIC_MAX_BLOCKS + 7) / 8];
+static bool s_boot_flag = true;       /* устанавливается один раз за загрузку, для LG_EVENT "reboot" */
+static int s_nb;
+static int s_nw;
+static volatile bool s_running;
+static SemaphoreHandle_t s_lock;
+static logic_sms_sender_t s_sms_sender;
+static logic_call_sender_t s_call_sender;
+static logic_hangup_sender_t s_hangup_sender;
+static logic_notify_sender_t s_notify_sender;
+static dac_oneshot_handle_t s_dac;
+
+/* ---- трасса приборов (осциллограф/анализатор) -------------------------- */
+static void lock(void);
+static void unlock(void);
+
+typedef struct {
+    uint8_t  active;
+    uint8_t  type;          /* LG_SCOPE или LG_ANALYZER */
+    uint16_t head;          /* куда писать следующий отсчёт */
+    uint16_t count;         /* сколько уже накоплено (<= LG_TRACE_MAX) */
+    int16_t *ch1;           /* осциллограф: канал 1 (мВ), PSRAM */
+    int16_t *ch2;           /* осциллограф: канал 2 (мВ), PSRAM */
+    uint8_t *dig;           /* анализатор: 4 бита на канал, PSRAM */
+} trace_t;
+
+static trace_t s_trace[LOGIC_MAX_BLOCKS];
+static uint32_t s_trace_tick;   /* делитель: пишем каждые LG_TRACE_MS/LOGIC_TICK_MS тиков */
+
+static void trace_free(void)
+{
+    for (int i = 0; i < LOGIC_MAX_BLOCKS; i++) {
+        if (s_trace[i].ch1) {
+            free(s_trace[i].ch1);
+        }
+        if (s_trace[i].ch2) {
+            free(s_trace[i].ch2);
+        }
+        if (s_trace[i].dig) {
+            free(s_trace[i].dig);
+        }
+        memset(&s_trace[i], 0, sizeof(s_trace[i]));
+    }
+}
+
+static void trace_alloc(void)
+{
+    trace_free();
+    int traced = 0;
+    for (int i = 0; i < s_nb && traced < LG_TRACE_BLOCKS; i++) {
+        const uint8_t t = s_b[i].blk.type;
+        if (t == LG_SCOPE) {
+            s_trace[i].ch1 = heap_caps_malloc(LG_TRACE_MAX * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+            s_trace[i].ch2 = heap_caps_malloc(LG_TRACE_MAX * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+            if (!s_trace[i].ch1 || !s_trace[i].ch2) {
+                free(s_trace[i].ch1);
+                free(s_trace[i].ch2);
+                memset(&s_trace[i], 0, sizeof(s_trace[i]));
+                continue;
+            }
+            s_trace[i].type = LG_SCOPE;
+            s_trace[i].active = 1;
+            traced++;
+        } else if (t == LG_ANALYZER) {
+            s_trace[i].dig = heap_caps_malloc(LG_TRACE_MAX, MALLOC_CAP_SPIRAM);
+            if (!s_trace[i].dig) {
+                memset(&s_trace[i], 0, sizeof(s_trace[i]));
+                continue;
+            }
+            s_trace[i].type = LG_ANALYZER;
+            s_trace[i].active = 1;
+            traced++;
+        }
+    }
+    s_trace_tick = 0;
+    if (traced) {
+        ESP_LOGI(TAG, "trace: %d прибор(ов) по %d отсчётов", traced, LG_TRACE_MAX);
+    }
+}
+
+/* Добавить отсчёт к трассе блока i (вызывается из evaluate_tick). */
+static void trace_append(int i)
+{
+    trace_t *tr = &s_trace[i];
+    if (!tr->active) {
+        return;
+    }
+    if (tr->type == LG_SCOPE) {
+        uint32_t a = s_b[i].in_mv[0];
+        uint32_t b = s_b[i].in_mv[1];
+        tr->ch1[tr->head] = (int16_t)(a > 32767 ? 32767 : a);
+        tr->ch2[tr->head] = (int16_t)(b > 32767 ? 32767 : b);
+    } else {
+        uint8_t v = 0;
+        for (int p = 0; p < 4; p++) {
+            if (s_b[i].in[p]) {
+                v |= (uint8_t)(1u << p);
+            }
+        }
+        tr->dig[tr->head] = v;
+    }
+    tr->head = (uint16_t)((tr->head + 1) % LG_TRACE_MAX);
+    if (tr->count < LG_TRACE_MAX) {
+        tr->count++;
+    }
+}
+
+int logic_trace_get(int index, int n, int16_t *ch1, int16_t *ch2, uint8_t *dig)
+{
+    if (index < 0 || index >= s_nb || n <= 0) {
+        return 0;
+    }
+    int got = 0;
+    lock();
+    trace_t *tr = &s_trace[index];
+    if (tr->active && tr->count) {
+        if (n > tr->count) {
+            n = tr->count;
+        }
+        if (n > LG_TRACE_MAX) {
+            n = LG_TRACE_MAX;
+        }
+        /* Кольцо: последние n отсчётов заканчиваются на head-1. */
+        int start = (tr->head - n + LG_TRACE_MAX) % LG_TRACE_MAX;
+        for (int k = 0; k < n; k++) {
+            int pos = (start + k) % LG_TRACE_MAX;
+            if (tr->type == LG_SCOPE) {
+                if (ch1) {
+                    ch1[k] = tr->ch1[pos];
+                }
+                if (ch2) {
+                    ch2[k] = tr->ch2[pos];
+                }
+            } else {
+                if (dig) {
+                    dig[k] = tr->dig[pos];
+                }
+            }
+        }
+        got = n;
+    }
+    unlock();
+    return got;
+}
+
+uint8_t logic_trace_type(int index)
+{
+    if (index < 0 || index >= s_nb) {
+        return 0;
+    }
+    lock();
+    const uint8_t t = (s_trace[index].active ? s_trace[index].type : 0);
+    unlock();
+    return t;
+}
+
+typedef struct {
+    int32_t nb, nw;
+    int32_t running;
+    logic_block_t blocks[LOGIC_MAX_BLOCKS];
+    logic_wire_t  wires[LOGIC_MAX_WIRES];
+} logic_cfg_t;
+
+/* ------------------------------------------------------------ вспомогательные функции типов */
+int logic_block_inputs(uint8_t type)
+{
+    switch (type) {
+    case LG_INPUT: case LG_OUTPUT: case LG_DELAY: case LG_NOT:
+    case LG_SEQUENCER: case LG_SMS_OUT: case LG_COMP: case LG_ANALOG_OUT:
+    case LG_CALL_OUT: case LG_CALL_IN: case LG_ANALOG_RAW: case LG_PID: case LG_DELAY_TIMER:
+    case LG_GRAPH: case LG_PID_A: case LG_LPF:
+    case LG_TG_OUT: case LG_EML_OUT:
+        return 1;
+    case LG_SCOPE:
+        return 2;   /* два аналоговых входа */
+    case LG_ANALYZER:
+        return 4;   /* четыре цифровых входа */
+    case LG_AND: case LG_OR: case LG_XOR: case LG_NAND: case LG_NOR:
+    case LG_SR: case LG_COUNTER: case LG_GENERATOR:
+        return 2;
+    case LG_ANALOG_MATH:
+        return 2;
+    case LG_SWITCH:
+        return 2;   /* два аналоговых входа */
+    case LG_SWITCH_D:
+        return 3;   /* два аналоговых входа + дискретный выбор */
+    case LG_DAC8:
+        return 8;
+    default:
+        return 0;
+    }
+}
+
+int logic_block_inputs_of(const logic_block_t *b)
+{
+    if (!b) {
+        return 0;
+    }
+    if (b->type == LG_AND || b->type == LG_OR || b->type == LG_XOR ||
+        b->type == LG_NAND || b->type == LG_NOR) {
+        int n = (int)b->a;
+        if (n < 2) {
+            n = 2;
+        }
+        if (n > LG_MAX_IN) {
+            n = LG_MAX_IN;
+        }
+        return n;
+    }
+    return logic_block_inputs(b->type);
+}
+
+int logic_block_outputs(uint8_t type)
+{
+    if (type == LG_SEQUENCER) {
+        return 4;
+    }
+    if (type == LG_PID) {
+        return 3;   /* нагрев, ошибка, сбалансирован */
+    }
+    if (type == LG_PID_A) {
+        return 3;   /* нагрев (аналог 0/3300), ошибка, сбалансирован */
+    }
+    if (type == LG_CALENDAR) {
+        return 3;   /* сигнал, время не установлено, время устарело */
+    }
+    if (type == LG_GRAPH) {
+        return 2;   /* Y (аналог), ошибка (цифра) */
+    }
+    if (type == LG_CALL_IN) {
+        return 2;   /* звонок, код DTMF совпал */
+    }
+    if (type == LG_SMS_OUT) {
+        return 3;   /* СМС отправлена, ошибка, SIM зарегистрирована */
+    }
+    if (type == LG_CALL_OUT) {
+        return 4;   /* вызов состоялся, ошибка вызова, SIM зарегистрирована, вызов отклонен */
+    }
+    if (type == LG_TG_OUT || type == LG_EML_OUT) {
+        return 3;   /* отправлено, ошибка, сервис не настроен */
+    }
+    if (type == LG_SCOPE || type == LG_ANALYZER) {
+        return 0;
+    }
+    return 1;   /* в т.ч. ЦАП 2 бит / ЦАП 8 бит / Аналоговый выход: выход дублирует выставленное мВ */
+}
+
+const char *logic_type_name(uint8_t type)
+{
+    static const char *const names[] = {
+        "Вход", "Выход", "Значение бинарное", "И", "ИЛИ", "НЕ", "ИСКЛ-ИЛИ",
+        "И-НЕ", "ИЛИ-НЕ", "Задержка", "Защёлка", "Счётчик",
+        "Генератор", "Бегущий огонь", "Пульт", "СМС вход", "СМС выход", "Вызов вх.",
+        "Вызов исх.", "Аналоговый вход", "Компаратор", "ЦАП 2 бит", "ЦАП 8 бит",
+        "Значение аналоговое", "Аналоговый выход", "Арифметика", "Значение десятичное",
+        "ПИ дискретный", "Календарь", "Задержка таймер", "Событие", "График", "Осциллограф", "ПИ аналоговый", "Фильтр инерц.", "Анализатор 4 канала",
+        "Текст в TG", "Текст в EML", "Коммутатор", "Коммутатор дискр."
+    };
+    if (type >= LG_TYPE_MAX) {
+        return "?";
+    }
+    return names[type];
+}
+
+bool logic_pin_valid(int pin, bool for_output)
+{
+    static const int out_pins[] = { 2, 13, 14, 15, 18, 19, 25 };
+    static const int in_pins[]  = { 2, 14, 15, 18, 19, 25, 34, 35, 36, 39 };
+    const int *p = for_output ? out_pins : in_pins;
+    const int n = for_output ? (int)(sizeof(out_pins) / sizeof(out_pins[0]))
+                             : (int)(sizeof(in_pins) / sizeof(in_pins[0]));
+    for (int i = 0; i < n; i++) {
+        if (pin == p[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* ------------------------------------------------------------------- блокировка */
+static void lock(void)
+{
+    if (s_lock) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+    }
+}
+
+static void unlock(void)
+{
+    if (s_lock) {
+        xSemaphoreGive(s_lock);
+    }
+}
+
+/* -------------------------------------------------------------- проверка фронта */
+static bool edge_detect(uint8_t prev, uint8_t cur, uint8_t edge)
+{
+    if (edge == LG_EDGE_RISE) {
+        return prev == 0 && cur == 1;
+    }
+    if (edge == LG_EDGE_FALL) {
+        return prev == 1 && cur == 0;
+    }
+    return prev != cur;
+}
+
+/* Комбинационный вентиль по подключённым входам. режим: 0=И, 1=ИЛИ, 2=ИСКЛ-ИЛИ. */
+static uint8_t gate_eval(const bstate_t *b, uint8_t mode)
+{
+    const int n = logic_block_inputs_of(&b->blk);
+    uint8_t acc = (mode == 0) ? 1 : 0;
+    for (int p = 0; p < n; p++) {
+        if (!b->in_wired[p]) {
+            continue;
+        }
+        const uint8_t v = b->in[p];
+        if (mode == 0) {
+            acc &= v;
+        } else if (mode == 1) {
+            acc |= v;
+        } else {
+            acc ^= v;
+        }
+    }
+    return acc;
+}
+
+/* --------------------------------------------------------------- ввод-вывод NVS */
+/* Конфигурация хранится в виде двух блобов (блоки + связи) плюс счётчики, так что
+ * записывается только используемая часть — полная структура заняла бы ~4,5 КБ и
+ * переполнила бы раздел NVS на 24 КБ. Всё защищено мьютексом логики. */
+static EXT_RAM_BSS_ATTR logic_cfg_t s_cfg;
+
+/* Состояние, которое должно пережить перезагрузку. По решению пользователя
+ * сохраняются только три типа: пульт (LG_REMOTE), защёлка (LG_SR) и календарь
+ * (LG_CALENDAR). Хранится по одному uint32 на блок, индексируется как s_b.
+ * У календаря в одно слово упакованы защёлкнутое состояние (бит 0) и день
+ * последнего срабатывания (старшие биты) — иначе импульс повторялся бы после
+ * каждой перезагрузки в тот же день. */
+static uint32_t persist_value_of(int i)
+{
+    const bstate_t *b = &s_b[i];
+    if (!b->blk.e) {
+        return 0u;   /* чекбокс «Сохранять» снят — состояние в NVS не пишем */
+    }
+    switch (b->blk.type) {
+    case LG_REMOTE:   return b->rem_state ? 1u : 0u;
+    case LG_SR:       return b->sr_q ? 1u : 0u;
+    case LG_CALENDAR: return (uint32_t)(b->rem_state ? 1u : 0u) | (b->smooth_mv << 1);
+    default:          return 0u;
+    }
+}
+
+static void persist_capture(void)
+{
+    for (int i = 0; i < s_nb; i++) {
+        s_persist[i] = persist_value_of(i);
+    }
+}
+
+static void persist_restore(void)
+{
+    for (int i = 0; i < s_nb; i++) {
+        if (!s_b[i].blk.e) {
+            continue;   /* «Сохранять» снят — не восстанавливаем */
+        }
+        const uint32_t v = s_persist[i];
+        switch (s_b[i].blk.type) {
+        case LG_REMOTE:   s_b[i].rem_state = (uint8_t)(v & 1u); break;
+        case LG_SR:       s_b[i].sr_q = (uint8_t)(v & 1u); break;
+        case LG_CALENDAR:
+            s_b[i].rem_state = (uint8_t)(v & 1u);
+            s_b[i].smooth_mv = v >> 1;
+            break;
+        default: break;
+        }
+    }
+}
+
+static void persist_save(void)
+{
+    persist_capture();
+    for (int i = 0; i < s_nb; i++) {
+        s_persist_obs[i] = s_persist[i];
+    }
+    s_persist_last_us = esp_timer_get_time();
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
+        return;
+    }
+    nvs_set_blob(h, "persist", s_persist, (size_t)s_nb * sizeof(uint32_t));
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static void persist_load(void)
+{
+    memset(s_persist, 0, sizeof(s_persist));
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return;
+    }
+    size_t len = sizeof(s_persist);
+    if (nvs_get_blob(h, "persist", s_persist, &len) == ESP_OK &&
+        len == (size_t)s_nb * sizeof(uint32_t)) {
+        persist_restore();
+        ESP_LOGI(TAG, "persist: restored %d blocks", (int)s_nb);
+    } else {
+        ESP_LOGW(TAG, "persist: not restored (nb=%d, len=%u)", (int)s_nb, (unsigned)len);
+    }
+    nvs_close(h);
+}
+
+/* Ключ NVS для одного блока: "b000".."b127" (NVS: до 15 символов). */
+static void blk_key(int i, char *out, size_t cap)
+{
+    snprintf(out, cap, "b%03d", i);
+}
+
+static void cfg_dirty_clear(void)
+{
+    s_cfg_dirty = false;
+    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
+}
+
+static esp_err_t save_cfg(void)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    /* s_b — это массив bstate_t, а не logic_block_t[]: копируем поле за полем. */
+    for (int i = 0; i < s_nb; i++) {
+        s_cfg.blocks[i] = s_b[i].blk;
+    }
+    memcpy(s_cfg.wires, s_w, (size_t)s_nw * sizeof(logic_wire_t));
+
+    /* Сначала блоки по отдельности (их читают и live-правки), затем общий blob
+     * как база/резерв и маркер полного сохранения. */
+    for (int i = 0; i < s_nb && err == ESP_OK; i++) {
+        char key[16];
+        blk_key(i, key, sizeof(key));
+        err = nvs_set_blob(h, key, &s_cfg.blocks[i], sizeof(logic_block_t));
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_blob(h, "blk", s_cfg.blocks, (size_t)s_nb * sizeof(logic_block_t));
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_blob(h, "wires", s_cfg.wires, (size_t)s_nw * sizeof(logic_wire_t));
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_i32(h, "nb", (int32_t)s_nb);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_i32(h, "nw", (int32_t)s_nw);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_i32(h, "run", s_running ? 1 : 0);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "nvs_commit failed: %s", esp_err_to_name(err));
+        }
+    } else {
+        ESP_LOGW(TAG, "nvs write failed: %s", esp_err_to_name(err));
+    }
+    nvs_close(h);
+    return err;
+}
+
+/* Live-правка: пишем только изменённые блоки (по одному ключу на блок).
+ * Связи/счётчики/run не меняются — wires и остальное не перезаписываем. */
+static esp_err_t save_cfg_blocks(void)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    int wrote = 0;
+    for (int i = 0; i < s_nb && err == ESP_OK; i++) {
+        if (!(s_cfg_dirty_mask[i >> 3] & (uint8_t)(1u << (i & 7)))) {
+            continue;
+        }
+        char key[16];
+        blk_key(i, key, sizeof(key));
+        s_cfg.blocks[i] = s_b[i].blk;
+        err = nvs_set_blob(h, key, &s_b[i].blk, sizeof(logic_block_t));
+        wrote++;
+    }
+    if (err == ESP_OK && wrote > 0) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
+/* --- отложенное сохранение live-правок (один коммит после паузы) --- */
+
+static void release_pins(void)
+{
+    for (int i = 0; i < s_nb; i++) {
+        const int pin = (int)s_b[i].blk.a;
+        if (s_b[i].blk.type == LG_INPUT || s_b[i].blk.type == LG_OUTPUT) {
+            if (pin == CFG_LED_GPIO) {
+                led_set_base(false);   /* вернуть светодиод в его постоянно выключенное состояние */
+            } else if (logic_pin_valid(pin, false)) {
+                gpio_reset_pin((gpio_num_t)pin);
+            }
+        }
+    }
+}
+
+static void configure_pins(void)
+{
+    for (int i = 0; i < s_nb; i++) {
+        const logic_block_t *b = &s_b[i].blk;
+        const int pin = (int)b->a;
+        if (b->type == LG_INPUT && logic_pin_valid(pin, false)) {
+            gpio_config_t io = { 0 };
+            io.pin_bit_mask = 1ULL << pin;
+            io.mode = GPIO_MODE_INPUT;
+            io.pull_up_en = (b->b == 1) ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
+            io.pull_down_en = (b->b == 2) ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
+            io.intr_type = GPIO_INTR_DISABLE;
+            gpio_config(&io);
+        } else if (b->type == LG_OUTPUT && logic_pin_valid(pin, true) && s_running) {
+            if (pin == CFG_LED_GPIO) {
+                /* Контроллер светодиода владеет GPIO13; не трогаем вывод */
+                continue;
+            }
+            gpio_config_t io = { 0 };
+            io.pin_bit_mask = 1ULL << pin;
+            io.mode = GPIO_MODE_OUTPUT;
+            io.pull_up_en = GPIO_PULLUP_DISABLE;
+            io.pull_down_en = GPIO_PULLDOWN_DISABLE;
+            io.intr_type = GPIO_INTR_DISABLE;
+            gpio_config(&io);
+            gpio_set_level((gpio_num_t)pin, 0);
+        }
+    }
+}
+
+/* ------------------------------------------------------------- вычисление */
+/* Событие блока логики в журнал: «блок №i «имя»: текст» — чтобы было видно,
+ * от какого блока пришло уведомление (нумерация — как в редакторе, №i). */
+static void logic_block_event(int idx, const char *src, const char *what, int16_t value)
+{
+    char msg[96];
+    const logic_block_t *blk = &s_b[idx].blk;
+    if (blk && blk->name[0]) {
+        snprintf(msg, sizeof(msg), "блок №%d «%s»: %s", idx, blk->name, what);
+    } else {
+        snprintf(msg, sizeof(msg), "блок №%d: %s", idx, what);
+    }
+    eventlog_add(EVT_ACTION, "логика", src, msg, value);
+}
+
+/* Событие о сохранении состояния в NVS: «блок №i: текст». Имя блока не
+ * добавляем — сообщение должно уместиться в поле 96 байт (UTF-8 кириллица). */
+static void persist_event(int idx, event_kind_t kind, const char *what)
+{
+    char msg[96];
+    if (idx >= 0 && idx < s_nb) {
+        snprintf(msg, sizeof(msg), "блок №%d: %s", idx, what);
+    } else {
+        snprintf(msg, sizeof(msg), "%s", what);
+    }
+    eventlog_add(kind, "логика", "NVS", msg, 0);
+}
+
+/* Действие модема из логики (SMS_OUT — kind 1, CALL_OUT — kind 2): проверка
+ * готовности перед командой. Если модем не запитан — включаем; ждём готовности
+ * до 180 с, затем сообщаем «пора выполнять». Ждём результат до 60 с (звонок —
+ * затем ответ/завершение до 120 с). При сбое — повтор через 5 с, пока есть
+ * попытки (b, по умолчанию 1). Коды результата шага:
+ *   ACT_S_RUN — выполнить команду сейчас,
+ *   ACT_S_OK  — успех (СМС отправлена / вызов состоялся),
+ *   ACT_S_BUSY — звонок отклонён (BUSY),
+ *   ACT_S_FAIL — ошибка (попытки исчерпаны). */
+enum {
+    ACT_S_NONE = 0,
+    ACT_S_RUN,
+    ACT_S_OK,
+    ACT_S_BUSY,
+    ACT_S_FAIL,
+};
+
+static int action_retry_or_fail(bstate_t *b, int64_t now_ms)
+{
+    if (b->act_tries > 1) {
+        b->act_tries--;
+        b->act_state = 4;
+        b->act_retry_ms = now_ms + 5000;
+        return ACT_S_NONE;
+    }
+    b->act_state = 0;
+    return ACT_S_FAIL;
+}
+
+static int modem_action_step(bstate_t *b, uint8_t kind, bool edge, int64_t now_ms)
+{
+    if (edge && b->act_state == 0) {
+        uint8_t tries = (uint8_t)b->blk.b;
+        if (tries < 1) {
+            tries = 1;
+        }
+        b->act_tries = tries;
+        b->act_kind = kind;
+        if (!modem_is_powered()) {
+            modem_power(true);
+        }
+        if (modem_is_ready()) {
+            b->act_state = 2;
+            b->act_seq = modem_act_seq();
+            b->act_deadline_ms = now_ms + 60000;
+            return ACT_S_RUN;
+        }
+        b->act_state = 1;
+        b->act_deadline_ms = now_ms + 180000;
+        return ACT_S_NONE;
+    }
+    if (b->act_state == 4) {   /* пауза перед повтором */
+        if (now_ms >= b->act_retry_ms) {
+            if (!modem_is_powered()) {
+                modem_power(true);
+            }
+            if (modem_is_ready()) {
+                b->act_state = 2;
+                b->act_seq = modem_act_seq();
+                b->act_deadline_ms = now_ms + 60000;
+                return ACT_S_RUN;
+            }
+            b->act_state = 1;
+            b->act_deadline_ms = now_ms + 180000;
+        }
+        return ACT_S_NONE;
+    }
+    if (b->act_state == 1) {
+        if (modem_is_ready()) {
+            b->act_state = 2;
+            b->act_seq = modem_act_seq();
+            b->act_deadline_ms = now_ms + 60000;
+            return ACT_S_RUN;
+        }
+        if (now_ms >= b->act_deadline_ms) {
+            return action_retry_or_fail(b, now_ms);
+        }
+        return ACT_S_NONE;
+    }
+    if (b->act_state == 2) {
+        uint32_t seq = 0;
+        uint8_t k = 0;
+        bool ok = false;
+        modem_get_action(&seq, &k, &ok);
+        if (seq != b->act_seq && k == b->act_kind) {
+            if (ok) {
+                if (kind == 2) {
+                    b->act_state = 3;   /* звонок: ждём ответ/завершение */
+                    b->act_deadline_ms = now_ms + 120000;
+                    return ACT_S_NONE;
+                }
+                b->act_state = 0;
+                return ACT_S_OK;
+            }
+            return action_retry_or_fail(b, now_ms);
+        }
+        if (now_ms >= b->act_deadline_ms) {
+            return action_retry_or_fail(b, now_ms);
+        }
+        return ACT_S_NONE;
+    }
+    if (b->act_state == 3) {
+        const modem_call_state_t cs = modem_call_state();
+        if (cs == MODEM_CALL_ACTIVE) {
+            b->act_state = 0;
+            return ACT_S_OK;   /* вызов состоялся (собеседник ответил) */
+        }
+        if (cs == MODEM_CALL_ENDED || cs == MODEM_CALL_NONE) {
+            if (modem_call_busy()) {
+                if (b->act_tries > 1) {
+                    b->act_tries--;
+                    b->act_state = 4;
+                    b->act_retry_ms = now_ms + 5000;
+                } else {
+                    b->act_state = 0;
+                }
+                return ACT_S_BUSY;   /* вызов отклонён */
+            }
+            return action_retry_or_fail(b, now_ms);
+        }
+        if (now_ms >= b->act_deadline_ms) {
+            return action_retry_or_fail(b, now_ms);
+        }
+        return ACT_S_NONE;
+    }
+    return ACT_S_NONE;
+}
+
+static void evaluate_tick(void)
+{
+    /* 1. собрать входы из связей (источник = предыдущий выход). */
+    for (int i = 0; i < s_nb; i++) {
+        for (int p = 0; p < LG_MAX_IN; p++) {
+            s_b[i].in[p] = 0;
+            s_b[i].in_wired[p] = 0;
+        }
+    }
+    for (int i = 0; i < s_nw; i++) {
+        const int fb = s_w[i].from_blk, fp = s_w[i].from_port;
+        const int tb = s_w[i].to_blk,   tp = s_w[i].to_port;
+        if (fb >= 0 && fb < s_nb && tb >= 0 && tb < s_nb &&
+            fp < LG_MAX_OUT && tp < LG_MAX_IN) {
+            s_b[tb].in[tp] = s_b[fb].out[fp] ? 1 : 0;
+            s_b[tb].in_mv[tp] = s_b[fb].out_mv[fp];
+            s_b[tb].in_wired[tp] = 1;
+        }
+    }
+
+    /* 2. вычислить каждый блок. */
+    for (int i = 0; i < s_nb; i++) {
+        bstate_t *b = &s_b[i];
+        const logic_block_t *blk = &b->blk;
+        const uint8_t i0 = b->in[0] ? 1 : 0;
+        const uint8_t i1 = b->in[1] ? 1 : 0;
+        const int64_t now_us = esp_timer_get_time();
+
+        switch (blk->type) {
+        case LG_INPUT: {
+            if (b->in_wired[0]) {
+                b->out[0] = i0;   /* повторитель: пропускаем входящий сигнал */
+            } else {
+                const int pin = (int)blk->a;
+                uint8_t lv = gpio_get_level((gpio_num_t)pin) ? 1 : 0;
+                b->out[0] = (blk->c & 1) ? (lv ^ 1) : lv;
+            }
+            break;
+        }
+        case LG_REMOTE: {
+            if (blk->b == LG_REM_PULSE) {
+                b->out[0] = (now_us < (int64_t)b->rem_until_ms * 1000) ? 1 : 0;
+            } else {
+                b->out[0] = b->rem_state;
+            }
+            break;
+        }
+        case LG_SMS_IN:
+            b->out[0] = (now_us < (int64_t)b->rem_until_ms * 1000) ? 1 : 0;
+            break;
+        case LG_CALL_IN: {
+            b->out[0] = (now_us < (int64_t)b->rem_until_ms * 1000) ? 1 : 0;
+            b->out[1] = (now_us < (int64_t)b->dtmf_until_ms * 1000) ? 1 : 0;
+            /* Внешний вход отбоя (фронт 0→1): принудительно положить трубку. */
+            if (edge_detect(b->prev_in[0], i0, LG_EDGE_RISE) && s_hangup_sender) {
+                s_hangup_sender();
+            }
+            break;
+        }
+        case LG_SMS_OUT: {
+            const int64_t now_ms = now_us / 1000LL;
+            const bool edge = edge_detect(b->prev_in[0], i0, LG_EDGE_RISE);
+            int rc = modem_action_step(b, 1, edge && b->act_state == 0, now_ms);
+            if (rc == ACT_S_RUN) {
+                if (!(s_sms_sender && blk->str1[0]) ||
+                    s_sms_sender(blk->str1, blk->str2) != ESP_OK) {
+                    rc = action_retry_or_fail(b, now_ms);
+                }
+            }
+            if (rc == ACT_S_OK) {
+                b->ok_until_ms = now_ms + 500;    /* SMS отправлена */
+            } else if (rc == ACT_S_FAIL) {
+                b->err_until_ms = now_ms + 500;   /* ошибка (попытки исчерпаны) */
+            }
+            b->out[0] = (now_ms < b->ok_until_ms) ? 1 : 0;
+            b->out[1] = (now_ms < b->err_until_ms) ? 1 : 0;
+            b->out[2] = modem_is_sim_registered() ? 1 : 0;
+            break;
+        }
+        case LG_TG_OUT:
+        case LG_EML_OUT: {
+            const int64_t now_ms = now_us / 1000LL;
+            if (edge_detect(b->prev_in[0], i0, LG_EDGE_RISE)) {
+                const uint8_t ch = (blk->type == LG_TG_OUT) ? 0 : 1;
+                if (!s_notify_sender) {
+                    b->nfn_until_ms = now_ms + 500;   /* модуль уведомлений не подключён */
+                } else if (!s_notify_sender(ch, blk->str2, (uint8_t)i)) {
+                    b->err_until_ms = now_ms + 500;   /* очередь уведомлений заполнена */
+                }
+            }
+            b->out[0] = (now_ms < b->ok_until_ms) ? 1 : 0;
+            b->out[1] = (now_ms < b->err_until_ms) ? 1 : 0;
+            b->out[2] = (now_ms < b->nfn_until_ms) ? 1 : 0;
+            break;
+        }
+        case LG_CONST:
+            b->out[0] = blk->a ? 1 : 0;
+            break;
+        case LG_AND:
+            b->out[0] = gate_eval(b, 0);
+            break;
+        case LG_OR:
+            b->out[0] = gate_eval(b, 1);
+            break;
+        case LG_NOT:
+            b->out[0] = i0 ^ 1;
+            break;
+        case LG_XOR:
+            b->out[0] = gate_eval(b, 2);
+            break;
+        case LG_NAND:
+            b->out[0] = gate_eval(b, 0) ^ 1;
+            break;
+        case LG_NOR:
+            b->out[0] = gate_eval(b, 1) ^ 1;
+            break;
+        case LG_DELAY: {
+            uint32_t dms = (uint32_t)blk->a;
+            if (dms > LOGIC_MAX_DELAY_MS) {
+                dms = LOGIC_MAX_DELAY_MS;
+            }
+            const uint8_t mode = blk->b & 0x3;   /* 0 оба, 1 вкл, 2 выкл */
+            const uint8_t inv = blk->d & 1;
+            uint8_t out;
+            if (mode == 1) {
+                /* задерживаем только передний фронт */
+                const int64_t now_ms = esp_timer_get_time() / 1000LL;
+                if (i0 && !b->prev_in[0]) {
+                    b->rem_until_ms = now_ms + (int64_t)dms;
+                }
+                out = (i0 && now_ms >= b->rem_until_ms) ? 1 : 0;
+            } else if (mode == 2) {
+                /* задерживаем только задний фронт */
+                const int64_t now_ms = esp_timer_get_time() / 1000LL;
+                if (!i0 && b->prev_in[0]) {
+                    b->rem_until_ms = now_ms + (int64_t)dms;
+                }
+                out = (i0 || now_ms < b->rem_until_ms) ? 1 : 0;
+            } else {
+                uint16_t want = (uint16_t)(dms / LOGIC_TICK_MS);
+                if (want < 1) {
+                    want = 1;
+                }
+                delay_put(b->delay_hist, b->delay_head, i0);
+                b->delay_head = (uint16_t)((b->delay_head + 1) % DELAY_CAP);
+                const uint16_t idx = (uint16_t)((b->delay_head + DELAY_CAP - want) % DELAY_CAP);
+                out = delay_get(b->delay_hist, idx);
+            }
+            b->out[0] = out ^ inv;
+            break;
+        }
+        case LG_DELAY_TIMER: {
+            uint32_t sec = (uint32_t)blk->a;
+            if (sec > LOGIC_MAX_TIMER_S) {
+                sec = LOGIC_MAX_TIMER_S;
+            }
+            const uint8_t mode = blk->b & 0x3;   /* 0 оба, 1 вкл, 2 выкл */
+            const uint8_t inv = blk->d & 1;
+            uint8_t out;
+            if (mode == 1) {
+                const int64_t now_ms = esp_timer_get_time() / 1000LL;
+                if (i0 && !b->prev_in[0]) {
+                    b->rem_until_ms = now_ms + (int64_t)sec * 1000;
+                }
+                out = (i0 && now_ms >= b->rem_until_ms) ? 1 : 0;
+            } else if (mode == 2) {
+                const int64_t now_ms = esp_timer_get_time() / 1000LL;
+                if (!i0 && b->prev_in[0]) {
+                    b->rem_until_ms = now_ms + (int64_t)sec * 1000;
+                }
+                out = (i0 || now_ms < b->rem_until_ms) ? 1 : 0;
+            } else {
+                /* оба фронта: битовое кольцо с разрешением в одну секунду */
+                if (++b->timer_tick >= TIMER_TICKS) {
+                    b->timer_tick = 0;
+                    delay_put(b->timer_hist, b->timer_head, i0);
+                    b->timer_head = (uint16_t)((b->timer_head + 1) % LOGIC_MAX_TIMER_S);
+                }
+                uint16_t want = (uint16_t)sec;
+                if (want < 1) {
+                    want = 1;
+                }
+                const uint16_t idx = (uint16_t)((b->timer_head + LOGIC_MAX_TIMER_S - want) % LOGIC_MAX_TIMER_S);
+                out = delay_get(b->timer_hist, idx);
+            }
+            b->out[0] = out ^ inv;
+            break;
+        }
+        case LG_SR:
+            if (i1) {
+                b->sr_q = 0;
+            } else if (i0) {
+                b->sr_q = 1;
+            }
+            b->out[0] = b->sr_q;
+            break;
+        case LG_COUNTER: {
+            if (i1) {
+                b->counter = 0;
+            } else if (edge_detect(b->prev_in[0], i0, blk->d)) {
+                b->counter++;
+            }
+            const uint32_t n = (uint32_t)blk->a;
+            b->out[0] = (n > 0 && b->counter >= n) ? 1 : 0;
+            break;
+        }
+        case LG_GENERATOR: {
+            uint32_t period = (uint32_t)blk->a;
+            if (period < LOGIC_TICK_MS) {
+                period = LOGIC_TICK_MS;
+            }
+            uint32_t pulse = (uint32_t)blk->b;
+            if (pulse <= 0) {
+                pulse = period / 2;
+            }
+            if (pulse > period) {
+                pulse = period;
+            }
+            const uint32_t count = (uint32_t)blk->c;
+            const uint8_t mode = LG_GEN_MODE(blk->d);
+            const uint8_t edge = LG_GEN_EDGE(blk->d);
+
+            if (mode == LG_GEN_CONT) {
+                b->gen_running = i0 ? 1 : 0;
+                if (!b->gen_running) {
+                    b->gen_phase = 0;
+                }
+            } else {
+                if (edge_detect(b->prev_in[1], i1, edge)) {
+                    b->gen_running = 1;
+                    b->gen_phase = 0;
+                    b->gen_count = 0;
+                }
+                if (!i0) {
+                    b->gen_running = 0;
+                    b->gen_phase = 0;
+                }
+                if (b->gen_running && count > 0 && b->gen_count >= count) {
+                    b->gen_running = 0;
+                }
+            }
+
+            if (b->gen_running) {
+                b->gen_phase += LOGIC_TICK_MS;
+                if (b->gen_phase >= period) {
+                    b->gen_phase -= period;
+                    if (mode == LG_GEN_BURST) {
+                        b->gen_count++;
+                    }
+                }
+                b->out[0] = (b->gen_phase < pulse) ? 1 : 0;
+            } else {
+                b->out[0] = 0;
+            }
+            break;
+        }
+        case LG_SEQUENCER: {
+            uint32_t n_out = (uint32_t)blk->a;
+            if (n_out < 1) {
+                n_out = 1;
+            }
+            if (n_out > 4) {
+                n_out = 4;
+            }
+            const uint32_t step = (uint32_t)blk->b > 0 ? (uint32_t)blk->b : 500;
+            const uint8_t loop = LG_SEQ_LOOP(blk->c);
+            const uint8_t toggle = LG_SEQ_TOGGLE(blk->c);
+
+            if (toggle) {
+                if (edge_detect(b->prev_in[0], i0, blk->d)) {
+                    b->seq_running = (uint8_t)(b->seq_running ? 0 : 1);
+                    if (b->seq_running) {
+                        b->seq_step = 0;
+                        b->seq_phase = 0;
+                        b->seq_dir = 0;
+                    }
+                }
+            } else {
+                b->seq_running = i0;
+                if (!b->seq_running) {
+                    b->seq_step = 0;
+                    b->seq_phase = 0;
+                    b->seq_dir = 0;
+                }
+            }
+
+            for (int k = 0; k < LG_MAX_OUT; k++) {
+                b->out[k] = 0;
+            }
+            if (b->seq_running) {
+                b->seq_phase += LOGIC_TICK_MS;
+                if (b->seq_phase >= step) {
+                    b->seq_phase = 0;
+                    if (loop) {
+                        if (b->seq_dir == 0) {
+                            if (b->seq_step + 1 >= n_out) {
+                                b->seq_dir = 1;
+                                b->seq_step = (b->seq_step > 0) ? (uint8_t)(b->seq_step - 1) : 0;
+                            } else {
+                                b->seq_step++;
+                            }
+                        } else {
+                            if (b->seq_step == 0) {
+                                b->seq_dir = 0;
+                                b->seq_step = (n_out > 1) ? 1 : 0;
+                            } else {
+                                b->seq_step--;
+                            }
+                        }
+                    } else {
+                        b->seq_step = (uint8_t)((b->seq_step + 1) % n_out);
+                    }
+                }
+                if (b->seq_step < n_out) {
+                    b->out[b->seq_step] = 1;
+                }
+            }
+            break;
+        }
+        case LG_OUTPUT: {
+            const int pin = (int)blk->a;
+            const uint8_t lvl = (blk->c & 1) ? (i0 ^ 1) : i0;
+            if (pin == CFG_LED_GPIO) {
+                led_set_base(lvl ? true : false);   /* Контроллер светодиода владеет GPIO13 */
+            } else if (logic_pin_valid(pin, true)) {
+                gpio_set_level((gpio_num_t)pin, lvl);
+            }
+            b->out[0] = i0;   /* сквозная передача, чтобы выходы можно было соединять цепочкой */
+            break;
+        }
+        case LG_CALL_OUT: {
+            const int64_t now_ms = now_us / 1000LL;
+            const bool edge = edge_detect(b->prev_in[0], i0, LG_EDGE_RISE);
+            int rc = modem_action_step(b, 2, edge && b->act_state == 0, now_ms);
+            if (rc == ACT_S_RUN) {
+                b->hangup_at_ms = 0;   /* отбой — только после ответа собеседника */
+                if (!(s_call_sender && blk->str1[0]) ||
+                    s_call_sender(blk->str1) != ESP_OK) {
+                    rc = action_retry_or_fail(b, now_ms);
+                }
+            }
+            if (rc == ACT_S_OK) {
+                b->ok_until_ms = now_ms + 500;      /* вызов состоялся */
+                const uint32_t dur = (uint32_t)blk->a;   /* длительность, секунды */
+                b->hangup_at_ms = dur > 0 ? now_ms + (int64_t)dur * 1000 : 0;
+            } else if (rc == ACT_S_BUSY) {
+                b->rej_until_ms = now_ms + 500;     /* вызов отклонен */
+                b->hangup_at_ms = 0;
+            } else if (rc == ACT_S_FAIL) {
+                b->err_until_ms = now_ms + 500;     /* ошибка вызова */
+                b->hangup_at_ms = 0;
+            }
+            if (b->hangup_at_ms && now_us >= (int64_t)b->hangup_at_ms * 1000) {
+                b->hangup_at_ms = 0;
+                if (s_hangup_sender) {
+                    s_hangup_sender();
+                }
+            }
+            b->out[0] = (now_ms < b->ok_until_ms) ? 1 : 0;
+            b->out[1] = (now_ms < b->err_until_ms) ? 1 : 0;
+            b->out[2] = (now_ms < b->rej_until_ms) ? 1 : 0;   /* вызов отклонен */
+            b->out[3] = modem_is_sim_registered() ? 1 : 0;    /* SIM зарегистрирована */
+            break;
+        }
+        case LG_ADC_IN: {
+            const int pin = (int)blk->a;
+            int raw_mv = telemetry_adc1_mv(pin);
+            if (raw_mv < 0) {
+                raw_mv = 0;
+            }
+            /* Экспоненциальное скользящее среднее (коэффициент 1/8): сглаживает дрожание АЦП
+             * без лишних тиков — O(1) на отсчёт. */
+            if (b->smooth_mv == 0) {
+                b->smooth_mv = (uint32_t)raw_mv;
+            } else {
+                const int32_t d = raw_mv - (int32_t)b->smooth_mv;
+                b->smooth_mv = (uint32_t)((int32_t)b->smooth_mv + d / 8);
+            }
+            const uint32_t calib = (uint32_t)blk->e > 0 ? (uint32_t)blk->e : 1000;
+            uint32_t val = (uint32_t)((uint64_t)b->smooth_mv * calib / 1000);
+            if (blk->d & 1) {
+                /* включён резистивный делитель: умножаем на (Rверх+Rниз)/Rниз */
+                const uint32_t rtop = (uint32_t)blk->b > 0 ? (uint32_t)blk->b : 100000;
+                const uint32_t rbot = (uint32_t)blk->c > 0 ? (uint32_t)blk->c : 100000;
+                val = (uint32_t)((uint64_t)val * (rtop + rbot) / rbot);
+            }
+            b->out_mv[0] = val;
+            b->out[0] = 0;
+            break;
+        }
+        case LG_COMP: {
+            /* a = «Нижний порог», b = «Верхний порог».
+             * Прямое направление (нагрев; по умолчанию, также если задан только один
+             * порог или оба равны): выше «Верхнего» → 0, ниже «Нижнего» → 1.
+             * Обратные значения (оба заданы, «Нижний» > «Верхний») — режим
+             * охлаждения: выше «Нижнего» → 1, ниже «Верхнего» → 0.
+             * Между порогами состояние не меняется (гистерезис). */
+            uint32_t lower = (uint32_t)blk->a;   /* «Нижний порог» */
+            uint32_t upper = (uint32_t)blk->b;   /* «Верхний порог» */
+            if (upper == 0) {
+                upper = lower;   /* введён только «Нижний» — один порог */
+            }
+            if (lower == 0) {
+                lower = upper;   /* введён только «Верхний» — один порог */
+            }
+            const uint32_t mv = b->in_mv[0];
+            if (lower > upper) {
+                /* обратные пороги — охлаждение: выше «Нижнего» → 1, ниже «Верхнего» → 0 */
+                if (mv > lower) {
+                    b->comp_state = 1;
+                } else if (mv < upper) {
+                    b->comp_state = 0;
+                }
+            } else {
+                /* прямое направление (нагрев): выше «Верхнего» → 0, ниже «Нижнего» → 1 */
+                if (mv > upper) {
+                    b->comp_state = 0;
+                } else if (mv < lower) {
+                    b->comp_state = 1;
+                }
+            }
+            b->out[0] = b->comp_state;
+            break;
+        }
+        case LG_ANALOG_OUT: {
+            const uint32_t full = (blk->e >= 500) ? (uint32_t)blk->e : CFG_DAC_FULLSCALE_MV;
+            uint32_t mv1 = (uint32_t)blk->b;
+            if (mv1 > full) {
+                mv1 = full;
+            }
+            const uint8_t dac_val = i0 ? (uint8_t)(mv1 * 255 / full) : 0;
+            if (s_dac && blk->a != LG_PIN_VIRTUAL) {
+                dac_oneshot_output_voltage(s_dac, dac_val);
+            }
+            b->out_mv[0] = i0 ? mv1 : 0;
+            b->out[0] = i0;
+            break;
+        }
+        case LG_DAC8: {
+            uint8_t code = 0;
+            for (int p = 0; p < 8; p++) {
+                if (b->in[p]) {
+                    code |= (uint8_t)(1 << p);
+                }
+            }
+            if (s_dac && blk->a != LG_PIN_VIRTUAL) {
+                dac_oneshot_output_voltage(s_dac, code);
+            }
+            b->out_mv[0] = (uint32_t)code * ((blk->e >= 500) ? (uint32_t)blk->e : CFG_DAC_FULLSCALE_MV) / 255;
+            break;
+        }
+        case LG_ANALOG_CONST: {
+            uint32_t mv = (uint32_t)blk->a;
+            if (mv > 3300) {
+                mv = 3300;
+            }
+            b->out_mv[0] = mv;
+            b->out[0] = 0;
+            break;
+        }
+        case LG_ANALOG_RAW: {
+            const uint32_t full = (blk->e >= 500) ? (uint32_t)blk->e : CFG_DAC_FULLSCALE_MV;
+            uint32_t mv = b->in_mv[0];
+            if (mv > full) {
+                mv = full;
+            }
+            const uint8_t dac_val = (uint8_t)(mv * 255 / full);
+            if (s_dac && blk->a != LG_PIN_VIRTUAL) {
+                dac_oneshot_output_voltage(s_dac, dac_val);
+            }
+            b->out_mv[0] = mv;
+            break;
+        }
+        case LG_ANALOG_MATH: {
+            const uint64_t x = b->in_mv[0], y = b->in_mv[1];
+            uint64_t r = 0;
+            switch (blk->a) {
+            case 1: r = (x >= y) ? (x - y) : 0; break;
+            case 2: r = x * y; break;
+            case 3: r = x / (y > 0 ? y : 1); break;   /* деление на 0 -> наименьший делитель */
+            case 0:
+            default: r = x + y; break;
+            }
+            if (r > 3300) {
+                r = 3300;
+            }
+            b->out_mv[0] = (uint32_t)r;
+            b->out[0] = 0;
+            break;
+        }
+        case LG_SWITCH: {
+            /* Коммутатор: на выход идёт большее (a=0) или меньшее (a=1) из двух входов. */
+            const uint32_t x = b->in_mv[0], y = b->in_mv[1];
+            b->out_mv[0] = (blk->a == 1) ? (x < y ? x : y) : (x > y ? x : y);
+            b->out[0] = 0;
+            break;
+        }
+        case LG_SWITCH_D: {
+            /* Дискретный коммутатор: 0 на входе 3 → вход 1, 1 → вход 2. */
+            b->out_mv[0] = b->in[2] ? b->in_mv[1] : b->in_mv[0];
+            b->out[0] = 0;
+            break;
+        }
+        case LG_CONST_DEC: {
+            b->out_mv[0] = (uint32_t)(blk->a > 0 ? blk->a : 0);
+            b->out[0] = 0;
+            break;
+        }
+        case LG_PID: {
+            /* ПИ-регулятор с ДИСКРЕТНЫМ выходом (времяпропорциональное ШИМ).
+             * a = уставка, b = гистерезис (зона нечувствительности), c = время
+             * регулирования, с, d = Kp, e = режим (0 нагрев, 1 охлаждение),
+             * str1 = период ШИМ, с (по умолч. 10). Выход вкл на долю out/3300
+             * периода — как аналоговый ПИ, но реле/нагрузка включается дискретно. */
+            const uint32_t setpoint = (uint32_t)blk->a;
+            const uint32_t dead = (uint32_t)blk->b;
+            const uint32_t settle_s = (uint32_t)blk->c > 0 ? (uint32_t)blk->c : 6;
+            const uint32_t kp = (uint32_t)blk->d > 0 ? (uint32_t)blk->d : 10;
+            const uint8_t cool = (uint8_t)blk->e;
+            const uint32_t half = dead / 2;
+            const uint32_t in = b->in_mv[0];
+            const int32_t err = cool ? (int32_t)in - (int32_t)setpoint
+                                     : (int32_t)setpoint - (int32_t)in;
+
+            int32_t e = err;
+            if (e > (int32_t)half) {
+                e -= (int32_t)half;
+            } else if (e < -(int32_t)half) {
+                e += (int32_t)half;
+            } else {
+                e = 0;
+            }
+
+            const int32_t P = (int32_t)((int64_t)e * kp);
+            int64_t I = 0;
+            if (settle_s > 0) {
+                b->pid_integral += e;
+                I = b->pid_integral * kp / ((int64_t)settle_s * 40);
+                const int64_t lim = (int64_t)3300 * settle_s * 40 / kp;
+                if (b->pid_integral > lim) {
+                    b->pid_integral = lim;
+                } else if (b->pid_integral < -lim) {
+                    b->pid_integral = -lim;
+                }
+            }
+            int32_t out = P + (int32_t)I;
+            if (out < 0) {
+                out = 0;
+            }
+            if (out > 3300) {
+                out = 3300;
+            }
+
+            /* Времяпропорциональное ШИМ: период из str1, вкл долю out/3300. */
+            const uint32_t pwm_s = (uint32_t)atoi(blk->str1);
+            const uint32_t period_ms = (pwm_s > 0 ? pwm_s : 10) * 1000;
+            b->gen_phase += LOGIC_TICK_MS;
+            if (b->gen_phase >= period_ms) {
+                b->gen_phase -= period_ms;
+            }
+            const uint32_t duty_ms = (uint32_t)((uint64_t)out * period_ms / 3300);
+            b->out[0] = (b->gen_phase < duty_ms) ? 1 : 0;
+            b->out_mv[0] = (uint32_t)out;   /* мощность 0..3300 (для отображения) */
+
+            /* сбалансирован = вход внутри зоны нечувствительности */
+            const bool balanced = (in + half >= setpoint) && (in <= setpoint + half);
+            if (balanced) {
+                b->counter = 0;
+                if (b->pid_bal_ticks < 0xFFFFFF) {
+                    b->pid_bal_ticks++;
+                }
+            } else {
+                b->pid_bal_ticks = 0;
+                if (b->counter < 0xFFFFFF) {
+                    b->counter++;
+                }
+            }
+            const bool was_err = b->out[1] != 0;
+            const bool was_bal = b->out[2] != 0;
+            uint32_t err_ticks = settle_s * 1000;
+            if (err_ticks < 6000) {
+                err_ticks = 6000;
+            }
+            b->out[1] = (b->counter > err_ticks) ? 1 : 0;
+            /* Баланс фиксируем после 1 с подряд в зоне — чтобы не спамить журнал. */
+            b->out[2] = (b->pid_bal_ticks > 200) ? 1 : 0;
+            if (b->out[1] && !was_err) {
+                logic_block_event(i, "ПИ", "ошибка регулирования", -1);
+            }
+            if (b->out[2] && !was_bal) {
+                logic_block_event(i, "ПИ", "достигнут баланс", 0);
+            }
+            break;
+        }
+        case LG_PID_A: {
+            /* ПИ-регулятор с плавным выходом 0..3300 мВ.
+             * a = уставка, b = гистерезис (зона нечувствительности), c = время
+             * регулирования (выход на уставку), с, d = усиление Kp (по умолч. 10),
+             * e = режим (0 нагрев, 1 охлаждение). Интеграл убирает статическую
+             * ошибку; его постоянная = c/5, чтобы за c секунд выход доходил. */
+            const uint32_t setpoint = (uint32_t)blk->a;
+            const uint32_t dead = (uint32_t)blk->b;
+            const uint32_t settle_s = (uint32_t)blk->c;
+            const uint32_t kp = (uint32_t)blk->d > 0 ? (uint32_t)blk->d : 10;
+            const uint8_t cool = (uint8_t)blk->e;
+            const uint32_t half = dead / 2;
+            const uint32_t in = b->in_mv[0];
+            /* нагрев: выход растёт при входе ниже уставки; охлаждение — наоборот. */
+            const int32_t err = cool ? (int32_t)in - (int32_t)setpoint
+                                     : (int32_t)setpoint - (int32_t)in;
+
+            /* Зона нечувствительности: внутри ±half ошибка = 0. */
+            int32_t e = err;
+            if (e > (int32_t)half) {
+                e -= (int32_t)half;
+            } else if (e < -(int32_t)half) {
+                e += (int32_t)half;
+            } else {
+                e = 0;
+            }
+
+            /* Пропорциональная часть: выход = ошибка × Kp. */
+            const int32_t P = (int32_t)((int64_t)e * kp);
+
+            /* Интегральная часть (тик = 5 мс, 200 тиков/с). Постоянная времени
+             * = settle_s/5 → I = Σe · Kp / (settle_s·40). */
+            int64_t I = 0;
+            if (settle_s > 0) {
+                b->pid_integral += e;
+                I = b->pid_integral * kp / ((int64_t)settle_s * 40);
+                const int64_t lim = (int64_t)3300 * settle_s * 40 / kp;
+                if (b->pid_integral > lim) {
+                    b->pid_integral = lim;
+                } else if (b->pid_integral < -lim) {
+                    b->pid_integral = -lim;
+                }
+            }
+
+            int32_t out = P + (int32_t)I;
+            if (out < 0) {
+                out = 0;
+            }
+            if (out > 3300) {
+                out = 3300;
+            }
+            b->out_mv[0] = (uint32_t)out;
+
+            const bool balanced = (in + half >= setpoint) && (in <= setpoint + half);
+            if (balanced) {
+                b->counter = 0;
+                if (b->pid_bal_ticks < 0xFFFFFF) {
+                    b->pid_bal_ticks++;
+                }
+            } else {
+                b->pid_bal_ticks = 0;
+                if (b->counter < 0xFFFFFF) {
+                    b->counter++;
+                }
+            }
+            const bool was_err = b->out[1] != 0;
+            const bool was_bal = b->out[2] != 0;
+            /* Ошибка: вне баланса дольше 5×время регулирования (мин. 30 с). */
+            uint32_t err_ticks = settle_s * 1000;
+            if (err_ticks < 6000) {
+                err_ticks = 6000;
+            }
+            b->out[1] = (b->counter > err_ticks) ? 1 : 0;
+            /* Баланс фиксируем только после 200 тиков (1 с) подряд в зоне —
+             * иначе при переходе через границу журнал спамился бы. */
+            b->out[2] = (b->pid_bal_ticks > 200) ? 1 : 0;
+            if (b->out[1] && !was_err) {
+                logic_block_event(i, "ПИ", "ошибка регулирования", -1);
+            }
+            if (b->out[2] && !was_bal) {
+                logic_block_event(i, "ПИ", "достигнут баланс", 0);
+            }
+            break;
+        }
+        case LG_CALENDAR: {
+            time_state_t ts;
+            time_get_state(&ts);
+            const uint8_t behavior = (uint8_t)blk->a;
+            b->out[1] = ts.valid ? 0 : 1;    /* время не установлено: расписание отключено */
+            b->out[2] = ts.stale ? 1 : 0;    /* время устарело (>72 ч): расписание всё ещё работает */
+
+            if (!ts.valid) {
+                /* Часов ещё нет: сохраняем последнее защёлкнутое состояние, без срабатывания. */
+                b->out[0] = (behavior == 2) ? 0 : b->rem_state;
+                break;
+            }
+            time_t now_t = time(NULL);
+            struct tm tmv;
+            localtime_r(&now_t, &tmv);
+            const uint32_t day_ord = (uint32_t)(now_t / 86400);
+            const uint8_t wday = (uint8_t)tmv.tm_wday;   /* 0=Вс..6=Сб */
+            const uint8_t day_bit = (wday == 0) ? 6 : (uint8_t)(wday - 1);
+            const uint32_t min_of_day = (uint32_t)(tmv.tm_hour * 60 + tmv.tm_min);
+
+            bool match = false;
+            if (blk->str1[0]) {
+                char datebuf[24];
+                snprintf(datebuf, sizeof(datebuf), "%04u-%02u-%02u",
+                         (unsigned)(tmv.tm_year + 1900),
+                         (unsigned)(tmv.tm_mon + 1),
+                         (unsigned)tmv.tm_mday);
+                match = (strcmp(blk->str1, datebuf) == 0);
+            } else {
+                match = (blk->b == 0) || ((blk->b & (1U << day_bit)) != 0);
+            }
+            if (match && min_of_day >= (uint32_t)blk->c && b->smooth_mv != day_ord) {
+                b->smooth_mv = day_ord;   /* сработать один раз за наступление */
+                if (behavior == 0) {
+                    b->rem_state = 1;     /* вкл (старые схемы) */
+                } else if (behavior == 1) {
+                    b->rem_state = 0;     /* откл (старые схемы) */
+                } else if (behavior == 3) {
+                    b->rem_state = (uint8_t)(b->rem_state ? 0 : 1);   /* переключить */
+                } else {
+                    const uint32_t dur = (uint32_t)blk->d > 0 ? (uint32_t)blk->d : 500;
+                    b->rem_until_ms = (esp_timer_get_time() / 1000) + (int64_t)dur;
+                }
+            }
+            if (behavior == 2) {
+                b->out[0] = (esp_timer_get_time() / 1000 < b->rem_until_ms) ? 1 : 0;
+            } else {
+                b->out[0] = b->rem_state;
+            }
+            break;
+        }
+        case LG_EVENT: {
+            const uint8_t ev = (uint8_t)blk->a;
+            const uint8_t mode = (uint8_t)blk->b;   /* 0 факт наличия, 1 импульс */
+            /* перезагрузка — всегда только импульс */
+            const uint8_t out_mode = (ev == 4) ? 1 : mode;
+            const uint32_t pulse_ms = (uint32_t)blk->d;
+            const int64_t now_ms = esp_timer_get_time() / 1000LL;
+            /* 3-минутная усадка: загрузка модема + регистрация (до ~2 мин) плюс
+             * круговой обмен HTTP-запроса времени, прежде чем состоянию часов можно доверять. */
+            const bool settle = now_ms >= 180000;
+
+            bool cond = false;
+            switch (ev) {
+            case 0: cond = (ip5306_usb_present() == 1); break;                  /* Питание от USB */
+            case 1: cond = ((ip5306_read_reg(0x70) >> 3) & 1) == 1; break;      /* Заряд АКБ */
+            case 2: { time_state_t t; time_get_state(&t); cond = settle && !t.valid; } break;
+            case 3: { time_state_t t; time_get_state(&t); cond = settle && t.stale; } break;
+            case 4: cond = settle; break;                                       /* перезагрузка (2 мин) */
+            case 5: { wifi_stats_t w; wifi_get_stats(&w); cond = w.connected; } break; /* WiFi соединение */
+            case 6: { uint16_t mv = 0; uint8_t pc = 0; bool v = false;
+                      telemetry_battery(&mv, &pc, &v); cond = v && mv < 3000; } break;
+            case 7: cond = modem_is_powered(); break;        /* Модем: питание */
+            case 8: cond = modem_is_gprs_connected(); break; /* GPRS подключён */
+            case 9: cond = modem_is_sim_ready(); break;      /* SIM готова */
+            case 10: cond = modem_is_sim_registered(); break; /* SIM зарегистрирована */
+            default: break;
+            }
+
+            b->rem_state = cond ? 1 : 0;
+            const bool fire = (b->rem_state && !b->counter);
+            if (out_mode == 0) {
+                b->out[0] = b->rem_state;                 /* факт наличия */
+            } else {
+                if (fire) {
+                    b->rem_until_ms = now_ms + (int64_t)(pulse_ms > 0 ? pulse_ms : 500);
+                }
+                b->out[0] = (now_ms < b->rem_until_ms) ? 1 : 0;
+            }
+            b->counter = b->rem_state;
+            break;
+        }
+        case LG_GRAPH: {
+            /* Парсим точки "x1,y1;x2,y2;..." (до 8 пар). Без привязки к 3300:
+             * график работает со своими значениями, ограничения — на входах/выходах. */
+            const int64_t x_in = (int64_t)b->in_mv[0];
+            int32_t xs[8], ys[8];
+            int n = 0;
+            bool bad = false;
+            const char *p = blk->str2;
+            while (p && *p && n < 8) {
+                int x = 0, y = 0;
+                if (sscanf(p, "%d,%d", &x, &y) != 2) {
+                    bad = true;
+                    break;
+                }
+                xs[n] = x;
+                ys[n] = y;
+                n++;
+                const char *semi = strchr(p, ';');
+                if (!semi) {
+                    break;
+                }
+                p = semi + 1;
+            }
+            if (n < 2) {
+                bad = true;
+            }
+            for (int k = 1; k < n && !bad; k++) {
+                if (xs[k] <= xs[k - 1]) {
+                    bad = true;   /* X должны идти по возрастанию */
+                }
+            }
+            b->out[1] = bad ? 1 : 0;
+            if (bad) {
+                b->out_mv[0] = 0;
+                break;
+            }
+            const bool step_mode = ((blk->b & 1) != 0);
+            const bool extend = ((blk->c & 1) != 0);
+            int64_t y_out = 0;
+            if (x_in <= xs[0]) {
+                if (extend && n >= 2) {
+                    const int64_t dx = (int64_t)xs[1] - xs[0];
+                    const int64_t dy = (int64_t)ys[1] - ys[0];
+                    y_out = ys[0] + (dx ? (x_in - xs[0]) * dy / dx : 0);
+                } else {
+                    y_out = ys[0];
+                }
+            } else if (x_in >= xs[n - 1]) {
+                if (extend && n >= 2) {
+                    const int64_t dx = (int64_t)xs[n - 1] - xs[n - 2];
+                    const int64_t dy = (int64_t)ys[n - 1] - ys[n - 2];
+                    y_out = ys[n - 1] + (dx ? (x_in - xs[n - 1]) * dy / dx : 0);
+                } else {
+                    y_out = ys[n - 1];
+                }
+            } else {
+                for (int k = 0; k < n - 1; k++) {
+                    if (x_in >= xs[k] && x_in <= xs[k + 1]) {
+                        if (step_mode) {
+                            y_out = ys[k];
+                        } else {
+                            const int64_t dx = (int64_t)xs[k + 1] - xs[k];
+                            const int64_t dy = (int64_t)ys[k + 1] - ys[k];
+                            y_out = ys[k] + (dx ? (x_in - xs[k]) * dy / dx : 0);
+                        }
+                        break;
+                    }
+                }
+            }
+            b->out_mv[0] = y_out > 0 ? (uint32_t)y_out : 0;
+            break;
+        }
+        case LG_LPF: {
+            /* Инерционный фильтр (ФНЧ первого порядка). a = время инерции, мс.
+             * «Время инерции» трактуем как время достижения ~99% значения,
+             * поэтому постоянная времени (63%) = a/5 — иначе поле ощущалось
+             * бы в ~10 раз дольше (хвост экспоненты). dt = 5 мс (тик). */
+            const uint32_t x = b->in_mv[0];
+            const uint32_t settle = (uint32_t)blk->a > 0 ? (uint32_t)blk->a : 1000;
+            const uint32_t tau = settle / 5;
+            int64_t yf = b->lpf_state;
+            const int64_t xf = (int64_t)x * 65536;
+            const uint32_t denom = tau + LOGIC_TICK_MS;
+            yf += (xf - yf) * LOGIC_TICK_MS / denom;
+            b->lpf_state = yf;
+            b->out_mv[0] = (uint32_t)(yf / 65536);
+            break;
+        }
+        default:
+            break;
+        }
+
+        /* запоминаем пик «видел 1», чтобы импульс длиной в один тик оставался видимым
+         * до следующего опроса; сбрасывается в logic_snapshot. */
+        for (int k = 0; k < LG_MAX_OUT; k++) {
+            if (b->out[k]) {
+                b->peaked[k] = 1;
+            }
+        }
+    }
+
+    /* 2b. трасса приборов: пишем раз в LG_TRACE_MS / LOGIC_TICK_MS тиков. */
+    if (++s_trace_tick >= (LG_TRACE_MS / LOGIC_TICK_MS)) {
+        s_trace_tick = 0;
+        for (int i = 0; i < s_nb; i++) {
+            trace_append(i);
+        }
+    }
+
+    /* 3. запомнить входы для определения фронтов на следующем тике. */
+    for (int i = 0; i < s_nb; i++) {
+        for (int p = 0; p < LG_MAX_IN; p++) {
+            s_b[i].prev_in[p] = s_b[i].in[p];
+        }
+    }
+}
+
+/* ------------------------------------------------------------------- задача */
+static void logic_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(LOGIC_TICK_MS));
+        lock();
+        if (s_running && s_nb > 0) {
+            const int64_t t0 = esp_timer_get_time();
+            evaluate_tick();
+            s_eval_us = (uint32_t)(esp_timer_get_time() - t0);
+        }
+        /* Сохранение только по событию: наблюдаем за состоянием сохраняемых
+         * типов (пульт, защёлка, календарь — с чекбоксом «Сохранять»).
+         * Запись в NVS идёт, когда состояние простояло без изменений ≥ 1 с.
+         * Если изменения идут чаще раза в секунду — запись приостанавливается
+         * с событием в журнал (защита флеша), возобновляется при успокоении.
+         * Работает и на остановленной схеме (состояние изменил пульт). */
+        {
+            bool chg = false;
+            int chg_blk = -1;
+            for (int i = 0; i < s_nb; i++) {
+                const uint32_t v = persist_value_of(i);
+                if (v != s_persist_obs[i]) {
+                    s_persist_obs[i] = v;
+                    if (!chg) {
+                        chg_blk = i;
+                    }
+                    chg = true;
+                }
+                if (v != s_persist[i]) {
+                    s_persist_dirty = true;
+                }
+            }
+            const int64_t now = esp_timer_get_time();
+            if (chg) {
+                if (s_persist_chg_seen && (now - s_persist_chg_us) < 1000000LL &&
+                    !s_persist_blocked) {
+                    s_persist_blocked = true;
+                    s_persist_bad_blk = chg_blk;
+                    persist_event(chg_blk, EVT_ERROR,
+                                  "изменения чаще 1/с — запись в NVS пауза");
+                }
+                s_persist_chg_us = now;
+                s_persist_chg_seen = true;
+            } else if (s_persist_blocked && (now - s_persist_chg_us) >= 1000000LL) {
+                s_persist_blocked = false;
+                persist_event(s_persist_bad_blk, EVT_ACTION,
+                              "состояние устоялось — запись в NVS идёт");
+            }
+        }
+        /* В остановленном состоянии не трогаем свободные выводы, чтобы страница GPIO
+         * могла ими управлять. */
+        unlock();
+        /* Запись — только когда состояние стабильно ≥ 1 с и запись не
+         * приостановлена (иначе NVS писалась бы каждый тик / каждую секунду). */
+        if (s_persist_dirty && !s_persist_blocked &&
+            (esp_timer_get_time() - s_persist_chg_us) >= 1000000LL) {
+            lock();
+            persist_save();
+            unlock();
+            s_persist_dirty = false;
+        }
+        /* Live-правка параметров блока: пишем в NVS один раз после паузы
+         * ≥ 1.5 с, а не на каждое изменение поля — подряд идущие стирания
+         * flash поднимали INT_WDT (прерывания отключаются на стирание). */
+        if (s_cfg_dirty && (esp_timer_get_time() - s_cfg_dirty_us) >= 1500000LL) {
+            lock();
+            if (s_cfg_dirty) {
+                save_cfg_blocks();
+                cfg_dirty_clear();
+            }
+            unlock();
+        }
+    }
+}
+
+/* ------------------------------------------------------------- публичный API */
+void logic_engine_init(void)
+{
+    s_lock = xSemaphoreCreateMutex();
+    s_nb = 0;
+    s_nw = 0;
+    s_running = false;
+    s_sms_sender = NULL;
+    s_notify_sender = NULL;
+    memset(s_b, 0, sizeof(s_b));
+    memset(s_w, 0, sizeof(s_w));
+
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        /* Миграция: старая прошивка хранила всю конфигурацию в одном блобе «cfg»
+         * (~4,5 КБ), который расходует большую часть раздела NVS на 24 КБ. Удаляем его
+         * один раз, чтобы он перестал вызывать ESP_ERR_NVS_NOT_ENOUGH_SPACE. */
+        if (nvs_erase_key(h, "cfg") == ESP_OK) {
+            nvs_commit(h);
+            ESP_LOGI(TAG, "logic: erased legacy single-blob config");
+        }
+        size_t blk_len = sizeof(s_cfg.blocks);
+        size_t wire_len = sizeof(s_cfg.wires);
+        int32_t nb = 0, nw = 0, run = 0;
+        nvs_get_i32(h, "nb", &nb);
+        nvs_get_i32(h, "nw", &nw);
+        nvs_get_i32(h, "run", &run);
+        const bool blob_ok = nvs_get_blob(h, "blk", s_cfg.blocks, &blk_len) == ESP_OK &&
+                            blk_len == (size_t)nb * sizeof(logic_block_t);
+        const bool wire_ok = nvs_get_blob(h, "wires", s_cfg.wires, &wire_len) == ESP_OK &&
+                             wire_len == (size_t)nw * sizeof(logic_wire_t);
+        /* Поверх общего blob — отдельные блоки (их обновляют live-правки).
+         * Без них работает старая схема: только blob. */
+        bool all_keys = nb > 0;
+        if (!blob_ok) {
+            memset(s_cfg.blocks, 0, sizeof(s_cfg.blocks));
+        }
+        if (nb > 0 && nb <= LOGIC_MAX_BLOCKS) {
+            for (int i = 0; i < nb; i++) {
+                logic_block_t tmp;
+                size_t len = sizeof(tmp);
+                char key[16];
+                blk_key(i, key, sizeof(key));
+                if (nvs_get_blob(h, key, &tmp, &len) == ESP_OK && len == sizeof(tmp) &&
+                    tmp.type < LG_TYPE_MAX) {
+                    s_cfg.blocks[i] = tmp;
+                } else {
+                    all_keys = false;
+                }
+            }
+        }
+        const bool blk_ok = blob_ok || all_keys;
+        bool valid = nb >= 0 && nb <= LOGIC_MAX_BLOCKS && nw >= 0 && nw <= LOGIC_MAX_WIRES &&
+                     blk_ok && wire_ok;
+        for (int i = 0; i < nb && valid; i++) {
+            if (s_cfg.blocks[i].type >= LG_TYPE_MAX) {
+                valid = false;
+            }
+        }
+        for (int i = 0; i < nw && valid; i++) {
+            if (s_cfg.wires[i].from_blk >= (uint8_t)nb || s_cfg.wires[i].to_blk >= (uint8_t)nb ||
+                s_cfg.wires[i].from_port >= LG_MAX_OUT ||
+                s_cfg.wires[i].to_port >= (uint8_t)logic_block_inputs_of(&s_cfg.blocks[s_cfg.wires[i].to_blk])) {
+                valid = false;
+            }
+        }
+        if (valid) {
+            for (int i = 0; i < nb; i++) {
+                s_b[i].blk = s_cfg.blocks[i];
+            }
+            for (int i = 0; i < nw; i++) {
+                s_w[i] = s_cfg.wires[i];
+            }
+            s_nb = nb;
+            s_nw = nw;
+            s_running = run != 0;
+            persist_load();
+            trace_alloc();   /* буферы трассы для осциллографа/анализатора */
+        } else {
+            ESP_LOGW(TAG, "discard logic cfg (nb=%d nw=%d blk=%u wire=%u)",
+                     (int)nb, (int)nw, (unsigned)blk_len, (unsigned)wire_len);
+            nvs_erase_all(h);   /* освободить место от старой/повреждённой конфигурации */
+        }
+        nvs_close(h);
+    }
+
+    configure_pins();
+
+    dac_oneshot_config_t dac_cfg = { .chan_id = DAC_CHAN_0 };
+    if (dac_oneshot_new_channel(&dac_cfg, &s_dac) == ESP_OK) {
+        ESP_LOGI(TAG, "DAC ready on GPIO25");
+    } else {
+        s_dac = NULL;
+        ESP_LOGW(TAG, "DAC channel unavailable");
+    }
+
+    ESP_LOGI(TAG, "logic engine ready: %d blocks, %d wires, %s", s_nb, s_nw,
+             s_running ? "running" : "stopped");
+    xTaskCreate(logic_task, "logic", 4096, NULL, 2, NULL);
+}
+
+esp_err_t logic_save(const logic_block_t *blocks, int nb,
+                     const logic_wire_t *wires, int nw, bool running)
+{
+    if (nb < 0 || nb > LOGIC_MAX_BLOCKS || nw < 0 || nw > LOGIC_MAX_WIRES) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (nb > 0 && !blocks) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (nw > 0 && !wires) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    for (int i = 0; i < nb; i++) {
+        if (blocks[i].type >= LG_TYPE_MAX) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        if (blocks[i].type == LG_OUTPUT && !logic_pin_valid((int)blocks[i].a, true) &&
+            blocks[i].a != LG_PIN_VIRTUAL) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        if (blocks[i].type == LG_INPUT && !logic_pin_valid((int)blocks[i].a, false)) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        if (blocks[i].type == LG_ADC_IN) {
+            const int pin = (int)blocks[i].a;
+            if (pin != 34 && pin != 35 && pin != 36 && pin != 39) {
+                return ESP_ERR_INVALID_ARG;
+            }
+        }
+        if (blocks[i].type == LG_ANALOG_OUT || blocks[i].type == LG_DAC8 ||
+            blocks[i].type == LG_ANALOG_RAW) {
+            if (blocks[i].a != 25 && blocks[i].a != LG_PIN_VIRTUAL) {
+                return ESP_ERR_INVALID_ARG;
+            }
+        }
+    }
+
+    /* Проверка конфликтов: один GPIO-пин не должен вестись несколькими блоками.
+     * Особый случай — цифровой выход и ЦАП на одном пине (не будут работать). */
+    {
+        uint8_t used[40] = {0};
+        bool dac25 = false, out25 = false;
+        for (int i = 0; i < nb; i++) {
+            const int t = blocks[i].type;
+            if (t == LG_OUTPUT || t == LG_ANALOG_OUT || t == LG_ANALOG_RAW || t == LG_DAC8) {
+                const int pin = (int)blocks[i].a;
+                if (pin >= 0 && pin < 40) {
+                    used[pin]++;
+                }
+                if (pin == 25) {
+                    if (t == LG_OUTPUT) {
+                        out25 = true;
+                    } else {
+                        dac25 = true;
+                    }
+                }
+            }
+        }
+        for (int pin = 0; pin < 40; pin++) {
+            if (used[pin] > 1) {
+                char msg[96];
+                int t = snprintf(msg, sizeof(msg), "пин GPIO%d ведётся %d блоками: №", pin, used[pin]);
+                if (t < 0 || t >= (int)sizeof(msg)) {
+                    t = (int)sizeof(msg) - 1;
+                }
+                int shown = 0;
+                for (int i = 0; i < nb && t < (int)sizeof(msg) - 8; i++) {
+                    const int tt = blocks[i].type;
+                    if ((tt == LG_OUTPUT || tt == LG_ANALOG_OUT || tt == LG_ANALOG_RAW ||
+                         tt == LG_DAC8) && (int)blocks[i].a == pin) {
+                        const int w = snprintf(msg + t, sizeof(msg) - (size_t)t, "%s%d",
+                                               shown ? ", №" : "", i);
+                        if (w > 0 && t + w < (int)sizeof(msg)) {
+                            t += w;
+                            shown++;
+                        }
+                    }
+                }
+                eventlog_add(EVT_ACTION, "логика", "проверка", msg, -1);
+                ESP_LOGW(TAG, "%s", msg);
+            }
+        }
+        if (dac25 && out25) {
+            eventlog_add(EVT_ACTION, "логика", "проверка",
+                         "цифровой выход и ЦАП на GPIO25 — работать не будет", -1);
+            ESP_LOGW(TAG, "digital output and DAC share GPIO25");
+        }
+    }
+    for (int i = 0; i < nw; i++) {
+        if (wires[i].from_blk >= (uint8_t)nb || wires[i].to_blk >= (uint8_t)nb) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        if (wires[i].from_port >= LG_MAX_OUT) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        if (wires[i].to_port >= (uint8_t)logic_block_inputs_of(&blocks[wires[i].to_blk])) {
+            return ESP_ERR_INVALID_ARG;
+        }
+    }
+
+    lock();
+    release_pins();
+    memset(s_b, 0, sizeof(s_b));
+    memset(s_w, 0, sizeof(s_w));
+    for (int i = 0; i < nb; i++) {
+        s_b[i].blk = blocks[i];
+    }
+    for (int i = 0; i < nw; i++) {
+        s_w[i] = wires[i];
+    }
+    s_nb = nb;
+    s_nw = nw;
+    s_running = running;
+    /* Новая схема — состояния свежие: сбрасываем наблюдение и защиту от
+     * частой записи; устаревший блоб persist перезапишется по тику. */
+    memset(s_persist_obs, 0, sizeof(s_persist_obs));
+    s_persist_dirty = false;
+    s_persist_blocked = false;
+    s_persist_chg_seen = false;
+    s_persist_chg_us = esp_timer_get_time();
+    s_cfg_dirty = false;
+    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
+    trace_alloc();   /* пересоздать буферы трассы под новую схему */
+    configure_pins();
+    const esp_err_t err = save_cfg();
+    unlock();
+
+    ESP_LOGI(TAG, "saved %d blocks, %d wires (%s)", nb, nw, running ? "run" : "stop");
+    return err;
+}
+
+esp_err_t logic_clear(void)
+{
+    lock();
+    release_pins();
+    trace_free();
+    s_nb = 0;
+    s_nw = 0;
+    s_running = false;
+    memset(s_b, 0, sizeof(s_b));
+    memset(s_w, 0, sizeof(s_w));
+    memset(s_persist, 0, sizeof(s_persist));
+    memset(s_persist_obs, 0, sizeof(s_persist_obs));
+    s_persist_dirty = false;
+    s_persist_blocked = false;
+    s_persist_chg_seen = false;
+    s_cfg_dirty = false;
+    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
+    esp_err_t err = ESP_OK;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        err = nvs_erase_all(h);
+        if (err == ESP_OK) {
+            err = nvs_commit(h);
+        }
+        nvs_close(h);
+    }
+    unlock();
+    ESP_LOGI(TAG, "logic cleared");
+    return err;
+}
+
+void logic_set_running(bool on)
+{
+    lock();
+    s_running = on;
+    if (on) {
+        configure_pins();
+    } else {
+        release_pins();   /* освободить выходные выводы для страницы GPIO */
+        persist_save();   /* запомнить защёлки при остановке */
+    }
+    const esp_err_t err = save_cfg();
+    s_cfg_dirty = false;
+    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
+    unlock();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "running flag not persisted: %s", esp_err_to_name(err));
+    }
+}
+
+esp_err_t logic_live_check(int index, const logic_block_t *blk)
+{
+    if (!blk) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lock();
+    const bool bad = (index < 0 || index >= s_nb) ||
+                     (blk->type != s_b[index].blk.type) ||
+                     (((s_b[index].blk.type == LG_INPUT || s_b[index].blk.type == LG_OUTPUT ||
+                        s_b[index].blk.type == LG_ADC_IN || s_b[index].blk.type == LG_ANALOG_OUT ||
+                        s_b[index].blk.type == LG_DAC8 || s_b[index].blk.type == LG_ANALOG_RAW) &&
+                       blk->a != s_b[index].blk.a) ||
+                     (s_b[index].blk.type == LG_INPUT && blk->b != s_b[index].blk.b));
+    unlock();
+    return bad ? ESP_ERR_INVALID_STATE : ESP_OK;
+}
+
+esp_err_t logic_live_update(int index, const logic_block_t *blk)
+{
+    if (!blk) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lock();
+    if (index < 0 || index >= s_nb) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    const logic_block_t *cur = &s_b[index].blk;
+    if (blk->type != cur->type ||
+        ((cur->type == LG_INPUT || cur->type == LG_OUTPUT || cur->type == LG_ADC_IN ||
+          cur->type == LG_ANALOG_OUT || cur->type == LG_DAC8 ||
+          cur->type == LG_ANALOG_RAW) && blk->a != cur->a) ||
+        (cur->type == LG_INPUT && blk->b != cur->b)) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    /* Состояние блока (bstate_t) не трогаем: таймеры, ПИ, счётчики и защёлки
+     * продолжают работать; меняется только конфигурация и NVS.
+     * Запись в NVS отложена: логика сохранит блоки одним коммитом после
+     * паузы (см. logic_task) — на каждое изменение поля flash не стираем. */
+    s_b[index].blk = *blk;
+    s_cfg_dirty = true;
+    s_cfg_dirty_us = esp_timer_get_time();
+    s_cfg_dirty_mask[index >> 3] |= (uint8_t)(1u << (index & 7));
+    unlock();
+    return ESP_OK;
+}
+
+esp_err_t logic_reset_state(void)
+{
+    lock();
+    /* Состояние блоков (кроме конфигурации blk) — как при свежем старте;
+     * программа при этом продолжает работать. */
+    for (int i = 0; i < s_nb; i++) {
+        logic_block_t keep = s_b[i].blk;
+        memset(&s_b[i], 0, sizeof(s_b[i]));
+        s_b[i].blk = keep;
+    }
+    /* Защёлки/пульты/календарь, хранимые в NVS, тоже в исходное. */
+    memset(s_persist, 0, sizeof(s_persist));
+    persist_save();
+    s_persist_dirty = false;
+    s_persist_blocked = false;
+    s_persist_chg_seen = false;
+    unlock();
+    ESP_LOGI(TAG, "state reset (blocks=%d)", (int)s_nb);
+    return ESP_OK;
+}
+
+esp_err_t logic_calibrate(int index, uint32_t measured_mv)
+{
+    if (index < 0 || index >= s_nb || measured_mv == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lock();
+    const uint8_t btype = s_b[index].blk.type;
+    if (btype == LG_ANALOG_OUT || btype == LG_ANALOG_RAW || btype == LG_DAC8) {
+        /* Калибровка ЦАП: шкала = измеренное * 3300 / текущий выход.
+         * Для «ЦАП 2 бит» берём статический b (не зависит от входа/пуска);
+         * для RAW/DAC8 — текущий выход (программа должна быть запущена). */
+        uint32_t requested = s_b[index].out_mv[0];
+        if (btype == LG_ANALOG_OUT) {
+            requested = (uint32_t)s_b[index].blk.b;
+        }
+        if (requested == 0) {
+            unlock();
+            return ESP_ERR_INVALID_STATE;
+        }
+        /* Шкала = измеренное × текущая_шкала ÷ текущий выход. */
+        const uint32_t full_current = (s_b[index].blk.e >= 500) ? (uint32_t)s_b[index].blk.e
+                                                                 : CFG_DAC_FULLSCALE_MV;
+        uint32_t fs = (uint32_t)((uint64_t)measured_mv * full_current / requested);
+        if (fs < 500) {
+            fs = 500;
+        }
+        if (fs > 10000) {
+            fs = 10000;
+        }
+        s_b[index].blk.e = (int32_t)fs;
+        const esp_err_t err = save_cfg();
+        unlock();
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "DAC calib block %d: requested=%u measured=%u -> fullscale %u mV",
+                     index, (unsigned)requested, (unsigned)measured_mv, (unsigned)fs);
+        }
+        return err;
+    }
+    if (btype != LG_ADC_IN) {
+        unlock();
+        return ESP_ERR_INVALID_ARG;
+    }
+    const int pin = (int)s_b[index].blk.a;
+    const int raw = telemetry_adc1_mv(pin);
+    if (raw <= 0) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    /* Калибруем по напряжению ДО делителя: измеренное значение — это
+     * напряжение источника, поэтому сначала убираем коэффициент делителя. */
+    uint32_t pre = (uint32_t)raw;
+    if (s_b[index].blk.d & 1) {
+        const uint32_t rtop = (uint32_t)s_b[index].blk.b > 0 ? (uint32_t)s_b[index].blk.b : 100000;
+        const uint32_t rbot = (uint32_t)s_b[index].blk.c > 0 ? (uint32_t)s_b[index].blk.c : 100000;
+        pre = (uint32_t)((uint64_t)pre * (rtop + rbot) / rbot);
+    }
+    uint32_t coeff = (uint32_t)((uint64_t)measured_mv * 1000 / pre);
+    if (coeff < 100) {
+        coeff = 100;
+    }
+    if (coeff > 10000) {
+        coeff = 10000;
+    }
+    s_b[index].blk.e = (int32_t)coeff;
+    const esp_err_t err = save_cfg();
+    unlock();
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "ADC calib block %d: raw=%d measured=%u -> coeff %u%%%",
+                 index, raw, (unsigned)measured_mv, (unsigned)coeff);
+    }
+    return err;
+}
+
+void logic_remote_event(uint8_t action)
+{
+    if (action > 2) {
+        return;
+    }
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    lock();
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type != LG_REMOTE || s_b[i].blk.a != action) {
+            continue;
+        }
+        const uint8_t behavior = s_b[i].blk.b;
+        const uint32_t dur = (uint32_t)s_b[i].blk.c > 0 ? (uint32_t)s_b[i].blk.c : 200;
+        if (behavior == LG_REM_SET) {
+            s_b[i].rem_state = 1;
+        } else if (behavior == LG_REM_CLEAR) {
+            s_b[i].rem_state = 0;
+        } else if (behavior == LG_REM_TOGGLE) {
+            s_b[i].rem_state = (uint8_t)(s_b[i].rem_state ? 0 : 1);
+        } else {
+            s_b[i].rem_until_ms = now_ms + dur;
+        }
+    }
+    unlock();
+}
+
+void logic_sms_incoming(const char *from, const char *text)
+{
+    if (!from) {
+        from = "";
+    }
+    if (!text) {
+        text = "";
+    }
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    lock();
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type != LG_SMS_IN) {
+            continue;
+        }
+        const char *needle_num = s_b[i].blk.str1;   /* фильтр отправителя */
+        const char *needle_txt = s_b[i].blk.str2;   /* фильтр текста */
+        const bool num_ok = needle_num[0] == '\0' ||
+            strstr(from, needle_num) || strstr(needle_num, from);
+        const bool txt_ok = needle_txt[0] == '\0' || strstr(text, needle_txt);
+        if (num_ok && txt_ok) {
+            s_b[i].rem_until_ms = now_ms + 500;
+        }
+    }
+    unlock();
+}
+
+bool logic_call_incoming(const char *number, int *action, uint32_t *duration_s)
+{
+    if (!number) {
+        number = "";
+    }
+    bool matched = false;
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    lock();
+    /* Новый входящий звонок — принятые DTMF-коды начинаем с чистого листа. */
+    s_call_dtmf[0] = '\0';
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type != LG_CALL_IN) {
+            continue;
+        }
+        const char *needle = s_b[i].blk.str1;
+        if (needle[0] == '\0' || strstr(number, needle) || strstr(needle, number)) {
+            s_b[i].rem_until_ms = now_ms + 500;
+            s_b[i].dtmf_until_ms = 0;
+            matched = true;
+            if (action) {
+                *action = (int)s_b[i].blk.a;
+            }
+            if (duration_s) {
+                *duration_s = (uint32_t)s_b[i].blk.b;
+            }
+        }
+    }
+    unlock();
+    return matched;
+}
+
+/* Принят DTMF-код из линии (URC +DTMF): накапливаем коды текущего звонка и
+ * сравниваем с ожидаемым кодом (str2) у блоков CALL_IN «принять». Совпадение —
+ * по окончанию последовательности; при нём импульс 500 мс на выходе «код
+ * совпал» (out[1]) и событие в журнал. */
+void logic_dtmf_incoming(char digit)
+{
+    if (!(digit >= '0' && digit <= '9') && digit != '*' && digit != '#') {
+        return;
+    }
+    lock();
+    const size_t len = strlen(s_call_dtmf);
+    if (len + 1 < sizeof(s_call_dtmf)) {
+        s_call_dtmf[len] = digit;
+        s_call_dtmf[len + 1] = '\0';
+    }
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type != LG_CALL_IN || s_b[i].blk.a != LG_CALL_ANSWER) {
+            continue;
+        }
+        const char *exp = s_b[i].blk.str2;
+        const size_t el = strlen(exp);
+        const size_t ll = strlen(s_call_dtmf);
+        if (el == 0 || ll < el) {
+            continue;
+        }
+        if (strcmp(s_call_dtmf + (ll - el), exp) == 0 &&
+            s_b[i].dtmf_until_ms < now_ms + 100) {
+            s_b[i].dtmf_until_ms = now_ms + 500;
+            char msg[96];
+            snprintf(msg, sizeof(msg), "блок №%d: DTMF «%.24s» совпал", i, exp);
+            eventlog_add(EVT_ACTION, "логика", "DTMF", msg, 1);
+        }
+    }
+    unlock();
+}
+
+int logic_dtmf_text(char *out, size_t cap)
+{
+    if (!out || cap == 0) {
+        return 0;
+    }
+    lock();
+    snprintf(out, cap, "%s", s_call_dtmf);
+    const int n = (int)strlen(out);
+    unlock();
+    return n;
+}
+
+void logic_set_sms_sender(logic_sms_sender_t fn)
+{
+    lock();
+    s_sms_sender = fn;
+    unlock();
+}
+
+void logic_set_call_senders(logic_call_sender_t dial, logic_hangup_sender_t hangup)
+{
+    lock();
+    s_call_sender = dial;
+    s_hangup_sender = hangup;
+    unlock();
+}
+
+void logic_set_notify_sender(logic_notify_sender_t fn)
+{
+    lock();
+    s_notify_sender = fn;
+    unlock();
+}
+
+void logic_notify_done(uint8_t idx, uint8_t result)
+{
+    if (idx >= LOGIC_MAX_BLOCKS) {
+        return;
+    }
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    lock();
+    bstate_t *b = &s_b[idx];
+    if (idx < s_nb && (b->blk.type == LG_TG_OUT || b->blk.type == LG_EML_OUT)) {
+        if (result == 0) {
+            b->ok_until_ms = now_ms + 500;
+        } else if (result == 1) {
+            b->err_until_ms = now_ms + 500;
+        } else {
+            b->nfn_until_ms = now_ms + 500;
+        }
+    }
+    unlock();
+}
+
+esp_err_t logic_snapshot(logic_block_t *blocks, logic_wire_t *wires, logic_live_t *live)
+{
+    if (!blocks || !wires || !live) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lock();
+    live->running = s_running;
+    live->block_count = s_nb;
+    live->wire_count = s_nw;
+    live->eval_us = s_eval_us;
+    for (int i = 0; i < s_nb; i++) {
+        blocks[i] = s_b[i].blk;
+        for (int k = 0; k < LG_MAX_OUT; k++) {
+            /* В остановленном состоянии живого сигнала нет: сбрасываем состояния, чтобы интерфейс
+             * не продолжал показывать устаревшие красные/зелёные подсветки. */
+            live->out[i][k] = s_running ? s_b[i].out[k] : 0;
+            live->peaked[i][k] = s_running ? s_b[i].peaked[k] : 0;
+            live->out_mv[i][k] = s_running ? s_b[i].out_mv[k] : 0;
+            s_b[i].peaked[k] = 0;   /* чтение со сбросом */
+        }
+        for (int p = 0; p < LG_MAX_IN; p++) {
+            live->in[i][p] = s_b[i].in[p];
+        }
+    }
+    for (int i = 0; i < s_nw; i++) {
+        wires[i] = s_w[i];
+    }
+    unlock();
+    return ESP_OK;
+}
