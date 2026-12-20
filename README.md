@@ -1,4 +1,4 @@
-# ESP32_WEB_PLK
+# ESP32_WEB_PLC
 
 > Веб-дашборд для LilyGO T-Call V1.4 (ESP32-WROVER-B + SIM800L): Wi‑Fi,
 > модем 2G, логика на 5 мс, уведомления Telegram/почта/MQTT, резервное
@@ -8,12 +8,12 @@
 [![Release](https://img.shields.io/badge/release-v2.51.3-green)]()
 [![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 [![YouTube](https://img.shields.io/badge/YouTube-video-red?logo=youtube)](https://youtube.com/shorts/U77_jGZjEGo?feature=share)
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Open_Dashboard-blueviolet?logo=github)](https://ganc777.github.io/ESP32_WEB_PLK/)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Open_Dashboard-blueviolet?logo=github)](https://ganc777.github.io/ESP32_WEB_PLC/)
 [![GitHub](https://img.shields.io/badge/GitHub-Ganc777-black?logo=github)](https://github.com/Ganc777)
 
 🎬 **Видео по проекту:** [Видео](https://youtube.com/shorts/U77_jGZjEGo?feature=share)
 
-🖥️ **Онлайн-демо:** **[Открыть дашборд в браузере](https://ganc777.github.io/ESP32_WEB_PLK/)** — интерактивная демонстрация интерфейса без платы ESP32. Все данные — симуляция.
+🖥️ **Онлайн-демо:** **[Открыть дашборд в браузере](https://ganc777.github.io/ESP32_WEB_PLC/)** — интерактивная демонстрация интерфейса без платы ESP32. Все данные — симуляция.
 
 ---
 
@@ -36,7 +36,7 @@
 **Что сделать (краткая версия):**
 
 1. Установить **ESP-IDF v5.5.1** (Windows: `D:\esp32-diy`).
-2. Собрать: `tools\idf.ps1 -Project projects\ESP32_WEB_PLK -Build`; прошить: `esptool --chip esp32 -p COM6 -b 460800 write_flash "@flash_args"` из папки `build` (или через OTA из дашборда).
+2. Собрать: `tools\idf.ps1 -Project projects\ESP32_WEB_PLC -Build`; прошить: `esptool --chip esp32 -p COM6 -b 460800 write_flash "@flash_args"` из папки `build` (или через OTA из дашборда).
 3. Открыть дашборд `http://192.168.1.153/`, на странице «Система» задать Wi‑Fi, NTP и APN.
 4. Дальше — «SIM-модуль», «Пульты», «Логика», уведомления и резервное копирование.
 
@@ -101,7 +101,7 @@ Wi-Fi, NTP и APN настраиваются на странице «Настр�
 
 ## 🖥️ Онлайн-демо
 
-👉 **[Открыть дашборд в браузере](https://ganc777.github.io/ESP32_WEB_PLK/)** — полностью автономный
+👉 **[Открыть дашборд в браузере](https://ganc777.github.io/ESP32_WEB_PLC/)** — полностью автономный
 эмулятор дашборда: один HTML-файл, открывается двойным щелчком (или любым
 статическим хостингом), сеть не нужна.
 Все `/api/\*` отвечает локальная симуляция в браузере, поэтому видны все
@@ -111,7 +111,7 @@ Wi-Fi, NTP и APN настраиваются на странице «Настр�
 телефоны заменены заглушками. Пересобрать демо: `tools/build-docs.ps1`.
 Эмулятор в прошивку не входит.
 
-Демо опубликовано на GitHub Pages: **https://ganc777.github.io/ESP32_WEB_PLK/** —
+Демо опубликовано на GitHub Pages: **https://ganc777.github.io/ESP32_WEB_PLC/** —
 собирается из папки `docs/`; локальная копия — `docs/index.html`.
 
 ## 📄 Страницы
@@ -596,7 +596,7 @@ BLE‑бонды пультов (регистрации сохраняются, 
 ### Обновление прошивки по воздуху (OTA)
 
 В той же карточке **«Резервное копирование и обновление»** — кнопка **«Обновить»**:
-выбирается `.bin`-файл прошивки (например `build\\ESP32\_WEB\_PLK.bin`),
+выбирается `.bin`-файл прошивки (например `build\\ESP32\_WEB\_PLC.bin`),
 файл уходит на `POST /api/ota` телом (`application/octet-stream`). Плата пишет образ
 в резервный OTA‑раздел (`app0`/`app1`), `esp\_ota\_end` проверяет его, затем
 `esp\_ota\_set\_boot\_partition` и перезагрузка. При ошибке (не тот файл, обрыв)
@@ -848,8 +848,8 @@ bearer — переоткрытие.
 
 ```powershell
 .\\\\tools\\\\build-web.ps1                                            # страница -> main\\\\web\\\_app.html.gz
-D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\ESP32\\\\_WEB\\\\_PLK -Build
-D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\ESP32\\\\_WEB\\\\_PLK -Flash COM5
+D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\ESP32\\\\_WEB\\\\_PLC -Build
+D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\ESP32\\\\_WEB\\\\_PLC -Flash COM5
 ```
 
 Первый раз в каталоге: `-SetTarget -Build`. Размер flash по умолчанию 4 МБ;

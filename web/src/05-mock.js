@@ -657,5 +657,5 @@
 
   /* Пометка «демо-режим» в шапке страницы. */
   var bt = document.getElementById('brandTitle');
-  if (bt) bt.textContent = 'ESP32 WEB PLK · ДЕМО';
+  if (bt) bt.textContent = 'ESP32 WEB PLC · ДЕМО';
 })();

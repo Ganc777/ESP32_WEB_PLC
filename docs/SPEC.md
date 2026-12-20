@@ -1,4 +1,4 @@
-# Спека: ESP32_WEB_PLK — веб-дашборд T-Call V1.4
+# Спека: ESP32_WEB_PLC — веб-дашборд T-Call V1.4
 
 Прошивка **v2.51.3**, ESP-IDF v5.5.1, таргет `esp32`. Актуально на 20 декабря 2026.
 Полное описание — в [README](../README.md); здесь — краткая спецификация.
@@ -181,4 +181,4 @@ NimBLE, только BLE (Classic выключен). Имя `TCALL-XXXXXX`, NUS
 - [x] журнал событий; лог `/api/logs`; RTC‑хвост `prevlog` после сброса
 - [x] веб‑страница проверена в headless Chrome, есть автономное демо `docs/index.html`
 - [x] прошивка на плате: Wi‑Fi 192.168.1.153, NTP, все страницы и API
-- [x] публикация: GitHub `Ganc777/ESP32_WEB_PLK`, MIT, GitHub Pages (демо)
+- [x] публикация: GitHub `Ganc777/ESP32_WEB_PLC`, MIT, GitHub Pages (демо)

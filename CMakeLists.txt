@@ -7,4 +7,4 @@ if(DEFINED ENV{ESP32_DIY_COMPONENTS})
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(ESP32_WEB_PLK)
+project(ESP32_WEB_PLC)
