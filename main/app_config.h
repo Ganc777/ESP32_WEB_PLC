@@ -15,6 +15,7 @@
 #define CFG_WIFI_SSID        "YOUR_WIFI_SSID"
 #define CFG_WIFI_PASSWORD    "YOUR_WIFI_PASSWORD"
 #define CFG_WIFI_MAX_RETRY   8
+#define CFG_NET_WDT_SEC       600  /* сторож сети: Wi‑Fi нет дольше — программный esp_restart */
 #define CFG_WIFI_USE_DHCP    0      /* 0: статический адрес, дашборд держит один IP */
 
 /* ---- Статический IPv4 по умолчанию. .153, а не .152 у sysdash: оба дашборда

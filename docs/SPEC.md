@@ -137,6 +137,12 @@ NimBLE, только BLE (Classic выключен). Имя `TCALL-XXXXXX`, NUS
 `prevlog` — что делала плата перед WDT/паникой. Причина сброса также в
 `/api/status` (`reset`).
 
+**Сетевой сторож:** если Wi‑Fi был поднят и пропал дольше чем на 600 с
+(`CFG_NET_WDT_SEC`), задача `net_watchdog_task` пишет в лог
+`net watchdog: no Wi‑Fi for 600 s — restarting the board` и делает
+`esp_restart()` — хвост уходит в `prevlog`, после старта приходит уведомление
+«Перезагрузка». Вооружается только после первой удачной связи.
+
 ### API (кратко)
 
 * `/api/status`, `/api/history`, `/api/events` (+`/clear`), `/api/logs`, `/api/time/*` (`/sync`, `/http`, `/set`), `/api/wifi`.

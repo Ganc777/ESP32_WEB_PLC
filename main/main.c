@@ -165,6 +165,45 @@ static void web_watchdog_task(void *arg)
     }
 }
 
+/* Сетевой сторож: Wi‑Fi пропал и не вернулся за CFG_NET_WDT_SEC — программный
+ * esp_restart(). При программном сбросе хвост лога (prevlog) остаётся в RTC,
+ * а после старта приходит уведомление «Перезагрузка». Сторож вооружается только
+ * после первой удачной связи: плата без настроенных Wi‑Fi-учёток не будет
+ * перезагружаться по кругу. */
+static void net_watchdog_task(void *arg)
+{
+    (void)arg;
+    bool armed = false;
+    int64_t lost_us = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        wifi_stats_t st;
+        wifi_get_stats(&st);
+        if (st.connected) {
+            if (!armed) {
+                ESP_LOGI(TAG, "net watchdog armed: limit %d s", CFG_NET_WDT_SEC);
+            }
+            armed = true;
+            lost_us = 0;
+            continue;
+        }
+        if (!armed) {
+            continue;
+        }
+        const int64_t now = esp_timer_get_time();
+        if (lost_us == 0) {
+            lost_us = now;
+            ESP_LOGW(TAG, "net watchdog: Wi-Fi lost, waiting %d s before restart",
+                     CFG_NET_WDT_SEC);
+        } else if (now - lost_us >= (int64_t)CFG_NET_WDT_SEC * 1000000LL) {
+            ESP_LOGE(TAG, "net watchdog: no Wi-Fi for %d s — restarting the board",
+                     CFG_NET_WDT_SEC);
+            vTaskDelay(pdMS_TO_TICKS(200));
+            esp_restart();
+        }
+    }
+}
+
 /* Читает состояние кнопки «самотест», если она есть на плате, и превращает
  * нажатие в событие, чтобы плитка работала без телефона. */
 static void self_test_task(void *arg)
@@ -251,4 +290,5 @@ void app_main(void)
      * каждые 5 с. */
     xTaskCreate(power_indicator_task, "pwr_led", 4096, NULL, 2, NULL);
     xTaskCreate(web_watchdog_task, "web_wdt", 2048, NULL, 2, NULL);
+    xTaskCreate(net_watchdog_task, "net_wdt", 3072, NULL, 2, NULL);
 }
