@@ -1958,6 +1958,8 @@ static void call_set(modem_call_state_t st, const char *text, const char *number
     bool was_call = false;
     uint32_t call_dur = 0;
     char evnum[24] = "";
+    bool logic_incoming = false;
+    char logic_num[24] = "";
     lock();
     was_call = (s_info.call_state == MODEM_CALL_DIALING ||
                 s_info.call_state == MODEM_CALL_INCOMING ||
@@ -1986,19 +1988,8 @@ static void call_set(modem_call_state_t st, const char *text, const char *number
             s_info.call_since_s = uptime_s();
         }
         if (number && number[0]) {
-            int action = -1;
-            uint32_t dur = 0;
-            if (logic_call_incoming(number, &action, &dur)) {
-                if (action == LG_CALL_REJECT) {
-                    modem_call_hangup();
-                } else if (action == LG_CALL_ANSWER) {
-                    modem_call_answer();
-                    /* b — секунды до отбоя; 0 = отбить сразу после ответа. */
-                    s_call_hangup_at_us = dur > 0
-                        ? esp_timer_get_time() + (int64_t)dur * 1000000
-                        : esp_timer_get_time();
-                }
-            }
+            logic_incoming = true;
+            copy_str(logic_num, sizeof(logic_num), number);
         }
     } else if (st == MODEM_CALL_ACTIVE) {
         if (!s_info.call_answer_s) {
@@ -2014,6 +2005,25 @@ static void call_set(modem_call_state_t st, const char *text, const char *number
     }
     copy_str(evnum, sizeof(evnum), s_info.call_number);
     unlock();
+    /* Входящий звонок: решение логики принимаем ПОСЛЕ unlock(). Вызывать
+     * logic_call_incoming() под modem-lock нельзя — движок логики под своим
+     * мьютексом опрашивает модем (modem_is_* / modem_call_state), и встречные
+     * захваты дают ABBA-deadlock (плата перестаёт отвечать на HTTP). */
+    if (logic_incoming) {
+        int action = -1;
+        uint32_t dur = 0;
+        if (logic_call_incoming(logic_num, &action, &dur)) {
+            if (action == LG_CALL_REJECT) {
+                modem_call_hangup();
+            } else if (action == LG_CALL_ANSWER) {
+                modem_call_answer();
+                /* b — секунды до отбоя; 0 = отбить сразу после ответа. */
+                s_call_hangup_at_us = dur > 0
+                    ? esp_timer_get_time() + (int64_t)dur * 1000000
+                    : esp_timer_get_time();
+            }
+        }
+    }
     led_call_blink(st == MODEM_CALL_INCOMING);
     /* Журнал событий: звонки (вх/исх/из программы) — с номером и длительностью. */
     const char *call_dev = evnum[0] ? evnum : "модем";

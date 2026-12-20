@@ -33,6 +33,7 @@
 // и BLE‑бонды пультов (регистрации сохраняются, пары — нет).
 //==============================================================
 #include "backup.h"
+#include "web_server.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -148,6 +149,7 @@ static void add_device_json(cJSON *arr, const sysdash_device_t *d)
 
 esp_err_t backup_get(httpd_req_t *req)
 {
+    web_request_begin();
     char query[224] = "";
     if (httpd_req_get_url_query_len(req) > 0) {
         httpd_req_get_url_query_str(req, query, sizeof(query));
@@ -405,6 +407,7 @@ static void parse_block(const cJSON *it, logic_block_t *b)
 
 esp_err_t backup_post(httpd_req_t *req)
 {
+    web_request_begin();
     char query[224] = "";
     if (httpd_req_get_url_query_len(req) > 0) {
         httpd_req_get_url_query_str(req, query, sizeof(query));

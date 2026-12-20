@@ -172,14 +172,14 @@ static void request_params(httpd_req_t *req, char *dst, size_t dst_size)
  * вместо того чтобы оставлять её недоступной на дни. */
 static volatile int64_t s_req_busy_us;
 
-static void req_begin(void)
+void web_request_begin(void)
 {
     if (s_req_busy_us == 0) {
         s_req_busy_us = esp_timer_get_time();
     }
 }
 
-static void req_end(void)
+void web_request_end(void)
 {
     s_req_busy_us = 0;
 }
@@ -198,7 +198,7 @@ static void send_json(httpd_req_t *req, const char *body, size_t len)
      * и небольшой пул исчерпывается собственным поллингом страницы. */
     httpd_resp_set_hdr(req, "Connection", "close");
     httpd_resp_send(req, body, (ssize_t)len);
-    req_end();
+    web_request_end();
 }
 
 /* Добавляет результат одного snprintf и удерживает `used` внутри буфера. Без
@@ -218,7 +218,7 @@ static size_t json_append(size_t used, int n, size_t cap)
 
 static void send_json_error(httpd_req_t *req, const char *status, const char *message)
 {
-    req_end();
+    web_request_end();
     httpd_resp_set_status(req, status);
     httpd_resp_set_type(req, "application/json");
     char buf[192];
@@ -267,20 +267,20 @@ static esp_err_t index_get(httpd_req_t *req)
             n = 4096;
         }
         if (httpd_resp_send_chunk(req, (const char *)web_app_gz_start + off, n) != ESP_OK) {
-            req_end();
+            web_request_end();
             return ESP_FAIL;
         }
         off += n;
     }
     httpd_resp_send_chunk(req, NULL, 0);
-    req_end();
+    web_request_end();
     return ESP_OK;
 }
 
 /* ---- /api/status -------------------------------------------------------- */
 static esp_err_t status_get(httpd_req_t *req)
 {
-    req_begin();
+    web_request_begin();
     char query[128];
     copy_query(req, query, sizeof(query));
     char since_str[16] = {0};
@@ -1036,7 +1036,7 @@ static esp_err_t bt_enable_post(httpd_req_t *req)
 }
 static esp_err_t bt_devices_get(httpd_req_t *req)
 {
-    req_begin();
+    web_request_begin();
     /* ~16 КиБ bt_device_info_t: держим в PSRAM, а не в тесной DRAM. */
     EXT_RAM_BSS_ATTR static bt_device_info_t devs[BT_MAX_ROWS];
     const size_t n = bt_list_devices(devs, BT_MAX_ROWS);
@@ -1542,7 +1542,7 @@ static esp_err_t bt_scan_post(httpd_req_t *req)
 /* /api/bt/seen — диагностика: что плата реально услышала, и какие есть пары. */
 static esp_err_t bt_seen_get(httpd_req_t *req)
 {
-    req_begin();
+    web_request_begin();
     static bt_seen_t seen[32];
     static bt_bond_t bonds[8];
     EXT_RAM_BSS_ATTR static char body[4096];
@@ -1682,7 +1682,7 @@ static esp_err_t events_clear_post(httpd_req_t *req)
 /* /api/logs — последние строки журнала платы (для диагностики BLE). */
 static esp_err_t logs_get(httpd_req_t *req)
 {
-    req_begin();
+    web_request_begin();
     size_t len = 0;
     const char *data = logbuf_data(&len);
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
@@ -1777,7 +1777,7 @@ static const char *ussd_state_text(uint8_t st)
 
 static esp_err_t modem_status_get(httpd_req_t *req)
 {
-    req_begin();
+    web_request_begin();
     /* Оба помещаются в PSRAM: внутренняя DRAM ESP32 принадлежит радио. */
     EXT_RAM_BSS_ATTR static modem_info_t info;
     EXT_RAM_BSS_ATTR static char buf[MODEM_JSON_SIZE];
@@ -2455,7 +2455,7 @@ static esp_err_t pinout_jpg_get(httpd_req_t *req)
 
 static esp_err_t gpio_get(httpd_req_t *req)
 {
-    req_begin();
+    web_request_begin();
     gpio_test_info_t pins[GPIO_TEST_MAX];
     const int n = gpio_test_snapshot(pins, GPIO_TEST_MAX);
     EXT_RAM_BSS_ATTR static char buf[4096];
@@ -2573,6 +2573,7 @@ static void parse_logic_block(const cJSON *it, logic_block_t *b)
 
 static esp_err_t logic_get(httpd_req_t *req)
 {
+    web_request_begin();
     EXT_RAM_BSS_ATTR static logic_block_t blocks[LOGIC_MAX_BLOCKS];
     EXT_RAM_BSS_ATTR static logic_wire_t  wires[LOGIC_MAX_WIRES];
     EXT_RAM_BSS_ATTR static char body[32768];
@@ -2628,6 +2629,7 @@ static esp_err_t logic_get(httpd_req_t *req)
  * готовый буфер с платы (20 мс/отсчёт) и не теряет короткие импульсы. */
 static esp_err_t logic_trace_dump(httpd_req_t *req)
 {
+    web_request_begin();
     EXT_RAM_BSS_ATTR static int16_t ch1[LG_TRACE_MAX];
     EXT_RAM_BSS_ATTR static int16_t ch2[LG_TRACE_MAX];
     EXT_RAM_BSS_ATTR static uint8_t dig[LG_TRACE_MAX];
@@ -2675,6 +2677,7 @@ static esp_err_t logic_trace_dump(httpd_req_t *req)
 
 static esp_err_t logic_post(httpd_req_t *req)
 {
+    web_request_begin();
     EXT_RAM_BSS_ATTR static char body[8192];
     const int n = read_body(req, body, sizeof(body) - 1);
     if (n <= 0) {
@@ -2742,6 +2745,7 @@ static esp_err_t logic_post(httpd_req_t *req)
  * проверяется весь пакет, затем он применяется — частичного применения нет. */
 static esp_err_t logic_live_post(httpd_req_t *req)
 {
+    web_request_begin();
     EXT_RAM_BSS_ATTR static char body[8192];
     const int n = read_body(req, body, sizeof(body) - 1);
     if (n <= 0) {
@@ -2796,6 +2800,7 @@ static esp_err_t logic_live_post(httpd_req_t *req)
 
 static esp_err_t logic_run_post(httpd_req_t *req)
 {
+    web_request_begin();
     logic_set_running(true);
     eventlog_add(EVT_ACTION, "логика", "web", "программа запущена", 0);
     send_ok(req);
@@ -2804,6 +2809,7 @@ static esp_err_t logic_run_post(httpd_req_t *req)
 
 static esp_err_t logic_stop_post(httpd_req_t *req)
 {
+    web_request_begin();
     logic_set_running(false);
     eventlog_add(EVT_ACTION, "логика", "web", "программа остановлена", -1);
     send_ok(req);
@@ -2815,6 +2821,7 @@ static esp_err_t logic_stop_post(httpd_req_t *req)
  * остановки схемы. */
 static esp_err_t logic_reset_post(httpd_req_t *req)
 {
+    web_request_begin();
     if (logic_reset_state() != ESP_OK) {
         send_json_error(req, "500 Internal Server Error", "не удалось сбросить состояние");
         return ESP_OK;
@@ -2826,6 +2833,7 @@ static esp_err_t logic_reset_post(httpd_req_t *req)
 
 static esp_err_t logic_clear_post(httpd_req_t *req)
 {
+    web_request_begin();
     if (logic_clear() != ESP_OK) {
         send_json_error(req, "500 Internal Server Error", "nvs write failed");
         return ESP_OK;
@@ -2836,6 +2844,7 @@ static esp_err_t logic_clear_post(httpd_req_t *req)
 
 static esp_err_t logic_calib_post(httpd_req_t *req)
 {
+    web_request_begin();
     EXT_RAM_BSS_ATTR static char body[256];
     const int n = read_body(req, body, sizeof(body) - 1);
     body[n > 0 ? n : 0] = '\0';
