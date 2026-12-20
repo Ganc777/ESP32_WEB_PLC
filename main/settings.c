@@ -87,9 +87,9 @@ void settings_factory_wifi(sysdash_wifi_cfg_t *out)
     copy_str(out->ip.gw, sizeof(out->ip.gw), CFG_IP_GW);
     copy_str(out->ip.mask, sizeof(out->ip.mask), CFG_IP_NETMASK);
     copy_str(out->ip.dns, sizeof(out->ip.dns), CFG_IP_DNS_MAIN);
-    out->ap_enabled = false;
-    copy_str(out->ap_ssid, sizeof(out->ap_ssid), "TCALL-AP");
-    copy_str(out->ap_pass, sizeof(out->ap_pass), "12345678");
+    out->ap_enabled = CFG_AP_ENABLED ? true : false;
+    copy_str(out->ap_ssid, sizeof(out->ap_ssid), CFG_AP_SSID);
+    copy_str(out->ap_pass, sizeof(out->ap_pass), CFG_AP_PASS);
     copy_str(out->ap_ip, sizeof(out->ap_ip), CFG_AP_IP);
 }
 
@@ -146,7 +146,7 @@ static sysdash_wifi_cfg_t wifi_sanitize(const sysdash_wifi_cfg_t *in)
     cfg.ip.mask[15] = '\0';
     cfg.ip.dns[15] = '\0';
     if (cfg.ap_ssid[0] == '\0') {
-        copy_str(cfg.ap_ssid, sizeof(cfg.ap_ssid), "TCALL-AP");
+        copy_str(cfg.ap_ssid, sizeof(cfg.ap_ssid), CFG_AP_SSID);
     }
     /* Адрес точки доступа = адрес DHCP-сервера; принимаем только корректный IPv4. */
     {
