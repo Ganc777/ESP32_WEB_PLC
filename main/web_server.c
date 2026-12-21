@@ -2873,14 +2873,37 @@ static esp_err_t logic_calib_post(httpd_req_t *req)
     return ESP_OK;
 }
 /* ---- Настройка сервера --------------------------------------------------- */
+/* Все обработчики идут через эту обёртку: web_request_begin() в начале и
+ * web_request_end() после возврата. Раньше begin/end стояли вручную только в
+ * части обработчиков, и успешные ответы /api/logic/trace, /api/logs и
+ * /api/backup оставляли метку busy выставленной: через 30 с web_watchdog
+ * считал запрос зависшим и перезагружал плату (ложные перезагрузки 2.51.5).
+ * /api/ota не оборачиваем: загрузка ~1.5 МБ может идти дольше 30 с. */
+static esp_err_t guarded_handler(httpd_req_t *req)
+{
+    esp_err_t (*fn)(httpd_req_t *) = (esp_err_t (*)(httpd_req_t *))req->user_ctx;
+    if (!fn) {
+        return ESP_FAIL;
+    }
+    const bool track = strcmp(req->uri, "/api/ota") != 0;
+    if (track) {
+        web_request_begin();
+    }
+    const esp_err_t err = fn(req);
+    if (track) {
+        web_request_end();
+    }
+    return err;
+}
+
 static void add_method(httpd_handle_t srv, const char *uri, httpd_method_t method,
                        esp_err_t (*fn)(httpd_req_t *))
 {
     httpd_uri_t u = {
         .uri = uri,
         .method = method,
-        .handler = fn,
-        .user_ctx = NULL,
+        .handler = guarded_handler,
+        .user_ctx = (void *)fn,
     };
     const esp_err_t err = httpd_register_uri_handler(srv, &u);
     if (err != ESP_OK) {
