@@ -110,5 +110,7 @@ esp_err_t   notify_test(uint8_t ch);
  * true — запрос принят в очередь. */
 bool        notify_block_request(uint8_t ch, const char *text, uint8_t idx);
 void        notify_get_status(notify_status_t out[NOTIFY_CH_COUNT]);
+/* Связь с почтовым сервером (TLS+220), для выхода логического блока «Текст в EML». */
+bool        notify_em_online(void);
 /* JSON-фрагмент статусов для /api/notify (без фигурных скобок). */
 void        notify_status_json(char *out, size_t cap);

@@ -30,6 +30,7 @@
 #include "time_sync.h"
 #include "wifi_net.h"
 #include "tg_remote.h"
+#include "notify.h"
 
 /* Контроллер синего светодиода находится в main.c; блоки OUTPUT на GPIO13 управляют им. */
 void led_set_base(bool on);
@@ -961,7 +962,8 @@ static void evaluate_tick(void)
             }
             b->out[0] = (now_ms < b->ok_until_ms) ? 1 : 0;
             b->out[1] = (now_ms < b->err_until_ms) ? 1 : 0;
-            b->out[2] = (now_ms < b->nfn_until_ms) ? 1 : 0;
+            /* Выход 3: связь с ботом Telegram / почтовым сервером (1 — есть, 0 — нет). */
+            b->out[2] = (blk->type == LG_TG_OUT) ? (tg_remote_online() ? 1 : 0) : (notify_em_online() ? 1 : 0);
             break;
         }
         case LG_CONST:
@@ -2278,6 +2280,23 @@ esp_err_t logic_calibrate(int index, uint32_t measured_mv)
 
 /* Общая часть «Пульт»/«Пульт TG»: применить пришедшую команду action (0/1/2)
  * ко всем блокам указанного типа с такой же настройкой «Команда». */
+static void remote_apply_behavior(int i, int64_t now_ms)
+{
+    const uint8_t behavior = s_b[i].blk.b;
+    const uint32_t dur = (uint32_t)s_b[i].blk.c > 0 ? (uint32_t)s_b[i].blk.c : 200;
+    if (behavior == LG_REM_SET) {
+        s_b[i].rem_state = 1;
+    } else if (behavior == LG_REM_CLEAR) {
+        s_b[i].rem_state = 0;
+    } else if (behavior == LG_REM_TOGGLE) {
+        s_b[i].rem_state = (uint8_t)(s_b[i].rem_state ? 0 : 1);
+    } else {
+        s_b[i].rem_until_ms = now_ms + dur;
+    }
+}
+
+/* Общая часть «Пульт»/«Пульт TG»: применить пришедшую команду action (0/1/2)
+ * ко всем блокам указанного типа с такой же настройкой «Команда». */
 static void remote_event_dispatch(uint8_t wanted_type, uint8_t action)
 {
     if (action > 2) {
@@ -2286,19 +2305,8 @@ static void remote_event_dispatch(uint8_t wanted_type, uint8_t action)
     const int64_t now_ms = esp_timer_get_time() / 1000LL;
     lock();
     for (int i = 0; i < s_nb; i++) {
-        if (s_b[i].blk.type != wanted_type || s_b[i].blk.a != action) {
-            continue;
-        }
-        const uint8_t behavior = s_b[i].blk.b;
-        const uint32_t dur = (uint32_t)s_b[i].blk.c > 0 ? (uint32_t)s_b[i].blk.c : 200;
-        if (behavior == LG_REM_SET) {
-            s_b[i].rem_state = 1;
-        } else if (behavior == LG_REM_CLEAR) {
-            s_b[i].rem_state = 0;
-        } else if (behavior == LG_REM_TOGGLE) {
-            s_b[i].rem_state = (uint8_t)(s_b[i].rem_state ? 0 : 1);
-        } else {
-            s_b[i].rem_until_ms = now_ms + dur;
+        if (s_b[i].blk.type == wanted_type && s_b[i].blk.a == action) {
+            remote_apply_behavior(i, now_ms);
         }
     }
     unlock();
@@ -2312,6 +2320,37 @@ void logic_remote_event(uint8_t action)
 void logic_telegram_event(uint8_t action)
 {
     remote_event_dispatch(LG_REMOTE_TG, action);
+}
+
+/* «Свой текст» в блоке «Пульт TG» (Команда=3): совпадение без учёта регистра.
+ * Текст приходит уже нормализованным снизу, но нормализуем оба — на случай
+ * вызова из другого места. Возвращает true, если хотя бы один блок сработал. */
+bool logic_telegram_custom(const char *text)
+{
+    if (!text || !text[0]) {
+        return false;
+    }
+    char low[96];
+    tg_text_normalize(text, low, sizeof(low));
+    if (!low[0]) {
+        return false;
+    }
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    bool hit = false;
+    lock();
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type != LG_REMOTE_TG || s_b[i].blk.a != 3) {
+            continue;
+        }
+        char own[96];
+        tg_text_normalize(s_b[i].blk.str2, own, sizeof(own));
+        if (own[0] && strcmp(own, low) == 0) {
+            remote_apply_behavior(i, now_ms);
+            hit = true;
+        }
+    }
+    unlock();
+    return hit;
 }
 void logic_sms_incoming(const char *from, const char *text)
 {

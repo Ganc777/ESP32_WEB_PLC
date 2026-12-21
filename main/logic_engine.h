@@ -177,6 +177,8 @@ esp_err_t logic_reset_state(void);
 void logic_remote_event(uint8_t action);
 /* Telegram-команда пульта: 0 открыть, 1 закрыть, 2 стоп (для блоков LG_REMOTE_TG). */
 void logic_telegram_event(uint8_t action);
+/* Применить «свой текст» (блоки LG_REMOTE_TG с Команда=3): сравнение без учёта регистра. */
+bool logic_telegram_custom(const char *text);
 
 /* Modem events. */
 void logic_sms_incoming(const char *from, const char *text);

@@ -61,6 +61,7 @@ static notify_cfg_t s_cfg;
 static bool s_cfg_ready;
 static SemaphoreHandle_t s_lock;
 static notify_status_t s_st[NOTIFY_CH_COUNT];
+static volatile bool s_em_online;   /* связь с почтовым сервером (TLS + приветствие 220) */
 static QueueHandle_t s_q;
 
 typedef struct {
@@ -332,6 +333,11 @@ static void refresh_status(void)
             set_status(ch, 2, "Активен");
         }
     }
+}
+
+bool notify_em_online(void)
+{
+    return s_em_online;
 }
 
 void notify_get_status(notify_status_t out[NOTIFY_CH_COUNT])
@@ -712,6 +718,31 @@ static bool smtp_cmd(esp_tls_t *tls, const char *cmd, const char *expect, char *
     return false;
 }
 
+/* Лёгкая проверка связи с почтовым сервером: TLS-соединение и приветствие 220.
+ * Вызывается в notify_task периодически; результат читает выход логического
+ * блока «Текст в EML» — связь с сервером почтовым (1 есть, 0 нет). */
+static bool em_smtp_probe(const notify_cfg_t *c)
+{
+    if (!c || !c->em_host[0] || !c->em_user[0] || !c->em_pass[0] || !c->em_to[0] || c->em_port == 0) {
+        return false;
+    }
+    esp_tls_cfg_t tc = { 0 };
+    tc.skip_common_name = true;
+    tc.timeout_ms = 5000;
+    esp_tls_t *tls = esp_tls_init();
+    if (!tls) {
+        return false;
+    }
+    bool ok = false;
+    if (esp_tls_conn_new_sync(c->em_host, (int)strlen(c->em_host), c->em_port, &tc, tls) == 1) {
+        char line[300];
+        if (smtp_line(tls, line, sizeof(line), 5000) && strncmp(line, "220", 3) == 0) {
+            ok = true;
+        }
+    }
+    esp_tls_conn_destroy(tls);
+    return ok;
+}
 static bool em_smtp(const notify_cfg_t *c, const char *subject, const char *html, char *err, size_t cap)
 {
     if (!c->em_host[0] || !c->em_user[0] || !c->em_pass[0] || !c->em_to[0]) {
@@ -1365,6 +1396,7 @@ static void notify_task(void *arg)
     int64_t next_poll = 0;
     int64_t next_periodic = 0;
     int64_t next_mq_status = 0;
+    int64_t next_em_probe = 0;
     uint32_t mq_seq = 0;
     for (;;) {
         const int64_t now = esp_timer_get_time() / 1000LL;
@@ -1385,6 +1417,27 @@ static void notify_task(void *arg)
         unlock();
         /* Приём команд Telegram-пульта (getUpdates, только Wi-Fi): короткий шаг в этой же задаче. */
         tg_remote_poll(&c);
+        /* Связь с почтовым сервером для выхода «Текст в EML»: лёгкий TLS-зонд раз в 30 с. */
+        if (c.em_host[0] && c.em_user[0] && c.em_pass[0] && c.em_to[0]) {
+            wifi_stats_t we;
+            wifi_get_stats(&we);
+            const int64_t now_em = esp_timer_get_time() / 1000LL;
+            if (!we.connected) {
+                s_em_online = false;
+                next_em_probe = 0;
+            } else {
+                if (next_em_probe == 0) {
+                    next_em_probe = now_em + 1500;
+                }
+                if (now_em >= next_em_probe) {
+                    next_em_probe = now_em + 30000;
+                    s_em_online = em_smtp_probe(&c);
+                }
+            }
+        } else {
+            s_em_online = false;
+            next_em_probe = 0;
+        }
         if (c.mq_enable && c.mq_period_s > 0 && c.mq_host[0] && c.mq_link != NOTE_LINK_GPRS) {
             if (next_mq_status == 0) {
                 next_mq_status = now + 3000;

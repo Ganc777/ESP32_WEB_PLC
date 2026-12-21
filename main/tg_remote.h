@@ -8,6 +8,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "notify.h"
 
@@ -18,3 +19,6 @@ void tg_remote_poll(const notify_cfg_t *c);
 
 /* 1 — последний getUpdates прошёл успешно (связь с ботом есть), 0 — нет. */
 bool tg_remote_online(void);
+
+/* Нормализация текста команды: нижний регистр (UTF-8 кириллица), обрезка пробелов. */
+void tg_text_normalize(const char *src, char *dst, size_t cap);

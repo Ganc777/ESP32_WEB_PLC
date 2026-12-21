@@ -165,7 +165,7 @@ static void tg_send_keyboard(const char *token, const char *chat_id)
 }
 
 /* Нижний регистр (UTF-8 кириллица + ASCII), обрезка пробелов по краям. */
-static void tg_normalize(const char *src, char *dst, size_t cap)
+void tg_text_normalize(const char *src, char *dst, size_t cap)
 {
     if (!dst || cap == 0) {
         return;
@@ -266,7 +266,7 @@ static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *tok
         return;
     }
     char low[96];
-    tg_normalize(jt->valuestring, low, sizeof(low));
+    tg_text_normalize(jt->valuestring, low, sizeof(low));
     if (tg_is_menu_text(low)) {
         cJSON *jid = cJSON_GetObjectItem(chat, "id");
         char chatid[40];
@@ -275,16 +275,26 @@ static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *tok
         return;
     }
     const int action = tg_action_from_text(low);
-    if (action < 0) {
-        return;
+    bool hit = false;
+    if (action >= 0) {
+        logic_telegram_event((uint8_t)action);
+        hit = true;
     }
-    logic_telegram_event((uint8_t)action);
+    if (logic_telegram_custom(low)) {
+        hit = true;
+    }
+    if (!hit) {
+        return;   /* текст не подходит ни одному блоку — молча игнорируем */
+    }
     static const char *const names[3] = { "ОТКРЫТЬ", "ЗАКРЫТЬ", "СТОП" };
     char emsg[80];
-    snprintf(emsg, sizeof(emsg), "команда %s", names[action]);
-    eventlog_add(EVT_ACTION, "Telegram", "TG", emsg, (int16_t)action);
+    if (action >= 0) {
+        snprintf(emsg, sizeof(emsg), "команда %s", names[action]);
+    } else {
+        snprintf(emsg, sizeof(emsg), "команда (свой текст)");
+    }
+    eventlog_add(EVT_ACTION, "Telegram", "TG", emsg, (int16_t)(action >= 0 ? action : 3));
 }
-
 static void tg_log_err_throttled(const char *what, int code)
 {
     const int64_t now = esp_timer_get_time() / 1000LL;
