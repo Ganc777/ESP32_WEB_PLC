@@ -1174,7 +1174,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 2.51.9</span>
+      <span class="pill ok">версия 2.51.10</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
     </div>
   </aside>
@@ -6088,7 +6088,7 @@ function logicParams(b) {
       { k: 's2', label: 'Текст (пусто=любой)', kind: 'text', tip: 'совпадение по тексту' }
     ];
     case LG.SMS_OUT: return [
-      { k: 's1', label: 'Номер', kind: 'phone', tip: 'номер получателя' },
+      { k: 's1', label: 'Номер', kind: 'phone', allowEmpty: true, tip: 'номер получателя (пусто — SMS не отправится)' },
       { k: 's2', label: 'Текст', kind: 'text', tip: 'текст сообщения' },
       { k: 'b', label: 'Количество попыток', kind: 'num', tip: 'сколько всего попыток отправить при сбое (1 — без повторов)', min: 1, max: 10, step: 1 }
     ];
@@ -6109,7 +6109,7 @@ function logicParams(b) {
       return callSpecs;
     }
     case LG.CALL_OUT: return [
-      { k: 's1', label: 'Номер', kind: 'phone', tip: 'куда звонить' },
+      { k: 's1', label: 'Номер', kind: 'phone', allowEmpty: true, tip: 'куда звонить (пусто — вызов не состоится)' },
       { k: 'a', label: 'Длительность, с', kind: 'num', tip: 'через сколько секунд повесить трубку после ответа; 0 = до отбоя собеседником', min: 0, max: 3600, step: 1 },
       { k: 'b', label: 'Количество попыток', kind: 'num', tip: 'сколько всего попыток позвонить при сбое (1 — без повторов)', min: 1, max: 10, step: 1 }
     ];
@@ -6425,7 +6425,14 @@ function isAnalogSrc(type) {
 
 function isAnalogSink(type) {
   return type === LG.COMP || type === LG.ANALOG_RAW || type === LG.ANALOG_MATH || type === LG.PID || type === LG.GRAPH || type === LG.SCOPE || type === LG.PID_A || type === LG.LPF ||
-         type === LG.SWITCH || type === LG.SWITCH_D;
+         type === LG.SWITCH;
+}
+
+/* Порт-ориентированный вариант: у «Коммутатора дискр.» входы A/B аналоговые,
+ * а вход «выбор» (порт 2) — цифровой. */
+function isAnalogSinkPort(type, port) {
+  if (type === LG.SWITCH_D) return port !== 2;
+  return isAnalogSink(type);
 }
 
 /* Порт-ориентированный вариант: у Графика и ПИ аналогового смешанные выходы —
@@ -6793,7 +6800,7 @@ function renderBlocks() {
     }
     for (var p = 0; p < nin; p++) {
       var ip = document.createElement('span');
-      var ipA = isAnalogSink(bb.type);
+      var ipA = isAnalogSinkPort(bb.type, p);
       var ipOn = ipA && portInMv(j, p) > 0;
       ip.className = 'lg-port in' + (ipA ? ' analog' : '') + (ipOn ? ' lvl1' : '');
       ip.style.top = (portY(j, false, p) - 7) + 'px';
@@ -6914,7 +6921,7 @@ function updateLive() {
     var ins = card.querySelectorAll('.lg-port.in');
     var nin = logicInCount(b);
     for (var p = 0; p < nin && p < ins.length; p++) {
-      if (isAnalogSink(b.type)) {
+      if (isAnalogSinkPort(b.type, p)) {
         var inOn = portInMv(i, p) > 0;
         ins[p].className = 'lg-port in analog' + (inOn ? ' lvl1' : '');
         continue;
@@ -7089,7 +7096,7 @@ function addWireConn(from, fromPort, to, toPort) {
   if (logicLocked()) return;
   if (from === to && fromPort === toPort) return;   /* same block, same port */
   var srcAnalog = isAnalogSrcPort(L.blocks[from].type, fromPort);
-  var dstAnalog = isAnalogSink(L.blocks[to].type);
+  var dstAnalog = isAnalogSinkPort(L.blocks[to].type, toPort);
   if (srcAnalog !== dstAnalog) {
     toast('Несовместимые типы', srcAnalog
       ? 'аналоговый выход — только на аналоговый вход'
@@ -7098,7 +7105,11 @@ function addWireConn(from, fromPort, to, toPort) {
   }
   for (var i = 0; i < L.wires.length; i++) {
     var w = L.wires[i];
-    if (w.from === from && w.fromPort === fromPort && w.to === to && w.toPort === toPort) return;
+    if (w.to === to && w.toPort === toPort) {
+      if (w.from === from && w.fromPort === fromPort) return;   /* такая связь уже есть */
+      toast('Вход уже занят', 'К одному входу можно подключить только один выход — сначала удалите старую связь', 'warn');
+      return;
+    }
   }
   pushHistory();
   L.wires.push({ from: from, fromPort: fromPort, to: to, toPort: toPort });
@@ -7441,29 +7452,33 @@ function scopeDraw(i, h) {
   ctx.fillText('сейчас', w - pad.r - 22, ch - pad.b + 4);
 }
 
-/* Первый блок с неверным номером (проверка перед сохранением/пуском). */
-function phoneBadBlock() {
+/* Проверка номеров перед сохранением/пуском: неверный (непустой) номер —
+ * ошибка и сохранение блокируется. Пустой номер у исходящих блоков
+ * сохранение НЕ блокирует — только предупреждаем, что вызов/СМС не состоится. */
+function phoneGuard() {
+  var emptyOut = -1;
   for (var i = 0; i < L.blocks.length; i++) {
     var b = L.blocks[i];
     if (b.type !== LG.SMS_IN && b.type !== LG.SMS_OUT && b.type !== LG.CALL_IN && b.type !== LG.CALL_OUT) continue;
     var v = String(b.s1 || '').trim();
-    var any = (b.type === LG.SMS_IN || b.type === LG.CALL_IN);
-    if (v === '' && any) continue;
-    if (!phoneValid(v)) return i;
+    if (v === '') {
+      if ((b.type === LG.CALL_OUT || b.type === LG.SMS_OUT) && emptyOut < 0) emptyOut = i;
+      continue;
+    }
+    if (!phoneValid(v)) {
+      toast('Неверный номер', 'Блок №' + i + ' «' + LG_NAMES[b.type] + '»: ' + PHONE_HINT, 'bad');
+      selectBlock(i);
+      return false;
+    }
   }
-  return -1;
-}
-
-function phoneGuard() {
-  var i = phoneBadBlock();
-  if (i >= 0) {
-    toast('Неверный номер', 'Блок №' + i + ' «' + LG_NAMES[L.blocks[i].type] + '»: ' + PHONE_HINT, 'bad');
-    selectBlock(i);
-    return false;
+  if (emptyOut >= 0) {
+    var eb = L.blocks[emptyOut];
+    toast(eb.type === LG.CALL_OUT ? 'Вызов не состоится' : 'СМС не отправится',
+          'Блок №' + emptyOut + ' «' + LG_NAMES[eb.type] + '»: номер не указан',
+          'warn');
   }
   return true;
 }
-
 function saveLogic() {
   if (!phoneGuard()) return Promise.resolve();
   if (L.running) {

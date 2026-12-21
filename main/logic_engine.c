@@ -409,6 +409,30 @@ bool logic_pin_valid(int pin, bool for_output)
     return false;
 }
 
+/* GPIO, который занимает блок логики (для проверки пересечений пинов).
+ * Возвращает -1, если блок не занимает GPIO (виртуальный пин, выходы без пина и т.п.). */
+static int block_gpio_pin(const logic_block_t *b)
+{
+    if (!b) {
+        return -1;
+    }
+    switch (b->type) {
+    case LG_INPUT:
+    case LG_OUTPUT:
+    case LG_ADC_IN:
+    case LG_ANALOG_OUT:
+    case LG_DAC8:
+    case LG_ANALOG_RAW:
+        if (b->a >= 0 && b->a < 40) {
+            return (int)b->a;   /* LG_PIN_VIRTUAL (100) — не GPIO */
+        }
+        break;
+    default:
+        break;
+    }
+    return -1;
+}
+
 /* ------------------------------------------------------------------- блокировка */
 static void lock(void)
 {
@@ -1954,39 +1978,37 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
         }
     }
 
-    /* Проверка конфликтов: один GPIO-пин не должен вестись несколькими блоками.
-     * Особый случай — цифровой выход и ЦАП на одном пине (не будут работать). */
+    /* Проверка пересечений: один GPIO-пин не должен использоваться несколькими
+     * блоками — ни среди выходов, ни среди входов/АЦП/ЦАП. Виртуальный пин
+     * (LG_PIN_VIRTUAL) GPIO не занимает и в проверке не участвует. Особый
+     * случай — цифровой выход и ЦАП на одном пине (не будут работать). */
     {
         uint8_t used[40] = {0};
         bool dac25 = false, out25 = false;
         for (int i = 0; i < nb; i++) {
             const int t = blocks[i].type;
-            if (t == LG_OUTPUT || t == LG_ANALOG_OUT || t == LG_ANALOG_RAW || t == LG_DAC8) {
-                const int pin = (int)blocks[i].a;
-                if (pin >= 0 && pin < 40) {
-                    used[pin]++;
-                }
-                if (pin == 25) {
-                    if (t == LG_OUTPUT) {
-                        out25 = true;
-                    } else {
-                        dac25 = true;
-                    }
+            const int pin = block_gpio_pin(&blocks[i]);
+            if (pin >= 0) {
+                used[pin]++;
+            }
+            if (pin == 25) {
+                if (t == LG_OUTPUT) {
+                    out25 = true;
+                } else if (t == LG_ANALOG_OUT || t == LG_ANALOG_RAW || t == LG_DAC8) {
+                    dac25 = true;
                 }
             }
         }
         for (int pin = 0; pin < 40; pin++) {
             if (used[pin] > 1) {
                 char msg[96];
-                int t = snprintf(msg, sizeof(msg), "пин GPIO%d ведётся %d блоками: №", pin, used[pin]);
+                int t = snprintf(msg, sizeof(msg), "пин GPIO%d используется %d блоками: №", pin, used[pin]);
                 if (t < 0 || t >= (int)sizeof(msg)) {
                     t = (int)sizeof(msg) - 1;
                 }
                 int shown = 0;
                 for (int i = 0; i < nb && t < (int)sizeof(msg) - 8; i++) {
-                    const int tt = blocks[i].type;
-                    if ((tt == LG_OUTPUT || tt == LG_ANALOG_OUT || tt == LG_ANALOG_RAW ||
-                         tt == LG_DAC8) && (int)blocks[i].a == pin) {
+                    if (block_gpio_pin(&blocks[i]) == pin) {
                         const int w = snprintf(msg + t, sizeof(msg) - (size_t)t, "%s%d",
                                                shown ? ", №" : "", i);
                         if (w > 0 && t + w < (int)sizeof(msg)) {
@@ -2014,6 +2036,12 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
         }
         if (wires[i].to_port >= (uint8_t)logic_block_inputs_of(&blocks[wires[i].to_blk])) {
             return ESP_ERR_INVALID_ARG;
+        }
+        /* В один вход можно подключить только один выход. */
+        for (int j = 0; j < i; j++) {
+            if (wires[j].to_blk == wires[i].to_blk && wires[j].to_port == wires[i].to_port) {
+                return ESP_ERR_INVALID_ARG;
+            }
         }
     }
 
