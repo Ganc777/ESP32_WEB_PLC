@@ -45,7 +45,7 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 2.51.10</span>
+      <span class="pill ok">версия 2.51.11</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
     </div>
   </aside>
@@ -806,6 +806,9 @@
             <button class="btn small" id="logicRedo" title="Повторить">↷</button>
             <button class="btn small" id="logicPaletteToggle" title="Показать/скрыть список блоков. Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс.">☰ Библиотека блоков</button>
             <button class="btn small" id="logicFullscreen" title="Полноэкранный режим: только холст"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M3 9h14v10H3z" fill="currentColor" stroke="none"/></svg></button>
+            <button class="btn small lg-grid-btn" id="logicGridV" type="button" aria-pressed="false" title="Выровнять блоки по сетке вертикали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M3 9h14v10H3z" fill="currentColor" stroke="none"/><path class="gcut" d="M8.7 9v10M14.3 9v10" fill="none" stroke-width="1.4"/></svg></button>
+            <button class="btn small lg-grid-btn" id="logicGridH" type="button" aria-pressed="false" title="Выровнять блоки по сетке горизонтали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M3 9h14v10H3z" fill="currentColor" stroke="none"/><path class="gcut" d="M3 12.3h14M3 15.7h14" fill="none" stroke-width="1.4"/></svg></button>
+            <label class="lg-r lg-grid-step" title="Шаг сетки, px (размер клетки); по умолчанию — ширина самого широкого блока схемы"><span>Шаг</span><input type="number" id="logicGridStep" min="1" max="4000" step="1" value="168" title="Шаг сетки, px (размер клетки); по умолчанию — ширина самого широкого блока схемы"></label>
             <label class="lg-r" title="Радиус петли связей (разворота провода) R, px; петля включается при |ΔY| &lt; 2R (5…200, хранится в NVS платы)"><span>R</span><input type="number" id="wireLoopR" min="5" max="200" step="1" value="30"></label>
           </span>
           <span class="spacer"></span>
@@ -828,6 +831,8 @@
         </aside>
         <div class="lg-canvas" id="logicCanvas">
           <div class="lg-world">
+            <div class="lg-grid lg-grid-v" id="logicGridVLines"></div>
+            <div class="lg-grid lg-grid-h" id="logicGridHLines"></div>
             <svg class="lg-svg" id="logicSvg"></svg>
             <div id="logicBlocks"></div>
           </div>

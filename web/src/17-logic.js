@@ -75,6 +75,90 @@ var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], tim
           bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, h: [], scopeHist: {}, anlHist: {},
           livePending: {}, liveTimer: null };
 
+/* Сетка редактора логики. Две независимые оси:
+ *   v — вертикальные линии, по ним выравнивается/притягивается X (левая грань);
+ *   h — горизонтальные линии, по ним — Y (верхняя грань).
+ * step — шаг сетки в px; 0 = ещё не задан (по умолчанию возьмём ширину самого
+ * широкого блока текущей схемы). */
+var LG_GRID = { v: false, h: false, step: 0 };
+
+function gridDefaultStep() {
+  var w = 0;
+  for (var i = 0; i < L.blocks.length; i++) {
+    var bw = blockW(L.blocks[i].type);
+    if (bw > w) w = bw;
+  }
+  return w || LG_W;
+}
+
+/* Притянуть координату к ближайшей линии активной оси (если ось выключена — без изменений). */
+function gridSnapX(v) {
+  var s = LG_GRID.step;
+  if (!LG_GRID.v || !(s > 0)) return v;
+  return Math.round(v / s) * s;
+}
+function gridSnapY(v) {
+  var s = LG_GRID.step;
+  if (!LG_GRID.h || !(s > 0)) return v;
+  return Math.round(v / s) * s;
+}
+
+/* Показать/скрыть линии и подсветить кнопки активных сеток. */
+function updateGridOverlay() {
+  var step = LG_GRID.step > 0 ? LG_GRID.step : gridDefaultStep();
+  var v = $('logicGridVLines'), h = $('logicGridHLines');
+  if (v) {
+    v.classList.toggle('on', !!LG_GRID.v);
+    v.style.setProperty('--grid-step', step + 'px');
+  }
+  if (h) {
+    h.classList.toggle('on', !!LG_GRID.h);
+    h.style.setProperty('--grid-step', step + 'px');
+  }
+  var bv = $('logicGridV'), bh = $('logicGridH');
+  if (bv) { bv.classList.toggle('on', !!LG_GRID.v); bv.setAttribute('aria-pressed', LG_GRID.v ? 'true' : 'false'); }
+  if (bh) { bh.classList.toggle('on', !!LG_GRID.h); bh.setAttribute('aria-pressed', LG_GRID.h ? 'true' : 'false'); }
+}
+
+/* Выровнять все блоки по активным сеткам: левая грань к ближайшей вертикальной
+ * линии (X), верхняя — к ближайшей горизонтальной (Y). */
+function alignLogicGrid() {
+  var s = LG_GRID.step;
+  if ((!LG_GRID.v && !LG_GRID.h) || !(s > 0)) return;
+  var xs = [], ys = [], moved = [], changed = false;
+  for (var i = 0; i < L.blocks.length; i++) {
+    var b = L.blocks[i];
+    var x = LG_GRID.v ? Math.round(b.x / s) * s : b.x;
+    var y = LG_GRID.h ? Math.round(b.y / s) * s : b.y;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    xs.push(x); ys.push(y);
+    var ch = (x !== b.x || y !== b.y);
+    moved.push(ch);
+    if (ch) changed = true;
+  }
+  if (!changed) return;
+  pushHistory();
+  for (var j = 0; j < L.blocks.length; j++) {
+    L.blocks[j].x = xs[j];
+    L.blocks[j].y = ys[j];
+  }
+  if (L.running) {
+    for (var k = 0; k < L.blocks.length; k++) if (moved[k]) queueLive(k);
+  } else {
+    L.dirty = true;
+  }
+  renderCanvas();
+}
+
+/* Кнопка-переключатель: включает свою ось (с выравниванием всех блоков) или выключает. */
+function toggleLogicGrid(axis) {
+  if (axis === 'v') LG_GRID.v = !LG_GRID.v;
+  else LG_GRID.h = !LG_GRID.h;
+  updateGridOverlay();
+  if (axis === 'v' ? LG_GRID.v : LG_GRID.h) alignLogicGrid();
+}
+
 function logicEnter() {
   bindLogicUI();
   loadLogic();
@@ -1010,7 +1094,7 @@ function updateStats() {
   st.textContent = 'Блоков ' + L.blocks.length + '/' + LG_MAX_BLOCKS + ' · Связей ' + L.wires.length + '/' + LG_MAX_WIRES;
 }
 
-function renderCanvas() { renderBlocks(); renderWires(); growCanvas(); updateStats(); }
+function renderCanvas() { renderBlocks(); renderWires(); growCanvas(); updateGridOverlay(); updateStats(); }
 
 function updateLive() {
   var svg = $('logicSvg');
@@ -1270,6 +1354,11 @@ function loadLogic() {
     L.liveIn = (d.blocks || []).map(function () { return [0, 0]; });
     var cyc = $('logicCycle');
     if (cyc) cyc.textContent = 'Цикл: ' + ((d.eval_us || 0) / 1000).toFixed(2) + ' мс';
+    if (!(LG_GRID.step > 0)) {
+      LG_GRID.step = gridDefaultStep();
+      var gs = $('logicGridStep');
+      if (gs) gs.value = LG_GRID.step;
+    }
     syncRunButtons();
     renderCanvas();
     recomputeScopePoll();
@@ -1630,8 +1719,8 @@ function addBlock(t, px, py) {
     cx = cv ? (cv.scrollLeft + cv.clientWidth / 2) : 160;
     cy = cv ? (cv.scrollTop + cv.clientHeight / 2) : 80;
   }
-  var x = Math.max(0, Math.round(cx - blockW(t) / 2));
-  var y = Math.max(0, Math.round(cy - 40));
+  var x = Math.max(0, gridSnapX(Math.round(cx - blockW(t) / 2)));
+  var y = Math.max(0, gridSnapY(Math.round(cy - 40)));
   var isGate = t === LG.AND || t === LG.OR || t === LG.XOR || t === LG.NAND || t === LG.NOR;
   var a = 0, b = 0;
   if (isGate) a = 2;
@@ -1907,6 +1996,19 @@ function bindLogicUI() {
   if ($('logicPaletteToggle')) $('logicPaletteToggle').addEventListener('click', togglePalette);
   if ($('logicPaletteToggle2')) $('logicPaletteToggle2').addEventListener('click', togglePalette);
   if ($('logicFullscreen')) $('logicFullscreen').addEventListener('click', toggleLogicFullscreen);
+  if ($('logicGridV')) $('logicGridV').addEventListener('click', function () { toggleLogicGrid('v'); });
+  if ($('logicGridH')) $('logicGridH').addEventListener('click', function () { toggleLogicGrid('h'); });
+  if ($('logicGridStep')) $('logicGridStep').addEventListener('change', function () {
+    var f = $('logicGridStep');
+    var v = Math.round(Number(f.value));
+    if (!isFinite(v) || v < 1) v = gridDefaultStep();
+    if (v > 4000) v = 4000;
+    f.value = v;
+    LG_GRID.step = v;
+    updateGridOverlay();
+    /* Если сетка включена — блоки сразу перевыравниваются по новому шагу. */
+    if (LG_GRID.v || LG_GRID.h) alignLogicGrid();
+  });
   if ($('wireLoopR')) $('wireLoopR').addEventListener('change', function () {
     var f = $('wireLoopR');
     var r = Math.round(Number(f.value));
@@ -1987,8 +2089,8 @@ function bindLogicUI() {
             L.connect.mx = p.x; L.connect.my = p.y;
             renderWires();
           } else if (L.drag) {
-            L.blocks[L.drag.i].x = Math.max(0, p.x - L.drag.ox);
-            L.blocks[L.drag.i].y = Math.max(0, p.y - L.drag.oy);
+            L.blocks[L.drag.i].x = Math.max(0, gridSnapX(p.x - L.drag.ox));
+            L.blocks[L.drag.i].y = Math.max(0, gridSnapY(p.y - L.drag.oy));
             L.drag.moved = true;
             renderCanvas();
           }
@@ -2038,8 +2140,8 @@ function bindLogicUI() {
           addBlock(t, cx, cy);
           var idx = L.blocks.length - 1;
           L.drag = { i: idx, ox: blockW(t) / 2, oy: 40, moved: true };
-          L.blocks[idx].x = Math.max(0, cx - blockW(t) / 2);
-          L.blocks[idx].y = Math.max(0, cy - 40);
+          L.blocks[idx].x = Math.max(0, gridSnapX(cx - blockW(t) / 2));
+          L.blocks[idx].y = Math.max(0, gridSnapY(cy - 40));
         }
       }
     });
@@ -2085,8 +2187,8 @@ function bindLogicUI() {
         renderWires();
       } else if (L.drag) {
         var q = canvasPos(e);
-        L.blocks[L.drag.i].x = Math.max(0, q.x - L.drag.ox);
-        L.blocks[L.drag.i].y = Math.max(0, q.y - L.drag.oy);
+        L.blocks[L.drag.i].x = Math.max(0, gridSnapX(q.x - L.drag.ox));
+        L.blocks[L.drag.i].y = Math.max(0, gridSnapY(q.y - L.drag.oy));
         L.drag.moved = true;
         renderCanvas();
       }
