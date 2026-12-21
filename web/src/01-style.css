@@ -738,6 +738,17 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
   pointer-events: auto;
 }
 .lg-block.scope { width: 280px; }
+/* Бинарная логика (И, ИЛИ, НЕ, XOR, NAND, NOR): компактные карточки вдвое уже
+ * обычных (84px), плотные отступы; подпись «Входов» и поле числа входов в одну строку. */
+.lg-block.bin { width: 84px; }
+.lg-block.bin .head { gap: 3px; padding: 4px 5px; font-size: 11px; }
+.lg-block.bin .head .tname { font-size: 10px; }
+.lg-block.bin .head .del { font-size: 10px; }
+.lg-block.bin .lg-name { padding: 1px 3px; font-size: 10px; border-radius: 4px; }
+.lg-block.bin .lg-params { padding: 3px 5px 5px; gap: 3px; }
+.lg-block.bin .lp { gap: 2px; }
+.lg-block.bin .lp .lbl { font-size: 9.5px; }
+.lg-block.bin .lp input[type=number] { width: 23px; padding: 2px 0; font-size: 11px; text-align: center; }
 .lg-block .scope-chart { width: 100%; height: 120px; display: block; }
 .lg-block .analyzer-chart { width: 100%; height: 174px; display: block; }
 /* У осциллографа/анализатора параметров в панели нет: пустой .lg-params

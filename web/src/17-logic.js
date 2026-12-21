@@ -162,7 +162,7 @@ function logicParams(b) {
       { k: 'c', label: 'Инверсия', kind: 'bool', tip: 'инвертировать перед выводом' }
     ];
     case LG.AND: case LG.OR: case LG.XOR: case LG.NAND: case LG.NOR:
-      return [{ k: 'a', label: 'Входов (2-8)', kind: 'num', tip: 'число входов логического элемента', min: 2, max: 8, step: 1 }];
+      return [{ k: 'a', label: 'Входов', kind: 'num', tip: 'число входов логического элемента (2–8)', min: 2, max: 8, step: 1 }];
     case LG.CONST: return [{ k: 'a', label: 'Значение', kind: 'bool', tip: 'постоянный уровень 0/1' }];
     case LG.DELAY: return [
       { k: 'a', label: 'Задержка, мс', kind: 'num', tip: 'задержка прохождения сигнала', min: 5, max: 3600000, step: 1 },
@@ -798,8 +798,15 @@ function graphSerial(pts) {
 
 /* Ширина блока: осциллограф крупнее обычных блоков (карточка). Используется
  * в расчётах позиций портов и путей, чтобы провода подходили к реальному краю. */
+function isBinBlock(type) {
+  return type === LG.AND || type === LG.OR || type === LG.NOT ||
+         type === LG.XOR || type === LG.NAND || type === LG.NOR;
+}
+
 function blockW(type) {
-  return (type === LG.SCOPE || type === LG.ANALYZER) ? 280 : LG_W;
+  if (type === LG.SCOPE || type === LG.ANALYZER) return 280;
+  if (isBinBlock(type)) return 84;   /* карточки бинарной логики вдвое уже */
+  return LG_W;
 }
 
 function renderBlocks() {
@@ -809,7 +816,7 @@ function renderBlocks() {
   for (var i = 0; i < L.blocks.length; i++) {
     var b = L.blocks[i];
     var el = document.createElement('div');
-    el.className = 'lg-block' + (L.selected === i ? ' sel' : '') + ((b.type === LG.SCOPE || b.type === LG.ANALYZER) ? ' scope' : '');
+    el.className = 'lg-block' + (L.selected === i ? ' sel' : '') + ((b.type === LG.SCOPE || b.type === LG.ANALYZER) ? ' scope' : '') + (isBinBlock(b.type) ? ' bin' : '');
     el.style.left = b.x + 'px';
     el.style.top = b.y + 'px';
     el.dataset.i = i;
@@ -1608,7 +1615,7 @@ function addBlock(t, px, py) {
     cx = cv ? (cv.scrollLeft + cv.clientWidth / 2) : 160;
     cy = cv ? (cv.scrollTop + cv.clientHeight / 2) : 80;
   }
-  var x = Math.max(0, Math.round(cx - LG_W / 2));
+  var x = Math.max(0, Math.round(cx - blockW(t) / 2));
   var y = Math.max(0, Math.round(cy - 40));
   var isGate = t === LG.AND || t === LG.OR || t === LG.XOR || t === LG.NAND || t === LG.NOR;
   var a = 0, b = 0;
@@ -1925,6 +1932,79 @@ function bindLogicUI() {
   var canvas = $('logicCanvas');
   if (canvas) {
     L.canvasCursor = { x: 160, y: 80 };
+    /* ---- Автопрокрутка холста при перетаскивании блока / протягивании связи ----
+     * Если курсор у края (или за краем) холста, пока зажата кнопка мыши, холст
+     * плавно едет в сторону курсора. Скорость растёт от 0 у внутренней границы
+     * зоны до AS_MAX на самом краю и дальше; шаг — по времени кадра. */
+    var AS_EDGE = 56;     /* ширина зоны автопрокрутки у края холста, px */
+    var AS_MAX = 900;     /* максимальная скорость прокрутки, px/с */
+    var asAccX = 0, asAccY = 0, asLastTs = 0;
+    L.autoscroll = null;
+
+    function asSpeed(v, size) {
+      if (v < AS_EDGE) return -Math.min(1, (AS_EDGE - v) / AS_EDGE);
+      if (v > size - AS_EDGE) return Math.min(1, (v - (size - AS_EDGE)) / AS_EDGE);
+      return 0;
+    }
+
+    function autoScrollTick(ts) {
+      L.autoscroll = null;
+      if (!L.drag && !(L.connect && L.connect.drag)) { asAccX = asAccY = 0; asLastTs = 0; return; }
+      if (!L.pointer) return;
+      var r = canvas.getBoundingClientRect();
+      var fx = asSpeed(L.pointer.clientX - r.left, r.width);
+      var fy = asSpeed(L.pointer.clientY - r.top, r.height);
+      if (fx === 0 && fy === 0) { asAccX = asAccY = 0; asLastTs = 0; return; }
+      var dt = asLastTs ? Math.min(0.05, Math.max(0.008, (ts - asLastTs) / 1000)) : 0.016;
+      asLastTs = ts;
+      asAccX += fx * AS_MAX * dt;
+      asAccY += fy * AS_MAX * dt;
+      var dx = Math.trunc(asAccX), dy = Math.trunc(asAccY);
+      asAccX -= dx; asAccY -= dy;
+      if (dx !== 0 || dy !== 0) {
+        var sl = canvas.scrollLeft, st = canvas.scrollTop;
+        canvas.scrollLeft = sl + dx;
+        canvas.scrollTop = st + dy;
+        if (canvas.scrollLeft !== sl || canvas.scrollTop !== st) {
+          /* Мировая точка под курсором сместилась вместе с прокруткой. */
+          var p = canvasPos(L.pointer);
+          if (L.connect && L.connect.drag) {
+            L.connect.mx = p.x; L.connect.my = p.y;
+            renderWires();
+          } else if (L.drag) {
+            L.blocks[L.drag.i].x = Math.max(0, p.x - L.drag.ox);
+            L.blocks[L.drag.i].y = Math.max(0, p.y - L.drag.oy);
+            L.drag.moved = true;
+            renderCanvas();
+          }
+        }
+      }
+      L.autoscroll = requestAnimationFrame(autoScrollTick);
+    }
+
+    function autoScrollKick() {
+      if (L.autoscroll !== null && L.autoscroll !== undefined) return;
+      asLastTs = 0;
+      L.autoscroll = requestAnimationFrame(autoScrollTick);
+    }
+
+    function autoScrollStop() {
+      if (L.autoscroll !== null && L.autoscroll !== undefined) cancelAnimationFrame(L.autoscroll);
+      L.autoscroll = null; asAccX = asAccY = 0; asLastTs = 0;
+    }
+
+    document.addEventListener('pointerdown', function (e) {
+      L.pointer = { clientX: e.clientX, clientY: e.clientY };
+      setTimeout(function () { if (L.drag || (L.connect && L.connect.drag)) autoScrollKick(); }, 0);
+    }, true);
+    document.addEventListener('pointermove', function (e) {
+      L.pointer = { clientX: e.clientX, clientY: e.clientY };
+      if (L.drag || (L.connect && L.connect.drag)) autoScrollKick();
+    });
+    document.addEventListener('pointerup', autoScrollStop);
+    document.addEventListener('pointercancel', autoScrollStop);
+    window.addEventListener('blur', autoScrollStop);
+
     canvas.addEventListener('mousemove', function (e) {
       var r = canvas.getBoundingClientRect();
       L.canvasCursor = { x: e.clientX - r.left + canvas.scrollLeft, y: e.clientY - r.top + canvas.scrollTop };
