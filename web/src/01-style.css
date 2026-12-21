@@ -486,6 +486,7 @@ tbody tr:hover { background: var(--surface-2); }
 .pw-eye { flex: 0 0 auto; width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; }
 .pw-eye svg { width: 16px; height: 16px; }
 .pw-eye:hover { color: var(--accent); border-color: var(--accent); }
+.pw-eye.on { color: var(--accent); border-color: var(--accent); background: var(--surface-2); }
 input[type="text"], input[type="password"], select, textarea {
   font: inherit; color: var(--text);
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);

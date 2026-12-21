@@ -496,6 +496,7 @@ tbody tr:hover { background: var(--surface-2); }
 .pw-eye { flex: 0 0 auto; width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; }
 .pw-eye svg { width: 16px; height: 16px; }
 .pw-eye:hover { color: var(--accent); border-color: var(--accent); }
+.pw-eye.on { color: var(--accent); border-color: var(--accent); background: var(--surface-2); }
 input[type="text"], input[type="password"], select, textarea {
   font: inherit; color: var(--text);
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
@@ -1183,7 +1184,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 2.52.0</span>
+      <span class="pill ok">версия 2.52.1</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
     </div>
   </aside>
@@ -1944,9 +1945,9 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
             <button class="btn small" id="logicRedo" title="Повторить">↷</button>
             <button class="btn small" id="logicPaletteToggle" title="Показать/скрыть список блоков. Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс.">☰ Библиотека блоков</button>
             <button class="btn small" id="logicFullscreen" title="Полноэкранный режим: только холст" aria-pressed="false"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M3 9h14v10H3z" fill="currentColor" stroke="none"/></svg></button>
-            <button class="btn small lg-grid-btn" id="logicGridV" type="button" aria-pressed="false" title="Выровнять блоки по сетке вертикали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M8.7 4v16M12.35 4v16M16 4v16" fill="none" stroke-width="1.6"/></svg></button>
+            <button class="btn small lg-grid-btn" id="logicGridV" type="button" aria-pressed="false" title="Выровнять блоки по сетке вертикали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M7.175 4v16M12.35 4v16M17.525 4v16" fill="none" stroke-width="1.6"/></svg></button>
             <button class="btn small lg-grid-btn" id="logicGridH" type="button" aria-pressed="false" title="Выровнять блоки по сетке горизонтали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M2 8h20.7M2 12h20.7M2 16h20.7" fill="none" stroke-width="1.6"/></svg></button>
-            <label class="lg-r lg-grid-step" title="Шаг сетки, px (размер клетки); по умолчанию — ширина самого широкого блока схемы"><span>Шаг</span><input type="number" id="logicGridStep" min="1" max="4000" step="1" value="168" title="Шаг сетки, px (размер клетки); по умолчанию — ширина самого широкого блока схемы"></label>
+            <label class="lg-r lg-grid-step" title="Шаг сетки, px (размер клетки); по умолчанию 55"><span>Шаг</span><input type="number" id="logicGridStep" min="1" max="4000" step="1" value="168" title="Шаг сетки, px (размер клетки); по умолчанию 55"></label>
             <label class="lg-r" title="Радиус петли связей (разворота провода) R, px; петля включается при |ΔY| &lt; 2R (5…200, хранится в NVS платы)"><span>R</span><input type="number" id="wireLoopR" min="5" max="200" step="1" value="30"></label>
           </span>
           <span class="spacer"></span>
@@ -5983,18 +5984,13 @@ var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], tim
 /* Сетка редактора логики. Две независимые оси:
  *   v — вертикальные линии, по ним выравнивается/притягивается X (левая грань);
  *   h — горизонтальные линии, по ним — Y (верхняя грань).
- * step — шаг сетки в px; 0 = ещё не задан (по умолчанию возьмём ширину самого
- * широкого блока текущей схемы). */
+ * step — шаг сетки в px; 0 = ещё не задан (по умолчанию 55 px). */
 var LG_GRID = { v: false, h: false, step: 0 };
 
 function gridDefaultStep() {
-  var w = 0;
-  for (var i = 0; i < L.blocks.length; i++) {
-    var bw = blockW(L.blocks[i].type);
-    if (bw > w) w = bw;
-  }
-  return w || LG_W;
+  return 55;   /* шаг сетки по умолчанию, px */
 }
+
 
 /* Притянуть координату к ближайшей линии активной оси (если ось выключена — без изменений). */
 function gridSnapX(v) {
@@ -8783,10 +8779,19 @@ function bindUI() {
    * запятую (в карточках уведомлений глаз раскрывает все скрытые поля). */
   document.querySelectorAll('.pw-eye').forEach(function (b) {
     b.addEventListener('click', function () {
-      (b.dataset.target || '').split(',').forEach(function (id) {
+      var ids = (b.dataset.target || '').split(',');
+      ids.forEach(function (id) {
         var t = document.getElementById(id.trim());
         if (t) t.type = (t.type === 'password') ? 'text' : 'password';
       });
+      /* Кнопка-глаз подсвечена (как нажатая), пока поля открыты. */
+      var shown = false;
+      ids.forEach(function (id) {
+        var t = document.getElementById(id.trim());
+        if (t && t.type === 'text') shown = true;
+      });
+      b.classList.toggle('on', shown);
+      b.setAttribute('aria-pressed', shown ? 'true' : 'false');
     });
   });
 

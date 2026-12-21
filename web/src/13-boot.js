@@ -70,10 +70,19 @@ function bindUI() {
    * запятую (в карточках уведомлений глаз раскрывает все скрытые поля). */
   document.querySelectorAll('.pw-eye').forEach(function (b) {
     b.addEventListener('click', function () {
-      (b.dataset.target || '').split(',').forEach(function (id) {
+      var ids = (b.dataset.target || '').split(',');
+      ids.forEach(function (id) {
         var t = document.getElementById(id.trim());
         if (t) t.type = (t.type === 'password') ? 'text' : 'password';
       });
+      /* Кнопка-глаз подсвечена (как нажатая), пока поля открыты. */
+      var shown = false;
+      ids.forEach(function (id) {
+        var t = document.getElementById(id.trim());
+        if (t && t.type === 'text') shown = true;
+      });
+      b.classList.toggle('on', shown);
+      b.setAttribute('aria-pressed', shown ? 'true' : 'false');
     });
   });
 
