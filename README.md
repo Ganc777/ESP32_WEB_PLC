@@ -5,7 +5,7 @@
 > копирование и обновление по воздуху.
 
 [![Platform](https://img.shields.io/badge/platform-ESP32-blue)]()
-[![Release](https://img.shields.io/badge/release-v2.51.7-green)]()
+[![Release](https://img.shields.io/badge/release-v2.51.8-green)]()
 [![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 [![YouTube](https://img.shields.io/badge/YouTube-video-red?logo=youtube)](https://youtube.com/shorts/U77_jGZjEGo?feature=share)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Open_Dashboard-blueviolet?logo=github)](https://ganc777.github.io/ESP32_WEB_PLC/)
@@ -117,10 +117,10 @@
 распиновке): ESP32-WROVER-B (4 МБ flash, 8 МБ PSRAM) + GSM-модем **SIM800L**
 (2G), слот nano-SIM, boost-питание модема и делитель АКБ на GPIO35.
 
-Прошивка **v2.51.7**, **ESP-IDF v5.5.1**, таргет `esp32`. BLE — NimBLE, только
+Прошивка **v2.51.8**, **ESP-IDF v5.5.1**, таргет `esp32`. BLE — NimBLE, только
 BLE (Classic выключен). Интерфейс — светлая/тёмная тема, сворачиваемое меню.
 
-На 21 декабря 2026 в прошивке v2.51.7 работают: дашборд (Система, Пульты, SIM‑модуль, Пины, Логика), логическая программа с живой правкой и новыми блоками («Коммутатор», «Коммутатор дискр.», «Текст в TG/EML», компаратор с направлением нагрев/охлаждение), уведомления Telegram/почта/MQTT, резервное копирование и восстановление (9 разделов), OTA из файла, BLE‑пульты, журнал событий и диагностика сбросов.
+На 21 декабря 2026 в прошивке v2.51.8 работают: дашборд (Система, Пульты, SIM‑модуль, Пины, Логика), логическая программа с живой правкой и новыми блоками («Коммутатор», «Коммутатор дискр.», «Текст в TG/EML», компаратор с направлением нагрев/охлаждение), уведомления Telegram/почта/MQTT, резервное копирование и восстановление (9 разделов), OTA из файла, BLE‑пульты, журнал событий и диагностика сбросов.
 
 Модем **полностью работает**: SIM регистрируется в сети, читаются модель,
 прошивка, IMEI/IMSI/ICCID, CSQ, оператор (`MegaFon`), LAC/CID, GPRS. Работают

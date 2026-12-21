@@ -122,6 +122,15 @@ static int64_t s_cfg_dirty_us;        /* время последней live-пр
 /* Какие блоки ждут записи в NVS по отдельности (бит на блок): live-правка
  * пишет только изменённый блок (~140 Б), а не весь массив (~4,5 КБ). */
 static uint8_t s_cfg_dirty_mask[(LOGIC_MAX_BLOCKS + 7) / 8];
+/* Поколение полного снимка конфигурации в NVS. Полное сохранение (save_cfg)
+ * пишет «blk»/связи/счётчики и увеличивает gen. Live-правка блока кладёт в
+ * ключ bNNN обёртку с этим gen; при загрузке применяются только обёртки
+ * текущего поколения, старые — игнорируются. */
+static uint32_t s_cfg_gen;
+typedef struct {
+    uint32_t gen;
+    logic_block_t blk;
+} logic_blk_ovl_t;
 static bool s_boot_flag = true;       /* устанавливается один раз за загрузку, для LG_EVENT "reboot" */
 static int s_nb;
 static int s_nw;
@@ -559,16 +568,13 @@ static esp_err_t save_cfg(void)
     }
     memcpy(s_cfg.wires, s_w, (size_t)s_nw * sizeof(logic_wire_t));
 
-    /* Сначала блоки по отдельности (их читают и live-правки), затем общий blob
-     * как база/резерв и маркер полного сохранения. */
-    for (int i = 0; i < s_nb && err == ESP_OK; i++) {
-        char key[16];
-        blk_key(i, key, sizeof(key));
-        err = nvs_set_blob(h, key, &s_cfg.blocks[i], sizeof(logic_block_t));
-    }
-    if (err == ESP_OK) {
-        err = nvs_set_blob(h, "blk", s_cfg.blocks, (size_t)s_nb * sizeof(logic_block_t));
-    }
+    /* Полное сохранение пишет ТОЛЬКО цельный снимок: «blk» (nb блоков),
+     * связи, счётчики и новое поколение gen. Отдельные ключи bNNN сюда не
+     * пишем — их обновляют лишь live-правки (save_cfg_blocks). Раньше здесь
+     * было ещё nb записей по одному блоку; на 38 блоках это ~10,7 КБ флеш-
+     * записей за раз — NVS заполнялся и при очистке страниц срабатывал
+     * INT_WDT (сброс посреди сохранения). Теперь записей вдвое меньше. */
+    err = nvs_set_blob(h, "blk", s_cfg.blocks, (size_t)s_nb * sizeof(logic_block_t));
     if (err == ESP_OK) {
         err = nvs_set_blob(h, "wires", s_cfg.wires, (size_t)s_nw * sizeof(logic_wire_t));
     }
@@ -581,6 +587,10 @@ static esp_err_t save_cfg(void)
     if (err == ESP_OK) {
         err = nvs_set_i32(h, "run", s_running ? 1 : 0);
     }
+    const uint32_t next_gen = s_cfg_gen + 1u;
+    if (err == ESP_OK) {
+        err = nvs_set_u32(h, "gen", next_gen);
+    }
     if (err == ESP_OK) {
         err = nvs_commit(h);
         if (err != ESP_OK) {
@@ -590,9 +600,11 @@ static esp_err_t save_cfg(void)
         ESP_LOGW(TAG, "nvs write failed: %s", esp_err_to_name(err));
     }
     nvs_close(h);
+    if (err == ESP_OK) {
+        s_cfg_gen = next_gen;
+    }
     return err;
 }
-
 /* Live-правка: пишем только изменённые блоки (по одному ключу на блок).
  * Связи/счётчики/run не меняются — wires и остальное не перезаписываем. */
 static esp_err_t save_cfg_blocks(void)
@@ -610,7 +622,10 @@ static esp_err_t save_cfg_blocks(void)
         char key[16];
         blk_key(i, key, sizeof(key));
         s_cfg.blocks[i] = s_b[i].blk;
-        err = nvs_set_blob(h, key, &s_b[i].blk, sizeof(logic_block_t));
+        logic_blk_ovl_t ov;
+        ov.gen = s_cfg_gen;
+        ov.blk = s_b[i].blk;
+        err = nvs_set_blob(h, key, &ov, sizeof(ov));
         wrote++;
     }
     if (err == ESP_OK && wrote > 0) {
@@ -1813,31 +1828,45 @@ void logic_engine_init(void)
         nvs_get_i32(h, "nb", &nb);
         nvs_get_i32(h, "nw", &nw);
         nvs_get_i32(h, "run", &run);
+        uint32_t gen = 0;
+        const bool gen_ok = nvs_get_u32(h, "gen", &gen) == ESP_OK;
+        s_cfg_gen = gen_ok ? gen : 0;
         const bool blob_ok = nvs_get_blob(h, "blk", s_cfg.blocks, &blk_len) == ESP_OK &&
-                            blk_len == (size_t)nb * sizeof(logic_block_t);
+                             blk_len == (size_t)nb * sizeof(logic_block_t);
         const bool wire_ok = nvs_get_blob(h, "wires", s_cfg.wires, &wire_len) == ESP_OK &&
-                             wire_len == (size_t)nw * sizeof(logic_wire_t);
-        /* Поверх общего blob — отдельные блоки (их обновляют live-правки).
-         * Без них работает старая схема: только blob. */
+                              wire_len == (size_t)nw * sizeof(logic_wire_t);
+        /* Поверх общего blob — отдельные блоки, их обновляют live-правки.
+         * В новом формате (есть ключ gen) это обёртки {gen, block}, и берутся
+         * только записи текущего поколения. Старый формат (gen нет) — просто
+         * logic_block_t в ключах bNNN (совместимость при обновлении прошивки). */
         bool all_keys = nb > 0;
         if (!blob_ok) {
             memset(s_cfg.blocks, 0, sizeof(s_cfg.blocks));
         }
         if (nb > 0 && nb <= LOGIC_MAX_BLOCKS) {
             for (int i = 0; i < nb; i++) {
-                logic_block_t tmp;
-                size_t len = sizeof(tmp);
                 char key[16];
                 blk_key(i, key, sizeof(key));
-                if (nvs_get_blob(h, key, &tmp, &len) == ESP_OK && len == sizeof(tmp) &&
-                    tmp.type < LG_TYPE_MAX) {
-                    s_cfg.blocks[i] = tmp;
+                if (gen_ok) {
+                    logic_blk_ovl_t ov;
+                    size_t len = sizeof(ov);
+                    if (nvs_get_blob(h, key, &ov, &len) == ESP_OK && len == sizeof(ov) &&
+                        ov.gen == gen && ov.blk.type < LG_TYPE_MAX) {
+                        s_cfg.blocks[i] = ov.blk;
+                    }
                 } else {
-                    all_keys = false;
+                    logic_block_t tmp;
+                    size_t len = sizeof(tmp);
+                    if (nvs_get_blob(h, key, &tmp, &len) == ESP_OK && len == sizeof(tmp) &&
+                        tmp.type < LG_TYPE_MAX) {
+                        s_cfg.blocks[i] = tmp;
+                    } else {
+                        all_keys = false;
+                    }
                 }
             }
         }
-        const bool blk_ok = blob_ok || all_keys;
+        const bool blk_ok = gen_ok ? blob_ok : (blob_ok || all_keys);
         bool valid = nb >= 0 && nb <= LOGIC_MAX_BLOCKS && nw >= 0 && nw <= LOGIC_MAX_WIRES &&
                      blk_ok && wire_ok;
         for (int i = 0; i < nb && valid; i++) {
@@ -1865,8 +1894,9 @@ void logic_engine_init(void)
             persist_load();
             trace_alloc();   /* буферы трассы для осциллографа/анализатора */
         } else {
-            ESP_LOGW(TAG, "discard logic cfg (nb=%d nw=%d blk=%u wire=%u)",
-                     (int)nb, (int)nw, (unsigned)blk_len, (unsigned)wire_len);
+            ESP_LOGW(TAG, "discard logic cfg (nb=%d nw=%d blk=%u wire=%u; blob_ok=%d wire_ok=%d all=%d gen=%u)",
+                     (int)nb, (int)nw, (unsigned)blk_len, (unsigned)wire_len,
+                     (int)blob_ok, (int)wire_ok, (int)all_keys, (unsigned)s_cfg_gen);
             nvs_erase_all(h);   /* освободить место от старой/повреждённой конфигурации */
         }
         nvs_close(h);

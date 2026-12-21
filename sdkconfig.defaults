@@ -94,3 +94,7 @@ CONFIG_ESP_TLS_INSECURE=y
 CONFIG_MBEDTLS_SSL_VARIABLE_BUFFER_LENGTH=y
 
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
+# Запас на длительные операции с flash (полное сохранение схемы в NVS на 38+ блоков):
+# штатные 800 мс оказались малы — срабатывал INT_WDT посреди save_cfg.
+CONFIG_ESP_INT_WDT_TIMEOUT_MS=2000
