@@ -5,7 +5,7 @@
 > копирование и обновление по воздуху.
 
 [![Platform](https://img.shields.io/badge/platform-ESP32-blue)]()
-[![Release](https://img.shields.io/badge/release-v2.51.6-green)]()
+[![Release](https://img.shields.io/badge/release-v2.51.7-green)]()
 [![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 [![YouTube](https://img.shields.io/badge/YouTube-video-red?logo=youtube)](https://youtube.com/shorts/U77_jGZjEGo?feature=share)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Open_Dashboard-blueviolet?logo=github)](https://ganc777.github.io/ESP32_WEB_PLC/)
@@ -35,7 +35,7 @@
 
 **Что сделать (краткая версия):**
 
-1. Установить **ESP-IDF v5.5.1** (Windows: `D:\esp32-diy`).
+1. Установить **ESP-IDF v5.5.1** (подойдёт 5.5.x) и расширение ESP-IDF для VS Code — или работать из терминала.
 2. **До сборки настроить сеть** в `main/app_config.h` — всё в одном блоке в начале
    файла (каждый параметр прокомментирован):
    * **домашняя Wi‑Fi‑сеть:** `CFG_WIFI_SSID` (имя), `CFG_WIFI_PASSWORD` (пароль);
@@ -64,7 +64,7 @@
    другая подсеть (например, `192.168.0.x`) — поменяйте адреса в `CFG_IP_*` до
    сборки; адрес должен быть свободен в вашей сети. Либо включите DHCP
    (`CFG_WIFI_USE_DHCP 1`) — тогда IP выдаст роутер (смотрите в списке клиентов).
-4. Собрать: `tools\idf.ps1 -Project projects\ESP32_WEB_PLC -Build`; прошить: `esptool --chip esp32 -p COM6 -b 460800 write_flash "@flash_args"` из папки `build` (или через OTA из дашборда).
+4. Собрать: `idf.py set-target esp32` (один раз), затем `idf.py build`; прошить: `idf.py -p COM6 flash` (или `esptool --chip esp32 -p COM6 -b 460800 write_flash "@flash_args"` из папки `build`, или через OTA из дашборда). Всё нужное уже в репозитории — компонент `components/shared` входит в проект.
 5. Открыть в браузере **http://192.168.1.153/** (или адрес с шага 3). На странице
    «Система» задать NTP, APN и при желании — свою Wi‑Fi‑сеть; дальше — «SIM-модуль»,
    «Пульты», «Логика», уведомления и резервное копирование.
@@ -117,10 +117,10 @@
 распиновке): ESP32-WROVER-B (4 МБ flash, 8 МБ PSRAM) + GSM-модем **SIM800L**
 (2G), слот nano-SIM, boost-питание модема и делитель АКБ на GPIO35.
 
-Прошивка **v2.51.6**, **ESP-IDF v5.5.1**, таргет `esp32`. BLE — NimBLE, только
+Прошивка **v2.51.7**, **ESP-IDF v5.5.1**, таргет `esp32`. BLE — NimBLE, только
 BLE (Classic выключен). Интерфейс — светлая/тёмная тема, сворачиваемое меню.
 
-На 21 декабря 2026 в прошивке v2.51.6 работают: дашборд (Система, Пульты, SIM‑модуль, Пины, Логика), логическая программа с живой правкой и новыми блоками («Коммутатор», «Коммутатор дискр.», «Текст в TG/EML», компаратор с направлением нагрев/охлаждение), уведомления Telegram/почта/MQTT, резервное копирование и восстановление (9 разделов), OTA из файла, BLE‑пульты, журнал событий и диагностика сбросов.
+На 21 декабря 2026 в прошивке v2.51.7 работают: дашборд (Система, Пульты, SIM‑модуль, Пины, Логика), логическая программа с живой правкой и новыми блоками («Коммутатор», «Коммутатор дискр.», «Текст в TG/EML», компаратор с направлением нагрев/охлаждение), уведомления Telegram/почта/MQTT, резервное копирование и восстановление (9 разделов), OTA из файла, BLE‑пульты, журнал событий и диагностика сбросов.
 
 Модем **полностью работает**: SIM регистрируется в сети, читаются модель,
 прошивка, IMEI/IMSI/ICCID, CSQ, оператор (`MegaFon`), LAC/CID, GPRS. Работают
@@ -558,6 +558,8 @@ ABBA‑deadlock: модемная задача вызывала `logic_call_inco
 
 **Исправление 2.51.6.** В 2.51.5 метку `web_request_busy_us` ставили только вручную выбранные обработчики; теперь `add_method` оборачивает все обработчики в `guarded_handler` (begin в начале, end после возврата; кроме `/api/ota`) — метка не остаётся после успешного ответа `/api/logic/trace`, `/api/logs`, `/api/backup`, и ложных перезагрузок сторожа больше нет.
 
+**Сборка из клона (2.51.7).** Компонент `shared` перенесён в репозиторий (`components/shared`), верхний `CMakeLists.txt` больше не зависит от переменной окружения `ESP32_DIY_COMPONENTS`. Сборка стандартная: `idf.py build` или Build в VS Code (расширение ESP-IDF). Проверено на чистом клоне — без локального `sdkconfig` и внешних каталогов компонентов проект собирается.
+
 ### API логики
 
 |Метод|Путь|Назначение|
@@ -906,15 +908,35 @@ bearer — переоткрытие.
 
 ## 🛠️ Сборка и прошивка
 
+Проект самодостаточен: всё необходимое для сборки есть в репозитории — свой
+компонент лежит в `components/shared` (стандартный путь ESP-IDF
+`PROJECT_DIR/components`), внешние каталоги компонентов не нужны. Требуется только
+**ESP-IDF v5.5.1** (проверено; подойдут и 5.5.x) и его окружение Python.
+
+**VS Code (расширение ESP-IDF):** открыть папку проекта, выбрать target `esp32`
+(и при необходимости COM-порт), затем Build → Flash.
+
+**Терминал — Windows PowerShell:**
+
 ```powershell
-.\\\\tools\\\\build-web.ps1                                            # страница -> main\\\\web\\\_app.html.gz
-D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\ESP32\\\\_WEB\\\\_PLC -Build
-D:\\\\esp32-diy\\\\tools\\\\idf.ps1 -Project projects\\\\ESP32\\\\_WEB\\\\_PLC -Flash COM5
+. $env:IDF_PATH\export.ps1      # окружение ESP-IDF, например из установки IDF
+
+idf.py set-target esp32         # один раз, при первой сборке
+idf.py build                    # сборка из корня проекта
+idf.py -p COM5 flash            # прошить (COM-порт платы); можно добавить monitor
 ```
 
-Первый раз в каталоге: `-SetTarget -Build`. Размер flash по умолчанию 4 МБ;
-для 8/16 МБ — другой `partitions.csv` и `CONFIG\\\_ESPTOOLPY\\\_FLASHSIZE\\\_\\\*`.
+На Linux/macOS: `. $IDF_PATH/export.sh` и те же команды `idf.py ...`.
 
+Веб-страница уже собрана и лежит в `main/web_app.html.gz` — для сборки прошивки
+её пересобирать не нужно. Если правились исходники в `web/src/…`, страницу
+пересобирают из корня проекта: `tools\build-web.ps1` (PowerShell; для сборки
+используется Node.js из окружения IDF или установленный отдельно), затем снова
+`idf.py build`. Автономное демо: `tools\build-docs.ps1` → `docs/index.html`.
+
+Первая сборка в чистом клоне создаёт `sdkconfig` из `sdkconfig.defaults`
+(4 МБ flash, разделы `partitions.csv`, PSRAM quad). Для 8/16 МБ flash нужен
+другой `partitions.csv` и соответственно `CONFIG_ESPTOOLPY_FLASHSIZE_*`.
 ## 🧠 Память и PSRAM
 
 Крупные структуры вынесены из внутренней DRAM в PSRAM (8 МБ, quad):
