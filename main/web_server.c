@@ -615,13 +615,13 @@ static esp_err_t notify_get(httpd_req_t *req)
     EXT_RAM_BSS_ATTR static char body[4096];
     int n = 0;
     n += snprintf(body + n, sizeof(body) - (size_t)n,
-        "{\"tg\":{\"enable\":%u,\"link\":%u,\"period\":%u,\"events\":%u,\"token\":\"%s\",\"chat\":\"%s\"},"
+        "{\"tg\":{\"enable\":%u,\"rx\":%u,\"link\":%u,\"period\":%u,\"events\":%u,\"token\":\"%s\",\"chat\":\"%s\"},"
         "\"em\":{\"enable\":%u,\"link\":%u,\"period\":%u,\"events\":%u,\"host\":\"%s\",\"port\":%u,"
         "\"user\":\"%s\",\"pass\":\"%s\",\"from\":\"%s\",\"to\":\"%s\"},"
         "\"mq\":{\"enable\":%u,\"link\":%u,\"events\":%u,\"period_s\":%u,\"host\":\"%s\",\"port\":%u,"
         "\"user\":\"%s\",\"pass\":\"%s\",\"client\":\"%s\",\"base\":\"%s\"},"
         "\"temp\":{\"high\":%u,\"low\":%u},",
-        (unsigned)c.tg_enable, (unsigned)c.tg_link, (unsigned)c.tg_period, (unsigned)c.tg_events,
+        (unsigned)c.tg_enable, (unsigned)c.tg_rx, (unsigned)c.tg_link, (unsigned)c.tg_period, (unsigned)c.tg_events,
         c.tg_token, c.tg_chat,
         (unsigned)c.em_enable, (unsigned)c.em_link, (unsigned)c.em_period, (unsigned)c.em_events,
         c.em_host, (unsigned)c.em_port, c.em_user, c.em_pass, c.em_from, c.em_to,
@@ -659,6 +659,7 @@ static esp_err_t notify_post(httpd_req_t *req)
     cJSON *o;
     if ((o = cJSON_GetObjectItem(root, "tg"))) {
         c.tg_enable = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "enable"));
+        c.tg_rx = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "rx"));
         c.tg_link = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "link"));
         c.tg_period = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "period"));
         c.tg_events = (uint16_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "events"));

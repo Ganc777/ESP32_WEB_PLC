@@ -90,6 +90,7 @@ typedef enum {
                      * a = 0 — выход = большее из двух, 1 — меньшее */
     LG_SWITCH_D,    /* коммутатор дискретный: 2 аналоговых входа + 3-й
                      * дискретный; вход 0 → аналог. вход 1, вход 1 → вход 2 */
+    LG_REMOTE_TG,   /* пульт по командам Telegram: как LG_REMOTE + выход 1 — связь с ботом (1/0) */
     LG_TYPE_MAX
 } logic_type_t;
 
@@ -174,6 +175,8 @@ esp_err_t logic_reset_state(void);
 
 /* A paired remote fired open/close/stop (0/1/2). */
 void logic_remote_event(uint8_t action);
+/* Telegram-команда пульта: 0 открыть, 1 закрыть, 2 стоп (для блоков LG_REMOTE_TG). */
+void logic_telegram_event(uint8_t action);
 
 /* Modem events. */
 void logic_sms_incoming(const char *from, const char *text);

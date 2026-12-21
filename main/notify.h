@@ -57,6 +57,7 @@ typedef struct {
 typedef struct {
     /* ---- Telegram ---- */
     uint8_t  tg_enable;
+    uint8_t  tg_rx;          /* 1 — принимать команды Telegram (пульт) */
     uint8_t  tg_link;        /* NOTE_LINK_* */
     uint8_t  tg_period;      /* NOTE_PERIOD_* */
     uint16_t tg_events;      /* маска NOTE_* */

@@ -258,6 +258,7 @@ esp_err_t backup_get(httpd_req_t *req)
         if (f.tg) {
             cJSON *tg = cJSON_AddObjectToObject(jno, "tg");
             cJSON_AddNumberToObject(tg, "enable", nc.tg_enable);
+            cJSON_AddNumberToObject(tg, "rx", nc.tg_rx);
             cJSON_AddNumberToObject(tg, "link", nc.tg_link);
             cJSON_AddNumberToObject(tg, "period", nc.tg_period);
             cJSON_AddNumberToObject(tg, "events", nc.tg_events);
@@ -549,6 +550,7 @@ esp_err_t backup_post(httpd_req_t *req)
         const cJSON *o;
         if (f.tg && no && (o = jobj(no, "tg"))) {
             nc.tg_enable = (uint8_t)jint(o, "enable", nc.tg_enable);
+            nc.tg_rx = (uint8_t)jint(o, "rx", nc.tg_rx);
             nc.tg_link = (uint8_t)jint(o, "link", nc.tg_link);
             nc.tg_period = (uint8_t)jint(o, "period", nc.tg_period);
             nc.tg_events = (uint16_t)jint(o, "events", nc.tg_events);

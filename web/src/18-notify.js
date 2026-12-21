@@ -54,6 +54,7 @@ function notifyFill(d) {
   $('tgToken').value = tg.token || '';
   $('tgChat').value = tg.chat || '';
   $('tgEnable').value = tg.enable ? '1' : '0';
+  if ($('tgRx')) $('tgRx').checked = !!tg.rx;
   $('tgPeriod').value = String(tg.period || 0);
   $('tgLink').value = String(tg.link || 0);
   $('tgEvents').innerHTML = ntEventsHtml('tg', tg.events || 0);
@@ -137,7 +138,7 @@ function bindNotify() {
 function notifySave() {
   var cfg = {
     tg: {
-      enable: Number($('tgEnable').value), link: Number($('tgLink').value),
+      enable: Number($('tgEnable').value), rx: $('tgRx').checked ? 1 : 0, link: Number($('tgLink').value),
       period: Number($('tgPeriod').value), events: ntMask('tg'),
       token: $('tgToken').value.trim(), chat: $('tgChat').value.trim()
     },

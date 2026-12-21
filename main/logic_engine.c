@@ -29,6 +29,7 @@
 #include "modem_sim800.h"
 #include "time_sync.h"
 #include "wifi_net.h"
+#include "tg_remote.h"
 
 /* Контроллер синего светодиода находится в main.c; блоки OUTPUT на GPIO13 управляют им. */
 void led_set_base(bool on);
@@ -371,6 +372,9 @@ int logic_block_outputs(uint8_t type)
     if (type == LG_TG_OUT || type == LG_EML_OUT) {
         return 3;   /* отправлено, ошибка, сервис не настроен */
     }
+    if (type == LG_REMOTE_TG) {
+        return 2;   /* сигнал пульта, связь с Telegram-ботом */
+    }
     if (type == LG_SCOPE || type == LG_ANALYZER) {
         return 0;
     }
@@ -386,7 +390,7 @@ const char *logic_type_name(uint8_t type)
         "Вызов исх.", "Аналоговый вход", "Компаратор", "ЦАП 2 бит", "ЦАП 8 бит",
         "Значение аналоговое", "Аналоговый выход", "Арифметика", "Значение десятичное",
         "ПИ дискретный", "Календарь", "Задержка таймер", "Событие", "График", "Осциллограф", "ПИ аналоговый", "Фильтр инерц.", "Анализатор 4 канала",
-        "Текст в TG", "Текст в EML", "Коммутатор", "Коммутатор дискр."
+        "Текст в TG", "Текст в EML", "Коммутатор", "Коммутатор дискр.", "Пульт TG"
     };
     if (type >= LG_TYPE_MAX) {
         return "?";
@@ -500,7 +504,7 @@ static uint32_t persist_value_of(int i)
         return 0u;   /* чекбокс «Сохранять» снят — состояние в NVS не пишем */
     }
     switch (b->blk.type) {
-    case LG_REMOTE:   return b->rem_state ? 1u : 0u;
+    case LG_REMOTE: case LG_REMOTE_TG: return b->rem_state ? 1u : 0u;
     case LG_SR:       return b->sr_q ? 1u : 0u;
     case LG_CALENDAR: return (uint32_t)(b->rem_state ? 1u : 0u) | (b->smooth_mv << 1);
     default:          return 0u;
@@ -522,7 +526,7 @@ static void persist_restore(void)
         }
         const uint32_t v = s_persist[i];
         switch (s_b[i].blk.type) {
-        case LG_REMOTE:   s_b[i].rem_state = (uint8_t)(v & 1u); break;
+        case LG_REMOTE: case LG_REMOTE_TG: s_b[i].rem_state = (uint8_t)(v & 1u); break;
         case LG_SR:       s_b[i].sr_q = (uint8_t)(v & 1u); break;
         case LG_CALENDAR:
             s_b[i].rem_state = (uint8_t)(v & 1u);
@@ -900,11 +904,15 @@ static void evaluate_tick(void)
             }
             break;
         }
-        case LG_REMOTE: {
+        case LG_REMOTE:
+        case LG_REMOTE_TG: {
             if (blk->b == LG_REM_PULSE) {
                 b->out[0] = (now_us < (int64_t)b->rem_until_ms * 1000) ? 1 : 0;
             } else {
                 b->out[0] = b->rem_state;
+            }
+            if (blk->type == LG_REMOTE_TG) {
+                b->out[1] = tg_remote_online() ? 1 : 0;   /* выход 2: связь с ботом */
             }
             break;
         }
@@ -2268,7 +2276,9 @@ esp_err_t logic_calibrate(int index, uint32_t measured_mv)
     return err;
 }
 
-void logic_remote_event(uint8_t action)
+/* Общая часть «Пульт»/«Пульт TG»: применить пришедшую команду action (0/1/2)
+ * ко всем блокам указанного типа с такой же настройкой «Команда». */
+static void remote_event_dispatch(uint8_t wanted_type, uint8_t action)
 {
     if (action > 2) {
         return;
@@ -2276,7 +2286,7 @@ void logic_remote_event(uint8_t action)
     const int64_t now_ms = esp_timer_get_time() / 1000LL;
     lock();
     for (int i = 0; i < s_nb; i++) {
-        if (s_b[i].blk.type != LG_REMOTE || s_b[i].blk.a != action) {
+        if (s_b[i].blk.type != wanted_type || s_b[i].blk.a != action) {
             continue;
         }
         const uint8_t behavior = s_b[i].blk.b;
@@ -2294,6 +2304,15 @@ void logic_remote_event(uint8_t action)
     unlock();
 }
 
+void logic_remote_event(uint8_t action)
+{
+    remote_event_dispatch(LG_REMOTE, action);
+}
+
+void logic_telegram_event(uint8_t action)
+{
+    remote_event_dispatch(LG_REMOTE_TG, action);
+}
 void logic_sms_incoming(const char *from, const char *text)
 {
     if (!from) {

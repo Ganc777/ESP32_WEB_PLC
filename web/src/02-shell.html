@@ -45,7 +45,7 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 2.53.0</span>
+      <span class="pill ok">версия 2.54.0</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
     </div>
   </aside>
@@ -304,6 +304,7 @@
             <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
             <div class="field"><label for="tgTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="tgTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
           </div>
+          <div class="field"><label for="tgRx" title="Принимать команды пульта из Telegram (ОТКРЫТЬ / ЗАКРЫТЬ / СТОП). Требуется Wi-Fi; групповой чат разрешён, если указан его Chat ID."><input type="checkbox" id="tgRx"> Приём команд Telegram (пульт)</label></div>
           <div class="nt-status" id="tgStatus">Статус: —</div>
           <div class="form-actions" style="margin-top:8px">
             <button class="btn small primary" id="tgSave" type="button" title="Сохранить поля Telegram в NVS платы">Сохранить</button>

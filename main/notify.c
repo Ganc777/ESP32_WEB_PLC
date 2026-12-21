@@ -48,6 +48,7 @@
 #include "sysinfo.h"
 #include "time_sync.h"
 #include "wifi_net.h"
+#include "tg_remote.h"
 
 static const char *TAG = "notify";
 
@@ -110,6 +111,7 @@ static void copy_s(char *dst, size_t cap, const char *src)
 static void cfg_defaults(notify_cfg_t *c)
 {
     memset(c, 0, sizeof(*c));
+    c->tg_rx = 0;                      /* приём команд Telegram выключен по умолчанию */
     c->tg_link = NOTE_LINK_WIFI;
     c->tg_period = NOTE_PERIOD_NONE;
     c->tg_events = NOTE_EVENTS_ALL;      /* все события включены по умолчанию */
@@ -134,6 +136,7 @@ static void cfg_load(void)
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         nvs_get_u8(h, "tg_en", &c.tg_enable);
+        nvs_get_u8(h, "tg_rx", &c.tg_rx);
         nvs_get_u8(h, "tg_link", &c.tg_link);
         nvs_get_u8(h, "tg_per", &c.tg_period);
         nvs_get_u16(h, "tg_ev", &c.tg_events);
@@ -166,6 +169,7 @@ static void cfg_load(void)
     }
     /* Подстраховка от мусора в NVS: интерфейс и период — только допустимые. */
     if (c.tg_link > NOTE_LINK_GPRS) c.tg_link = NOTE_LINK_WIFI;
+    if (c.tg_rx > 1) c.tg_rx = 1;
     if (c.em_link > NOTE_LINK_GPRS) c.em_link = NOTE_LINK_WIFI;
     if (c.mq_link > NOTE_LINK_GPRS) c.mq_link = NOTE_LINK_WIFI;
     if (c.tg_period > NOTE_PERIOD_MONTH) c.tg_period = NOTE_PERIOD_NONE;
@@ -191,6 +195,7 @@ static esp_err_t cfg_save(const notify_cfg_t *c)
         return err;
     }
     nvs_set_u8(h, "tg_en", c->tg_enable);
+    nvs_set_u8(h, "tg_rx", c->tg_rx);
     nvs_set_u8(h, "tg_link", c->tg_link);
     nvs_set_u8(h, "tg_per", c->tg_period);
     nvs_set_u16(h, "tg_ev", c->tg_events);
@@ -241,6 +246,7 @@ esp_err_t notify_set_cfg(const notify_cfg_t *cfg)
     notify_cfg_t c = *cfg;
     /* Нормализация (защита от «кривых» значений из UI). */
     if (c.tg_link > NOTE_LINK_GPRS) c.tg_link = NOTE_LINK_WIFI;
+    if (c.tg_rx > 1) c.tg_rx = 1;
     if (c.em_link > NOTE_LINK_GPRS) c.em_link = NOTE_LINK_WIFI;
     if (c.mq_link > NOTE_LINK_GPRS) c.mq_link = NOTE_LINK_WIFI;
     if (c.tg_period > NOTE_PERIOD_MONTH) c.tg_period = NOTE_PERIOD_NONE;
@@ -1377,6 +1383,8 @@ static void notify_task(void *arg)
         lock();
         c = s_cfg;
         unlock();
+        /* Приём команд Telegram-пульта (getUpdates, только Wi-Fi): короткий шаг в этой же задаче. */
+        tg_remote_poll(&c);
         if (c.mq_enable && c.mq_period_s > 0 && c.mq_host[0] && c.mq_link != NOTE_LINK_GPRS) {
             if (next_mq_status == 0) {
                 next_mq_status = now + 3000;
