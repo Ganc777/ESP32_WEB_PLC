@@ -1679,6 +1679,74 @@ static esp_err_t events_clear_post(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* Копирует строку не длиннее dst_size-1 байт, не разрезая UTF-8-символ:
+ * иначе обрезанное русское слово сделало бы JSON журнала невалидным. */
+static void utf8_copy_bounded(char *dst, size_t dst_size, const char *src)
+{
+    if (!dst || dst_size == 0) {
+        return;
+    }
+    size_t n = strlen(src ? src : "");
+    if (n >= dst_size) {
+        n = dst_size - 1;
+        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) {
+            n--;
+        }
+    }
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+/* /api/events/add — добавить в журнал событие, показанное пользователю как
+ * всплывающее сообщение (toast) веб-интерфейса:
+ *   {"kind":"ok|warn|bad","title":"...","message":"..."}.
+ * Запись ложится в общее кольцо /api/events, поэтому её видят обе копии
+ * журнала (страницы «Система» и «Пульты») и другие клиенты. */
+static esp_err_t events_add_post(httpd_req_t *req)
+{
+    web_request_begin();
+    EXT_RAM_BSS_ATTR static char body[2048];
+    const int n = read_body(req, body, sizeof(body) - 1);
+    if (n <= 0) {
+        send_json_error(req, "400 Bad Request", "нет тела запроса");
+        return ESP_OK;
+    }
+    body[n] = '\0';
+    cJSON *root = cJSON_Parse(body);
+    if (!root) {
+        send_json_error(req, "400 Bad Request", "некорректный JSON");
+        return ESP_OK;
+    }
+    const char *ks = "", *title = "", *message = "";
+    cJSON *jk = cJSON_GetObjectItem(root, "kind");
+    if (cJSON_IsString(jk) && jk->valuestring) {
+        ks = jk->valuestring;
+    }
+    cJSON *jt = cJSON_GetObjectItem(root, "title");
+    if (cJSON_IsString(jt) && jt->valuestring) {
+        title = jt->valuestring;
+    }
+    cJSON *jm = cJSON_GetObjectItem(root, "message");
+    if (cJSON_IsString(jm) && jm->valuestring) {
+        message = jm->valuestring;
+    }
+    event_kind_t kind = EVT_INFO;
+    if (strcmp(ks, "bad") == 0 || strcmp(ks, "error") == 0) {
+        kind = EVT_ERROR;
+    } else if (strcmp(ks, "warn") == 0) {
+        kind = EVT_WARN;
+    }
+    char dev[32];
+    char msg[96];
+    utf8_copy_bounded(dev, sizeof(dev), title);
+    utf8_copy_bounded(msg, sizeof(msg), message);
+    if (dev[0] || msg[0]) {
+        eventlog_add(kind, dev, "web", msg, 0);
+    }
+    cJSON_Delete(root);
+    send_ok(req);
+    return ESP_OK;
+}
 /* /api/logs — последние строки журнала платы (для диагностики BLE). */
 static esp_err_t logs_get(httpd_req_t *req)
 {
@@ -2980,6 +3048,7 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/api/bt/seen", HTTP_GET, bt_seen_get);
     add_method(s_server, "/api/logs", HTTP_GET, logs_get);
     add_method(s_server, "/api/events", HTTP_GET, events_get);
+    add_method(s_server, "/api/events/add", HTTP_POST, events_add_post);
     add_method(s_server, "/api/events/clear", HTTP_POST, events_clear_post);
     add_method(s_server, "/api/bt/diag", HTTP_GET, bt_diag_get);
     add_method(s_server, "/api/bt/last", HTTP_GET, bt_last_get);

@@ -129,7 +129,7 @@
 
 /* Версия прошивки (показывается в шапке и отдаётся в /api/status).
  * Правила нумерации А.Б.С — в README, раздел «Нумерация релизов». */
-#define CFG_FW_VERSION       "2.52.1"
+#define CFG_FW_VERSION       "2.53.0"
 
 /* Префикс имени BLE-устройства: полное имя = TCALL- + 6 hex цифр MAC. */
 #define CFG_BLE_NAME_PREFIX  "TCALL-"
@@ -349,6 +349,8 @@ typedef enum {
     EVT_DISCONNECT, /* связь потеряна */
     EVT_ACTION,     /* действие: команда, логика, SMS, звонок */
     EVT_ERROR,      /* ошибка: например, не удалась синхронизация времени */
+    EVT_WARN,       /* предупреждение веб-интерфейса (toast) */
+    EVT_INFO,       /* информационное сообщение веб-интерфейса (toast) */
 } event_kind_t;
 
 /* Именованный sysdash_event_t: простой `event_t` конфликтует с typedef из lwIP. */

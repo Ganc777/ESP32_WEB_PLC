@@ -44,6 +44,8 @@ static const char *kind_name(event_kind_t kind)
     case EVT_DISCONNECT: return "disconnect";
     case EVT_ACTION:     return "action";
     case EVT_ERROR:      return "error";
+    case EVT_WARN:       return "warn";
+    case EVT_INFO:       return "info";
     default:             return "event";
     }
 }

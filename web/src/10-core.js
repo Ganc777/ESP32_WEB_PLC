@@ -118,7 +118,23 @@ function phoneMark(inp, allowEmpty) {
 
 const PHONE_HINT = 'Неверный номер: +7XXXXXXXXXX, 8XXXXXXXXXX, 7XXXXXXXXXX или XXXXXXXXXX (10 цифр)';
 
-function toast(title, message, kind) {
+/* Всплывающие сообщения (toast) тоже попадают в журнал событий: запись уходит
+ * через /api/events/add в общее кольцо платы. Оттуда её получают все страницы
+ * (журнал дублируется на «Системе» и «Пултах») через S.events/onNewEvent. */
+function journalToast(title, message, kind) {
+  try {
+    if (typeof fetch !== 'function') return;
+    var k = (kind === 'bad' || kind === 'error') ? 'bad' : (kind === 'warn' ? 'warn' : 'ok');
+    fetch('/api/events/add', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ kind: k, title: title || '', message: message || '' })
+    }).catch(function () {});
+  } catch (e) {}
+}
+
+function toast(title, message, kind, noJournal) {
+  if (!noJournal) journalToast(title, message, kind);
   var box = $('toasts');
   /* Keep a short stack instead of a single line: several presses in a row must
    * be readable together, but a flapping link still cannot cover the screen. */
@@ -157,20 +173,20 @@ function toast(title, message, kind) {
 
 /* Same notification (kind + device) is not repeated for a while: connect and
  * disconnect flaps otherwise spam the corner. */
-function toastOnce(key, title, message, kind, quietMs) {
+function toastOnce(key, title, message, kind, quietMs, noJournal) {
   var now = Date.now();
   S.toastSeen = S.toastSeen || {};
   if (S.toastSeen[key] && now - S.toastSeen[key] < (quietMs || 15000)) {
     return;
   }
   S.toastSeen[key] = now;
-  toast(title, message, kind);
+  toast(title, message, kind, noJournal);
 }
 
 /* Quota instead of a hard "once per N seconds": a device that sends several
  * commands in a row shows all of them (up to `limit`), and only then quiets
  * down. The old code dropped the 2nd and 3rd press of the same remote. */
-function toastQuota(key, limit, windowMs, title, message, kind) {
+function toastQuota(key, limit, windowMs, title, message, kind, noJournal) {
   var now = Date.now();
   S.toastQuota = S.toastQuota || {};
   var b = S.toastQuota[key];
@@ -179,7 +195,7 @@ function toastQuota(key, limit, windowMs, title, message, kind) {
   }
   if (b.n >= limit) return;
   b.n++;
-  toast(title, message, kind);
+  toast(title, message, kind, noJournal);
 }
 
 /* ---------- navigation ---------- */

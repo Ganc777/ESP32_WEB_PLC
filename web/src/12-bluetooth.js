@@ -54,7 +54,9 @@ var EVENT_KIND = {
   disconnect: { name: 'Связь потеряна', cls: 'bad' },
   battery: { name: 'Батарея', cls: 'warn' },
   button: { name: 'Кнопка', cls: '' },
-  error: { name: 'Ошибка', cls: 'bad' }
+  error: { name: 'Ошибка', cls: 'bad' },
+  warn: { name: 'Предупреждение', cls: 'warn' },
+  info: { name: 'Сообщение', cls: 'ok' }
 };
 
 function eventKind(ev) {
@@ -177,12 +179,12 @@ function onNewEvent(ev, backlog) {
   if (ev.kind === 'action') {
     /* Up to three presses from one device are shown, then a short pause. */
     toastQuota('cmd|' + (ev.device || ''), 3, 9000, 'Команда',
-      (ev.device || '') + ': ' + (ev.message || ''), 'ok');
+      (ev.device || '') + ': ' + (ev.message || ''), 'ok', true);
   } else if (ev.kind === 'disconnect') {
-    toastOnce('disc|' + (ev.device || ''), 'Связь потеряна', ev.device || '', '', 30000);
+    toastOnce('disc|' + (ev.device || ''), 'Связь потеряна', ev.device || '', '', 30000, true);
   } else if (ev.kind === 'battery') {
     toastOnce('bat|' + (ev.device || ''), 'Батарея',
-      (ev.device || '') + ': ' + (ev.message || ''), '', 60000);
+      (ev.device || '') + ': ' + (ev.message || ''), '', 60000, true);
   }
 }
 
