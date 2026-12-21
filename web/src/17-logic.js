@@ -180,6 +180,8 @@ function setLogicFullscreen(on) {
   document.body.classList.toggle('lg-fs', !!on);
   var b = $('logicFullscreen');
   if (b) {
+    b.classList.toggle('on', !!on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.title = on ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим: только холст';
   }
   /* Размер холста изменился — подгоняем мир, чтобы не было лишних полос прокрутки. */
@@ -1992,6 +1994,9 @@ function bindLogicUI() {
   function togglePalette() {
     var p = $('logicPalette');
     if (p) p.classList.toggle('collapsed');
+    var col = !!(p && p.classList.contains('collapsed'));
+    if ($('logicPaletteToggle')) $('logicPaletteToggle').classList.toggle('on', col);
+    if ($('logicPaletteToggle2')) $('logicPaletteToggle2').classList.toggle('on', col);
   }
   if ($('logicPaletteToggle')) $('logicPaletteToggle').addEventListener('click', togglePalette);
   if ($('logicPaletteToggle2')) $('logicPaletteToggle2').addEventListener('click', togglePalette);

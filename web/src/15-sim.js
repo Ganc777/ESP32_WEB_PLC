@@ -729,6 +729,7 @@ function bindSimUI() {
   /* Скрыть номера: журнал — звёздочками, поле набора/получателя — очистить. */
   on('simCallMask', function () {
     SIM.maskCalls = !SIM.maskCalls;
+    this.classList.toggle('on', SIM.maskCalls);
     if (SIM.maskCalls && $('simCallInput')) $('simCallInput').value = '';
     /* Номер последнего/текущего звонка под кнопкой «Позвонить» тоже скрываем. */
     simText('simCallCurrent', SIM.maskCalls ? simMaskPhone(SIM.lastCallNumber)
@@ -741,6 +742,7 @@ function bindSimUI() {
   });
   on('simSmsMask', function () {
     SIM.maskSms = !SIM.maskSms;
+    this.classList.toggle('on', SIM.maskSms);
     if (SIM.maskSms && $('simSmsTo')) $('simSmsTo').value = '';
     SIM.smsSig = '';
     renderSimSms(SIM.lastSms);

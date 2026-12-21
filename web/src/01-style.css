@@ -644,12 +644,10 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 /* Поле радиуса петли разворота R в панели «Логика» (правее полноэкранной). */
 .lg-r { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-3); }
 .lg-r input { width: 54px; padding: 3px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 11px; }
+/* Единый стиль кнопок с фиксацией (нажатой) — на всех страницах. */
+.btn.on { border-color: var(--accent); color: var(--accent); background: var(--surface-2); }
 /* --- сетка редактора логики: кнопки выравнивания, поле шага и линии --- */
 .btn.small.lg-grid-btn { padding: 4px 8px; }
-.lg-grid-btn .gcut { stroke: var(--surface); }
-.lg-grid-btn:hover .gcut { stroke: var(--surface-2); }
-.lg-grid-btn.on { border-color: var(--accent); color: var(--accent); background: var(--surface-2); }
-.lg-grid-btn.on .gcut { stroke: var(--surface-2); }
 .lg-grid { position: absolute; inset: 0; pointer-events: none; z-index: 2; display: none; }
 .lg-grid.on { display: block; }
 /* Тонкие линии цвета и толщины как у сетки анализатора (drawGrid: --line, 1px). */
