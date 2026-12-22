@@ -1836,6 +1836,14 @@ static void ppp_restore_wifi_dns(void)
     ESP_LOGI(TAG, "PPP: restored WiFi default netif/DNS");
 }
 
+static volatile bool s_ppp_got_ip_pending;
+static volatile bool s_ppp_lost_pending;
+static volatile uint32_t s_ppp_got_ip_addr;
+
+/* The IP_EVENT handler runs in the default event task (sys_evt) with a small
+ * stack. Only remember the event here; all heavy work (esp_netif/DNS/AT/logs)
+ * is done from modem_task via ppp_event_service(). This avoids stack overflow
+ * of sys_evt on PPP reconnect. */
 static void ppp_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
@@ -1845,8 +1853,49 @@ static void ppp_event_handler(void *arg, esp_event_base_t base, int32_t id, void
         if (!ev || ev->esp_netif != s_ppp_netif) {
             return;
         }
+        s_ppp_got_ip_addr = ev->ip_info.ip.addr;
+        s_ppp_got_ip_pending = true;
+    } else if (id == IP_EVENT_PPP_LOST_IP) {
+        s_ppp_got_ip_pending = false;
+        s_ppp_lost_pending = true;
+    }
+}
+
+/* Runs in modem_task context (stack 8192). */
+static void ppp_event_service(void)
+{
+    if (s_ppp_lost_pending) {
+        s_ppp_lost_pending = false;
+        bool was = false;
+        lock();
+        was = s_info.gprs_attached;
+        s_info.gprs_attached = false;
+        s_info.gprs_ip[0] = '\0';
+        unlock();
+        if (was) {
+            gprs_set(MODEM_GPRS_OFF, "PPP: связь потеряна");
+            eventlog_add(EVT_DISCONNECT, "GPRS", "PPP", "соединение потеряно", 0);
+            ESP_LOGW(TAG, "PPP lost IP");
+        }
+        /* Сессия PPP завершилась: вернуть AT-канал на DLCI1 и разрешить
+         * автопереподключению (gprs_state OFF) начать новый дозвон. */
+        s_ppp_link_started = false;
+        s_ppp_started_us = 0;
+        if (cmux_is_active()) {
+            (void)ppp_hangup_at();       /* пока AT ещё на DLCI2 */
+            cmux_set_ppp_route(false);
+            rx_drop();
+        }
+        ppp_restore_wifi_dns();
+        s_ppp_route_on_ppp = false;
+    }
+    if (s_ppp_got_ip_pending) {
+        s_ppp_got_ip_pending = false;
+        esp_ip4_addr_t ip4;
+        memset(&ip4, 0, sizeof(ip4));
+        ip4.addr = s_ppp_got_ip_addr;
         char ip[20];
-        snprintf(ip, sizeof(ip), IPSTR, IP2STR(&ev->ip_info.ip));
+        snprintf(ip, sizeof(ip), IPSTR, IP2STR(&ip4));
         lock();
         copy_str(s_info.gprs_ip, sizeof(s_info.gprs_ip), ip);
         s_info.gprs_attached = true;
@@ -1888,29 +1937,6 @@ static void ppp_event_handler(void *arg, esp_event_base_t base, int32_t id, void
             ESP_LOGI(TAG, "PPP: default netif=PPP (%s), DNS via PPP", esp_err_to_name(def_err));
             s_ppp_route_on_ppp = true;
         }
-    } else if (id == IP_EVENT_PPP_LOST_IP) {
-        bool was = false;
-        lock();
-        was = s_info.gprs_attached;
-        s_info.gprs_attached = false;
-        s_info.gprs_ip[0] = '\0';
-        unlock();
-        if (was) {
-            gprs_set(MODEM_GPRS_OFF, "PPP: связь потеряна");
-            eventlog_add(EVT_DISCONNECT, "GPRS", "PPP", "соединение потеряно", 0);
-            ESP_LOGW(TAG, "PPP lost IP");
-        }
-        /* Сессия PPP завершилась: вернуть AT-канал на DLCI1 и разрешить
-         * автопереподключению (gprs_state OFF) начать новый дозвон. */
-        s_ppp_link_started = false;
-        s_ppp_started_us = 0;
-        if (cmux_is_active()) {
-            (void)ppp_hangup_at();       /* пока AT ещё на DLCI2 */
-            cmux_set_ppp_route(false);
-            rx_drop();
-        }
-        ppp_restore_wifi_dns();
-        s_ppp_route_on_ppp = false;
     }
 }
 
@@ -3024,6 +3050,7 @@ static void modem_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(200));
             continue;
         }
+        ppp_event_service();
         modem_job_t job;
         if (xQueueReceive(s_queue, &job, pdMS_TO_TICKS(500)) == pdPASS) {
             lock();
