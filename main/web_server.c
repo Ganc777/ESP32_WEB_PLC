@@ -45,6 +45,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "modem_sim800.h"
+#include "net_health.h"
 #include "notify.h"
 #include "backup.h"
 #include "ota.h"
@@ -282,24 +283,9 @@ static esp_err_t index_get(httpd_req_t *req)
  * голубого глобуса в плашке Wi-Fi/модема: он ровно один — default netif. */
 static const char *primary_net_name(void)
 {
-    esp_netif_t *def = esp_netif_get_default_netif();
-    if (!def) {
-        return "none";
-    }
-    esp_netif_t *wn = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-    if (wn && def == wn) {
-        wifi_stats_t w;
-        wifi_get_stats(&w);
-        return w.connected ? "wifi" : "none";
-    }
-    char defname[16] = "";
-    char pppname[16] = "";
-    esp_netif_get_netif_impl_name(def, defname);
-    if (modem_ppp_get_ifname(pppname, sizeof(pppname)) &&
-        strcmp(defname, pppname) == 0) {
-        return "gprs";
-    }
-    return "none";
+    /* Не просто default netif/наличие IP: Wi-Fi может быть ассоциирован,
+     * когда WAN роутера уже недоступен. net_health проверяет интернет. */
+    return net_health_active_name();
 }
 
 /* ---- /api/status -------------------------------------------------------- */
@@ -370,13 +356,14 @@ static esp_err_t status_get(httpd_req_t *req)
     const int m = snprintf(body + used, 11264 - used,
                            ",\"ms\":%u,\"ip5306\":%s,\"notify\":{%s},\"diag\":{\"boots\":%u,\"alive\":%u,\"missed\":%u},"
                            "\"light\":{\"action\":%u,\"matched\":%d,\"seq\":%u,\"at\":%u,"
-                           "\"addr\":\"%s\",\"device\":\"%s\"},\"net\":{\"primary\":\"%s\"},"
+        "\"addr\":\"%s\",\"device\":\"%s\"},\"net\":{\"primary\":\"%s\",\"wifi\":%d,\"gprs\":%d},"
                            "\"events\":%s}",
                            (unsigned)((esp_timer_get_time() / 1000LL) % 1000),
                            ipbuf, nst, (unsigned)diag_boots(), (unsigned)diag_alive(),
                            (unsigned)diag_boots_since_alive(),
                            (unsigned)light.action, light.matched ? 1 : 0, (unsigned)light.seq,
-                           (unsigned)light.uptime_s, addr, dev, primary, evbuf);
+        (unsigned)light.uptime_s, addr, dev, primary,
+        (int)net_health_wifi_ok(), (int)net_health_ppp_ok(), evbuf);
     free(evbuf);
     if (m < 0 || (size_t)m >= 11264 - used) {
         free(body);

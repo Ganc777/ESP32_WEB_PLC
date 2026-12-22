@@ -318,4 +318,10 @@ function notifyChips(st) {
     chip.title = a[2] + ': ' + (s.text || '—') +
                  (s.sent ? ' · отправлено: ' + s.sent : '');
   });
+  /* Текст в карточках обновляем на каждом /api/status, иначе чип уже
+   * красный, а строка «Статус:» под ним остаётся старой до перезагрузки. */
+  ['tg', 'em', 'mq'].forEach(function (ch) {
+    var el = $(ch + 'Status');
+    if (el && n[ch]) el.innerHTML = ntStatusHtml(n[ch]);
+  });
 }

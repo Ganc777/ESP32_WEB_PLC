@@ -35,6 +35,7 @@ idf_component_register(
         "logbuf.c"
         "modem_sim800.c"
         "notify.c"
+        "net_health.c"
         "ota.c"
         "power_ip5306.c"
         "settings.c"

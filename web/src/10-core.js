@@ -229,6 +229,8 @@ function setView(name) {
 /* ---------- network ---------- */
 function fetchJSON(url, opts) {
   opts = opts || {};
+  var timeoutMs = Number(opts.timeoutMs) || 6000;
+  delete opts.timeoutMs;
   opts.cache = 'no-store';
   opts.headers = opts.headers || { 'Accept': 'application/json' };
   /* GET-опросы не должны висеть вечно: иначе таймер продолжает плодить
@@ -238,7 +240,7 @@ function fetchJSON(url, opts) {
   if (!opts.signal && typeof AbortController !== 'undefined') {
     ctrl = new AbortController();
     opts.signal = ctrl.signal;
-    timer = setTimeout(function () { ctrl.abort(); }, 6000);
+    timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
   }
   var clearTimer = function () {
     if (timer) {
@@ -318,7 +320,10 @@ function pollStatus() {
   S.statusBusy = true;
   S.lastPollAttempt = Date.now();
   var url = '/api/status' + (S.lastEventId ? '?since=' + S.lastEventId : '');
-  fetchJSON(url).then(function (st) {
+  /* Статус — самый важный для индикатора связи запрос. 4 с вместо общих 6:
+   * при реальной потере сети красный чип появляется примерно за 8 с (два
+   * опроса подряд), а не через 16 с. Штатные ответы укладываются в ~0.1–1.7 с. */
+  fetchJSON(url, { timeoutMs: 4000 }).then(function (st) {
     S.failures = 0;
     setConnection(true, st);
     /* The board rebooted (or another board answered): its event ids and the

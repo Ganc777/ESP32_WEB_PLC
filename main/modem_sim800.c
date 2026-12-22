@@ -49,6 +49,7 @@ void led_call_blink(bool on);
 #include "esp_timer.h"
 #include "eventlog.h"
 #include "logic_engine.h"
+#include "net_health.h"
 #include "settings.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -1826,6 +1827,65 @@ static void ppp_restore_wifi_dns(void)
     ESP_LOGI(TAG, "PPP: restored WiFi default netif/DNS");
 }
 
+bool modem_net_route_is_ppp(void)
+{
+    return s_ppp_route_on_ppp;
+}
+
+/* Переключает default netif и DNS между Wi-Fi и PPP по решению монитора
+ * доступности интернета. Возвращает false, если выбранный канал не поднят. */
+bool modem_net_route_apply(bool use_ppp)
+{
+    if (use_ppp) {
+        bool attached;
+        lock();
+        attached = s_info.gprs_attached;
+        unlock();
+        if (!s_ppp_netif || !attached) {
+            return false;
+        }
+        const esp_err_t err = esp_netif_set_default_netif(s_ppp_netif);
+        if (err != ESP_OK) {
+            return false;
+        }
+        if (s_ppp_dns_main.ip.u_addr.ip4.addr != 0) {
+            esp_netif_set_dns_info(s_ppp_netif, ESP_NETIF_DNS_MAIN, &s_ppp_dns_main);
+        }
+        if (s_ppp_dns_bak.ip.u_addr.ip4.addr != 0) {
+            esp_netif_set_dns_info(s_ppp_netif, ESP_NETIF_DNS_BACKUP, &s_ppp_dns_bak);
+        }
+        if (!s_ppp_route_on_ppp) {
+            s_ppp_route_on_ppp = true;
+            ESP_LOGI(TAG, "route: internet -> PPP, DNS via PPP");
+            (void)time_sync_now();
+        }
+        return true;
+    }
+
+    esp_netif_t *wn = wifi_netif_get();
+    if (!wn || !wifi_has_ip()) {
+        return false;
+    }
+    if (!s_wifi_dns_valid) {
+        ppp_capture_wifi_dns();
+    }
+    if (s_wifi_dns_valid) {
+        esp_netif_set_dns_info(wn, ESP_NETIF_DNS_MAIN, &s_wifi_dns_main);
+        if (s_wifi_dns_bak.ip.u_addr.ip4.addr != 0) {
+            esp_netif_set_dns_info(wn, ESP_NETIF_DNS_BACKUP, &s_wifi_dns_bak);
+        }
+    }
+    if (esp_netif_set_default_netif(wn) != ESP_OK) {
+        return false;
+    }
+    if (s_ppp_route_on_ppp) {
+        s_ppp_route_on_ppp = false;
+        ESP_LOGI(TAG, "route: internet -> Wi-Fi, DNS via Wi-Fi");
+        (void)time_sync_now();
+    }
+    return true;
+}
+
 static volatile bool s_ppp_got_ip_pending;
 static volatile bool s_ppp_lost_pending;
 static volatile uint32_t s_ppp_got_ip_addr;
@@ -1879,6 +1939,7 @@ static void ppp_event_service(void)
         ppp_restore_wifi_dns();
         s_ppp_route_on_ppp = false;
         (void)time_sync_now();
+        net_health_wake();
     }
     if (s_ppp_got_ip_pending) {
         s_ppp_got_ip_pending = false;
@@ -1919,7 +1980,7 @@ static void ppp_event_service(void)
         s_ppp_dns_main = d;
         memset(&s_ppp_dns_bak, 0, sizeof(s_ppp_dns_bak));
         esp_netif_get_dns_info(s_ppp_netif, ESP_NETIF_DNS_BACKUP, &s_ppp_dns_bak);
-        if (s_wifi_dns_valid && wifi_has_ip()) {
+        if (net_health_active() != NET_HEALTH_PPP && s_wifi_dns_valid && wifi_has_ip()) {
             /* Wi-Fi первичен: вернуть его DNS (IPCP их перезаписал) и маршрут. */
             ppp_restore_wifi_dns();
             s_ppp_route_on_ppp = false;
@@ -1929,6 +1990,7 @@ static void ppp_event_service(void)
             s_ppp_route_on_ppp = true;
         }
         (void)time_sync_now();
+        net_health_wake();
     }
 }
 
@@ -3028,7 +3090,8 @@ static void modem_task(void *arg)
                     s_ppp_route_on_ppp = true;
                     ESP_LOGI(TAG, "Wi-Fi down: default netif -> PPP");
                     (void)time_sync_now();
-                } else if (wh && s_ppp_route_on_ppp) {
+                } else if (wh && s_ppp_route_on_ppp &&
+                           net_health_active() == NET_HEALTH_WIFI) {
                     ppp_capture_wifi_dns();
                     ppp_restore_wifi_dns();
                     s_ppp_route_on_ppp = false;

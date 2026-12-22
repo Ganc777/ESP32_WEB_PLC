@@ -1235,7 +1235,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.3.4</span>
+      <span class="pill ok">версия 3.4.0</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -2985,6 +2985,8 @@ function setView(name) {
 /* ---------- network ---------- */
 function fetchJSON(url, opts) {
   opts = opts || {};
+  var timeoutMs = Number(opts.timeoutMs) || 6000;
+  delete opts.timeoutMs;
   opts.cache = 'no-store';
   opts.headers = opts.headers || { 'Accept': 'application/json' };
   /* GET-опросы не должны висеть вечно: иначе таймер продолжает плодить
@@ -2994,7 +2996,7 @@ function fetchJSON(url, opts) {
   if (!opts.signal && typeof AbortController !== 'undefined') {
     ctrl = new AbortController();
     opts.signal = ctrl.signal;
-    timer = setTimeout(function () { ctrl.abort(); }, 6000);
+    timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
   }
   var clearTimer = function () {
     if (timer) {
@@ -3074,7 +3076,10 @@ function pollStatus() {
   S.statusBusy = true;
   S.lastPollAttempt = Date.now();
   var url = '/api/status' + (S.lastEventId ? '?since=' + S.lastEventId : '');
-  fetchJSON(url).then(function (st) {
+  /* Статус — самый важный для индикатора связи запрос. 4 с вместо общих 6:
+   * при реальной потере сети красный чип появляется примерно за 8 с (два
+   * опроса подряд), а не через 16 с. Штатные ответы укладываются в ~0.1–1.7 с. */
+  fetchJSON(url, { timeoutMs: 4000 }).then(function (st) {
     S.failures = 0;
     setConnection(true, st);
     /* The board rebooted (or another board answered): its event ids and the
@@ -8742,6 +8747,12 @@ function notifyChips(st) {
     chip.title = a[2] + ': ' + (s.text || '—') +
                  (s.sent ? ' · отправлено: ' + s.sent : '');
   });
+  /* Текст в карточках обновляем на каждом /api/status, иначе чип уже
+   * красный, а строка «Статус:» под ним остаётся старой до перезагрузки. */
+  ['tg', 'em', 'mq'].forEach(function (ch) {
+    var el = $(ch + 'Status');
+    if (el && n[ch]) el.innerHTML = ntStatusHtml(n[ch]);
+  });
 }
 /* tcalldash — «Система»: карточка «Резервное копирование».
  *
@@ -9068,6 +9079,16 @@ function boot() {
       pollWifi();
       pollDevices();
     }
+  });
+  /* Если пропал сам Wi‑Fi ПК (роутер выключил радио), браузер узнаёт об этом
+   * раньше HTTP-таймаута. Сразу показываем «нет связи с платой»; после
+   * возврата сети обычный опрос быстро вернёт зелёный статус. */
+  window.addEventListener('offline', function () {
+    if (S.status) setConnection(false);
+  });
+  window.addEventListener('online', function () {
+    S.lastPoll = Date.now();
+    S.lastPollAttempt = S.lastPoll;
   });
 }
 

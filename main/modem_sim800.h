@@ -162,6 +162,10 @@ bool modem_is_powered(void);
 bool modem_is_gprs_connected(void);
 /* lwIP name of the PPP interface (e.g. "pp3") while PPP has an IP. */
 bool modem_ppp_get_ifname(char *out, size_t cap);
+/* Переключить default netif/DNS: true — PPP, false — Wi-Fi.
+ * Вызывается монитором доступности интернета (net_health.c). */
+bool modem_net_route_apply(bool use_ppp);
+bool modem_net_route_is_ppp(void);
 bool modem_is_sim_ready(void);
 /* Готовность к SMS/звонку: запитан, SIM готова, сеть зарегистрирована. */
 bool modem_is_ready(void);

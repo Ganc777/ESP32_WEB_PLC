@@ -174,6 +174,16 @@ function boot() {
       pollDevices();
     }
   });
+  /* Если пропал сам Wi‑Fi ПК (роутер выключил радио), браузер узнаёт об этом
+   * раньше HTTP-таймаута. Сразу показываем «нет связи с платой»; после
+   * возврата сети обычный опрос быстро вернёт зелёный статус. */
+  window.addEventListener('offline', function () {
+    if (S.status) setConnection(false);
+  });
+  window.addEventListener('online', function () {
+    S.lastPoll = Date.now();
+    S.lastPollAttempt = S.lastPoll;
+  });
 }
 
 /* Drag the dialog by its header. Works with a mouse and with a finger; the

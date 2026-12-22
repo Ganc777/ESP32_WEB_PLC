@@ -23,11 +23,13 @@
 #include "eventlog.h"
 #include "logic_engine.h"
 #include "modem_sim800.h"
+#include "net_health.h"
 #include "wifi_net.h"
 #include "lwip/sockets.h"
 
 static const char *TAG = "tg_rx";
 static volatile bool s_online;
+static volatile bool s_checked;   /* был хотя бы один фактический запрос getUpdates */
 
 #define TG_RX_BUF 4096
 EXT_RAM_BSS_ATTR static char s_rxbuf[TG_RX_BUF];
@@ -46,6 +48,20 @@ static int64_t  s_last_err_log_ms;
 bool tg_remote_online(void)
 {
     return s_online;
+}
+
+bool tg_remote_checked(void)
+{
+    return s_checked;
+}
+
+void tg_remote_network_changed(void)
+{
+    /* Маршрут сменился: старый результат/таймаут уже не относится к
+     * текущему каналу. Следующий getUpdates пробуем сразу. */
+    s_online = false;
+    s_checked = false;
+    s_next_ms = 0;
 }
 
 typedef struct {
@@ -380,22 +396,25 @@ void tg_remote_poll(const notify_cfg_t *c)
         s_skip = true;          /* новые настройки — снова пропустить старые команды */
         s_offset = 0;
         s_online = false;
+        s_checked = false;
         s_next_ms = 0;
     }
     if (!c->tg_rx || !c->tg_token[0] || !c->tg_chat[0]) {
         s_online = false;
         return;
     }
-    wifi_stats_t w;
-    wifi_get_stats(&w);
     struct ifreq ifr;
     bool use_ppp = false;
-    if (!w.connected) {
+    const net_health_primary_t route = net_health_active();
+    if (route == NET_HEALTH_PPP) {
         if (!tg_ppp_ifreq(&ifr)) {
             s_online = false;
             return;
         }
         use_ppp = true;
+    } else if (route != NET_HEALTH_WIFI) {
+        s_online = false;
+        return;
     }
     const struct ifreq *ifr_p = use_ppp ? &ifr : NULL;
     const tg_proxy_cfg_t *px = tg_proxy_applies(&c->tg_proxy, use_ppp)
@@ -409,6 +428,7 @@ void tg_remote_poll(const notify_cfg_t *c)
     if (s_skip) {
         /* offset=-1 отдаёт только последний update: запоминаем его id и
          * начинаем со следующего, ничего не выполняя (backlog не исполняется). */
+        s_checked = true;
         if (!tg_get_updates(c->tg_token, -1, 0, &code, ifr_p, px)) {
             s_online = false;
             tg_log_err_throttled("getUpdates(skip) failed", code);
@@ -446,6 +466,7 @@ void tg_remote_poll(const notify_cfg_t *c)
         return;
     }
 
+    s_checked = true;
     if (!tg_get_updates(c->tg_token, s_offset, 0, &code, ifr_p, px)) {
         s_online = false;
         tg_log_err_throttled("getUpdates failed", code);

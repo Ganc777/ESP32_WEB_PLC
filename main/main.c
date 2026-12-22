@@ -21,6 +21,7 @@
 #include "modem_sim800.h"
 #include "diag.h"
 #include "notify.h"
+#include "net_health.h"
 #include "power_ip5306.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -273,6 +274,9 @@ void app_main(void)
     logic_set_call_senders(modem_call_dial, modem_call_hangup);
     /* Уведомления (Telegram/почта/MQTT): фоновая задача, конфиг в NVS. */
     notify_init();
+    /* Доступность интернета определяется TCP-проверкой через каждый канал
+     * отдельно; именно она переключает default netif Wi-Fi <-> PPP. */
+    net_health_init();
     /* Блоки логики «Текст в TG/EML» отправляют через очередь уведомлений
      * (TLS не помещается в стек задачи логики). */
     logic_set_notify_sender(notify_block_request);

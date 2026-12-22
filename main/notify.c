@@ -43,6 +43,7 @@
 #include "lwip/netdb.h"
 #include "lwip/sockets.h"
 #include "modem_sim800.h"
+#include "net_health.h"
 #include "nvs.h"
 #include "power_ip5306.h"
 #include "sysinfo.h"
@@ -62,6 +63,7 @@ static bool s_cfg_ready;
 static SemaphoreHandle_t s_lock;
 static notify_status_t s_st[NOTIFY_CH_COUNT];
 static volatile bool s_em_online;   /* связь с почтовым сервером (TLS + приветствие 220) */
+static volatile bool s_em_checked;  /* уже был хотя бы один SMTP-зонд */
 static volatile bool s_proxy_test_pending;
 static QueueHandle_t s_q;
 
@@ -310,6 +312,7 @@ esp_err_t notify_set_cfg(const notify_cfg_t *cfg)
     }
     unlock();
     tg_proxy_status_config(&c.tg_proxy);
+    s_em_checked = false;
     return ESP_OK;
 }
 
@@ -341,7 +344,10 @@ static void set_status(uint8_t ch, uint8_t state, const char *text)
     unlock();
 }
 
-/* Заполняет статусы по текущей конфигурации (что настроено / включено). */
+/* Заполняет статусы по конфигурации и РЕАЛЬНОЙ доступности серверов:
+ * нет интернета / сервер не отвечает -> красный чип, даже если отправок
+ * ещё не было. Зелёный означает, что канал включён/настроен и проверка
+ * соединения прошла (или ещё ни разу не проваливалась). */
 static void refresh_status(void)
 {
     notify_cfg_t c;
@@ -358,16 +364,24 @@ static void refresh_status(void)
         } else {
             set = c.mq_host[0];
         }
-        lock();
-        const uint8_t prev = s_st[ch].state;
-        unlock();
-        if (prev == 3) {
-            continue;   /* последняя ошибка отправки — пусть видна до следующей попытки */
-        }
         if (!en) {
             set_status(ch, 0, "Отключён");
         } else if (!set) {
             set_status(ch, 1, "Не настроен");
+        } else if (net_health_active() == NET_HEALTH_NONE) {
+            set_status(ch, 3, "Нет доступа в интернет");
+        } else if (ch == NOTIFY_CH_TG) {
+            if (c.tg_rx && tg_remote_checked() && !tg_remote_online()) {
+                set_status(ch, 3, "Сервер Telegram недоступен");
+            } else {
+                set_status(ch, 2, "Активен");
+            }
+        } else if (ch == NOTIFY_CH_EM) {
+            if (s_em_checked && !s_em_online) {
+                set_status(ch, 3, "SMTP-сервер недоступен");
+            } else {
+                set_status(ch, 2, "Активен");
+            }
         } else {
             set_status(ch, 2, "Активен");
         }
@@ -1147,8 +1161,8 @@ static bool notify_ppp_ifreq(struct ifreq *ifr)
     ifr->ifr_name[sizeof(ifr->ifr_name) - 1] = '\0';
     return true;
 }
-/* --- Общий отправщик: у всех каналов один приоритет — Wi-Fi, а при его
- * отсутствии PPP (GPRS). Индивидуальных «только Wi-Fi/GPRS» больше нет. */
+/* --- Общий отправщик: канал выбирает net_health по реальной доступности
+ * интернета (Wi-Fi приоритетнее, PPP — резерв), а не по факту ассоциации. */
 static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, const char *html, char *err, size_t cap)
 {
     /* В Telegram — заголовок события и блок состояния (в почту заголовок
@@ -1157,18 +1171,18 @@ static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, co
     if (ch == NOTIFY_CH_TG) {
         snprintf(full, sizeof(full), "%s\n\n%s", subject, html);
     }
-    wifi_stats_t w;
-    wifi_get_stats(&w);
     struct ifreq ifr;
     const struct ifreq *ifr_p = NULL;
-    if (!w.connected) {
-        /* Wi-Fi отсутствует — резервный/common канал PPP. Привязываем сокет,
-         * чтобы даже при ещё живом default netif уйти именно через модем. */
+    const net_health_primary_t route = net_health_active();
+    if (route == NET_HEALTH_PPP) {
         if (!notify_ppp_ifreq(&ifr)) {
-            snprintf(err, cap, "Wi-Fi нет связи, GPRS (PPP) не поднят");
+            snprintf(err, cap, "Нет Wi-Fi, GPRS (PPP) не поднят");
             return false;
         }
         ifr_p = &ifr;
+    } else if (route != NET_HEALTH_WIFI) {
+        snprintf(err, cap, "Нет доступа в интернет");
+        return false;
     }
     if (ch == NOTIFY_CH_TG) {
         return tg_http(c, full, err, cap, ifr_p);
@@ -1530,12 +1544,21 @@ static void proxy_test_run(void)
             tg_proxy_status_error("Wi-Fi нет связи");
             return;
         }
-    } else if (!w.connected) {
-        if (!notify_ppp_ifreq(&ifr)) {
-            tg_proxy_status_error("Wi-Fi нет, GPRS (PPP) не поднят");
+    } else {
+        /* «Оба канала» — проверяем тот, который net_health сейчас ведёт в
+         * интернет. Иначе при живом Wi-Fi без WAN кнопка проверяла бы
+         * заведомо нерабочий путь вместо активного PPP. */
+        const net_health_primary_t route = net_health_active();
+        if (route == NET_HEALTH_PPP) {
+            if (!notify_ppp_ifreq(&ifr)) {
+                tg_proxy_status_error("GPRS (PPP) не поднят");
+                return;
+            }
+            ifr_p = &ifr;
+        } else if (route != NET_HEALTH_WIFI) {
+            tg_proxy_status_error("Нет доступа в интернет");
             return;
         }
-        ifr_p = &ifr;
     }
     char err[96] = "";
     uint32_t ms = 0;
@@ -1573,6 +1596,8 @@ static void notify_task(void *arg)
     int64_t next_mq_status = 0;
     int64_t next_em_probe = 0;
     uint32_t mq_seq = 0;
+    net_health_primary_t last_route = NET_HEALTH_NONE;
+    bool last_route_valid = false;
     for (;;) {
         if (s_proxy_test_pending) {
             s_proxy_test_pending = false;
@@ -1594,40 +1619,54 @@ static void notify_task(void *arg)
         lock();
         c = s_cfg;
         unlock();
-        /* Приём команд Telegram-пульта (getUpdates, только Wi-Fi): короткий шаг в этой же задаче. */
+        const net_health_primary_t route_now = net_health_active();
+        if (!last_route_valid || route_now != last_route) {
+            last_route = route_now;
+            last_route_valid = true;
+            /* Новый канал — старые результаты SMTP/getUpdates к нему не
+             * относятся: проверяем заново, не дожидаясь периода. */
+            next_em_probe = 0;
+            s_em_checked = false;
+            s_em_online = false;
+            tg_remote_network_changed();
+        }
+        /* Приём команд Telegram-пульта (getUpdates по активному каналу): короткий шаг в этой же задаче. */
         tg_remote_poll(&c);
-        /* Связь с почтовым сервером для выхода «Текст в EML»: лёгкий TLS-зонд раз в 30 с. */
+        /* Связь с почтовым сервером: лёгкий TLS-зонд раз в 10 с. Результат
+         * попадает и в чип SMTP (refresh_status), а не только в блок логики. */
         if (c.em_host[0] && c.em_user[0] && c.em_pass[0] && c.em_to[0]) {
-            wifi_stats_t we;
-            wifi_get_stats(&we);
             const int64_t now_em = esp_timer_get_time() / 1000LL;
-            if (!we.connected && !modem_is_gprs_connected()) {
+            if (net_health_active() == NET_HEALTH_NONE) {
                 s_em_online = false;
+                s_em_checked = false;
                 next_em_probe = 0;
             } else {
                 if (next_em_probe == 0) {
                     next_em_probe = now_em + 1500;
                 }
                 if (now_em >= next_em_probe) {
-                    next_em_probe = now_em + 30000;
+                    next_em_probe = now_em + 10000;
                     s_em_online = em_smtp_probe(&c);
+                    s_em_checked = true;
                 }
             }
         } else {
             s_em_online = false;
+            s_em_checked = false;
             next_em_probe = 0;
         }
-        wifi_stats_t mqw;
-        wifi_get_stats(&mqw);
         struct ifreq mqifr;
         const struct ifreq *mqifr_p = NULL;
         bool mqchan = true;
-        if (!mqw.connected) {
+        const net_health_primary_t mq_route = net_health_active();
+        if (mq_route == NET_HEALTH_PPP) {
             if (notify_ppp_ifreq(&mqifr)) {
                 mqifr_p = &mqifr;
             } else {
                 mqchan = false;
             }
+        } else if (mq_route != NET_HEALTH_WIFI) {
+            mqchan = false;
         }
         if (c.mq_enable && c.mq_period_s > 0 && c.mq_host[0] && mqchan) {
             if (next_mq_status == 0) {
