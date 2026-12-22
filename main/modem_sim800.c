@@ -2673,6 +2673,238 @@ static void sms_trim_old(void)
     }
 }
 
+/* ===================== CMUX prototype self-test ============================
+ * ЭКСПЕРИМЕНТ (ветка cmux): один раз после готовности модема проверяем
+ * AT+CMUX: поддержку, открытие DLCI0/1/2 (SABM→UA) и AT-команду по DLCI1.
+ * После теста модем жёстко перезапускается по питанию и возвращается в AT.
+ * Результат — строки "CMUX_TEST ..." в /api/logs.
+ * ========================================================================== */
+#define CMUX_TEST_ON_BOOT 1
+#if CMUX_TEST_ON_BOOT
+static bool s_cmux_test_done;
+
+static uint8_t cmux_test_fcs(const uint8_t hdr[4])
+{
+    uint8_t crc = 0xFF;
+    for (int i = 1; i < 4; i++) {
+        crc ^= hdr[i];
+        for (int j = 0; j < 8; j++) {
+            crc = (crc & 1) ? (uint8_t)((crc >> 1) ^ 0xE0) : (uint8_t)(crc >> 1);
+        }
+    }
+    return (uint8_t)(0xFF - crc);
+}
+
+static void cmux_test_send_frame(uint8_t dlci, uint8_t ctrl, const uint8_t *data, size_t len)
+{
+    if (len > 127) {
+        len = 127;
+    }
+    uint8_t hdr[4] = { 0xF9, (uint8_t)((dlci << 2) | 0x03), ctrl, (uint8_t)((len << 1) | 1) };
+    uint8_t tail[2] = { cmux_test_fcs(hdr), 0xF9 };
+    uart_write_bytes(MODEM_UART, hdr, sizeof(hdr));
+    if (len > 0) {
+        uart_write_bytes(MODEM_UART, data, len);
+    }
+    uart_write_bytes(MODEM_UART, tail, sizeof(tail));
+}
+
+static void cmux_test_dump(const char *what, const uint8_t *d, size_t n)
+{
+    char hex[240];
+    hex[0] = '\0';
+    size_t u = 0;
+    const size_t lim = n < 48 ? n : 48;
+    for (size_t i = 0; i < lim && u + 4 < sizeof(hex); i++) {
+        u += (size_t)snprintf(hex + u, sizeof(hex) - u, "%02X ", (unsigned)d[i]);
+    }
+    char txt[120];
+    size_t tt = 0;
+    for (size_t i = 0; i < lim && tt + 1 < sizeof(txt); i++) {
+        const unsigned char c = d[i];
+        txt[tt++] = (c >= 32 && c < 127) ? (char)c : '.';
+    }
+    txt[tt] = '\0';
+    ESP_LOGI(TAG, "CMUX_TEST %s n=%u hex=%s text=%s", what, (unsigned)n, hex, txt);
+}
+
+static bool cmux_test_has_ua(const uint8_t *buf, size_t n, uint8_t dlci)
+{
+    for (size_t i = 0; i + 6 <= n; i++) {
+        if (buf[i] != 0xF9) {
+            continue;
+        }
+        const uint8_t addr = buf[i + 1], ctrl = buf[i + 2], lb = buf[i + 3];
+        if ((addr & 1) == 0 || (addr >> 2) != dlci) {
+            continue;
+        }
+        if (ctrl != 0x73 && ctrl != 0x63) {
+            continue;
+        }
+        if (lb != 0x01) {
+            continue;
+        }
+        uint8_t hdr[4] = { buf[i], addr, ctrl, lb };
+        if (buf[i + 4] != cmux_test_fcs(hdr) || buf[i + 5] != 0xF9) {
+            continue;
+        }
+        return true;
+    }
+    return false;
+}
+
+static bool cmux_test_wait_ua(uint8_t dlci, uint32_t timeout_ms)
+{
+    uint8_t buf[320];
+    size_t n = 0;
+    const int64_t deadline = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
+    while (esp_timer_get_time() < deadline) {
+        const int c = rx_char(20);
+        if (c < 0) {
+            continue;
+        }
+        if (n < sizeof(buf)) {
+            buf[n++] = (uint8_t)c;
+        }
+        if (cmux_test_has_ua(buf, n, dlci)) {
+            ESP_LOGI(TAG, "CMUX_TEST UA DLCI%u OK", (unsigned)dlci);
+            return true;
+        }
+    }
+    char name[32];
+    snprintf(name, sizeof(name), "no UA DLCI%u", (unsigned)dlci);
+    cmux_test_dump(name, buf, n);
+    return false;
+}
+
+static bool cmux_test_sabm(uint8_t dlci, uint32_t timeout_ms)
+{
+    for (int try = 0; try < 2; try++) {
+        cmux_test_send_frame(dlci, 0x3F, NULL, 0);
+        if (cmux_test_wait_ua(dlci, timeout_ms)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* AT по виртуальному каналу DLCI1: отправить UIH и разобрать входящие UIH. */
+static bool cmux_test_at_dlci1(const char *cmd)
+{
+    uint8_t buf[600];
+    size_t n = 0;
+    rx_drop();
+    cmux_test_send_frame(1, 0xEF, (const uint8_t *)cmd, strlen(cmd));
+    const int64_t deadline = esp_timer_get_time() + 2000000LL;
+    while (esp_timer_get_time() < deadline) {
+        const int c = rx_char(20);
+        if (c >= 0 && n < sizeof(buf)) {
+            buf[n++] = (uint8_t)c;
+        }
+    }
+    char text[200];
+    size_t used = 0;
+    bool got = false;
+    for (size_t i = 0; i + 5 <= n; i++) {
+        if (buf[i] != 0xF9) {
+            continue;
+        }
+        const uint8_t addr = buf[i + 1], ctrl = buf[i + 2], l0 = buf[i + 3];
+        if ((addr & 1) == 0 || (addr >> 2) != 1) {
+            continue;
+        }
+        if ((ctrl & 0xEF) != 0xEF) {
+            continue;
+        }
+        size_t hlen = 4, plen = 0;
+        if (l0 & 1) {
+            plen = l0 >> 1;
+        } else {
+            if (i + 4 >= n) {
+                continue;
+            }
+            plen = ((size_t)l0 >> 1) | ((size_t)buf[i + 4] << 7);
+            hlen = 5;
+        }
+        if (i + hlen + plen + 2 > n) {
+            continue;
+        }
+        if (buf[i + hlen + plen + 1] != 0xF9) {
+            continue;
+        }
+        got = true;
+        for (size_t k = 0; k < plen && used + 1 < sizeof(text); k++) {
+            text[used++] = (char)buf[i + hlen + k];
+        }
+        i += hlen + plen + 1;
+    }
+    text[used] = '\0';
+    ESP_LOGI(TAG, "CMUX_TEST AT on DLCI1 got=%d: %s", got ? 1 : 0, text);
+    cmux_test_dump("DLCI1 raw", buf, n);
+    return got && strstr(text, "OK") != NULL;
+}
+
+static void cmux_test_power_cycle(void)
+{
+    ESP_LOGW(TAG, "CMUX_TEST: hard power cycle to restore AT mode");
+    modem_rail(false);
+    set_powered(false);
+    set_state(MODEM_OFF);
+    vTaskDelay(pdMS_TO_TICKS(1500));
+    modem_rail(true);
+    vTaskDelay(pdMS_TO_TICKS(800));
+    modem_pwrkey_pulse();
+    vTaskDelay(pdMS_TO_TICKS(6000));
+    if (modem_handshake()) {
+        set_powered(true);
+        probe_identity();
+        ESP_LOGI(TAG, "CMUX_TEST: modem restored, AT OK");
+    } else {
+        ESP_LOGE(TAG, "CMUX_TEST: modem handshake after power cycle FAILED");
+    }
+}
+
+static void cmux_test_run(void)
+{
+    char resp[256];
+    ESP_LOGW(TAG, "CMUX_TEST: start");
+    rx_drop();
+    vTaskDelay(pdMS_TO_TICKS(100));
+    int rc = at_cmd("AT", resp, sizeof(resp), 1500);
+    ESP_LOGI(TAG, "CMUX_TEST: AT rc=%d", rc);
+    rc = at_cmd("AT+CMUX=?", resp, sizeof(resp), 3000);
+    ESP_LOGI(TAG, "CMUX_TEST: AT+CMUX=? rc=%d resp=%s", rc, resp);
+    rc = at_cmd("AT+CMUX?", resp, sizeof(resp), 3000);
+    ESP_LOGI(TAG, "CMUX_TEST: AT+CMUX? rc=%d resp=%s", rc, resp);
+    rc = at_cmd("AT+CMUX=0", resp, sizeof(resp), 3000);
+    ESP_LOGI(TAG, "CMUX_TEST: AT+CMUX=0 rc=%d resp=%s", rc, resp);
+    if (rc != 0) {
+        cmux_test_power_cycle();
+        return;
+    }
+    vTaskDelay(pdMS_TO_TICKS(100));
+    rx_drop();
+
+    const bool ua0 = cmux_test_sabm(0, 1500);
+    ESP_LOGI(TAG, "CMUX_TEST: DLCI0 SABM/UA %s", ua0 ? "OK" : "FAIL");
+    const bool ua1 = cmux_test_sabm(1, 1500);
+    ESP_LOGI(TAG, "CMUX_TEST: DLCI1 SABM/UA %s", ua1 ? "OK" : "FAIL");
+    bool at_ok_d1 = false;
+    if (ua1) {
+        at_ok_d1 = cmux_test_at_dlci1("AT\r");
+        ESP_LOGI(TAG, "CMUX_TEST: AT over DLCI1 %s", at_ok_d1 ? "OK" : "FAIL");
+        if (at_ok_d1) {
+            cmux_test_at_dlci1("ATI\r");
+        }
+    }
+    const bool ua2 = cmux_test_sabm(2, 1500);
+    ESP_LOGI(TAG, "CMUX_TEST: DLCI2 SABM/UA %s", ua2 ? "OK" : "FAIL");
+    ESP_LOGW(TAG, "CMUX_TEST: RESULT mode(AT+CMUX=0)=%d dlci0=%d dlci1=%d at_dlci1=%d dlci2=%d",
+             rc == 0, ua0 ? 1 : 0, ua1 ? 1 : 0, at_ok_d1 ? 1 : 0, ua2 ? 1 : 0);
+    cmux_test_power_cycle();
+}
+#endif
+
 static void modem_task(void *arg)
 {
     (void)arg;
@@ -2688,6 +2920,14 @@ static void modem_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(200));
             continue;
         }
+#if CMUX_TEST_ON_BOOT
+        /* Один раз после выхода модема в готовность — CMUX-тест. */
+        if (!s_cmux_test_done && s_info.powered && s_info.state == MODEM_READY) {
+            s_cmux_test_done = true;
+            cmux_test_run();
+            continue;
+        }
+#endif
         modem_job_t job;
         if (xQueueReceive(s_queue, &job, pdMS_TO_TICKS(500)) == pdPASS) {
             lock();
