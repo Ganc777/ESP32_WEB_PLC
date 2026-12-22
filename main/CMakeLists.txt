@@ -41,6 +41,7 @@ idf_component_register(
         "sysinfo.c"
         "telemetry_json.c"
         "time_sync.c"
+        "cmux.c"
         "tg_remote.c"
         "web_server.c"
         "wifi_net.c"

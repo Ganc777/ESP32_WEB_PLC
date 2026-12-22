@@ -98,3 +98,10 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # Запас на длительные операции с flash (полное сохранение схемы в NVS на 38+ блоков):
 # штатные 800 мс оказались малы — срабатывал INT_WDT посреди save_cfg.
 CONFIG_ESP_INT_WDT_TIMEOUT_MS=2000
+
+# ---- CMUX 3.0.0: PPPoS on DLCI2 (TLS over GPRS in ESP32) ----
+CONFIG_LWIP_PPP_SUPPORT=y
+CONFIG_LWIP_PPP_ENABLE_IPV4=y
+CONFIG_LWIP_PPP_ENABLE_IPV6=n
+CONFIG_LWIP_PPP_PAP_SUPPORT=y
+CONFIG_LWIP_PPP_CHAP_SUPPORT=y

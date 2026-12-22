@@ -1,4 +1,5 @@
-# 4 MB: two OTA slots 1.5 MB each + coredump 64 KB + spiffs ~832 KB
+# 4 MB: two OTA slots 1.8125 MB each + coredump 64 KB + spiffs 192 KB
+# v3.0.0 (CMUX+PPPoS): PPP support grows the app beyond the old 1.5 MB slots.
 # (The standard LilyGO T-Call V1.4 ships with a 4 MB ESP32-WROVER-B. If your
 # board has 8/16 MB flash, take boards\esp32-wrover-b\partitions.csv instead
 # and switch CONFIG_ESPTOOLPY_FLASHSIZE_* in sdkconfig.defaults.)
@@ -7,7 +8,7 @@
 # Name,     Type, SubType,  Offset,    Size,      Flags
 nvs,        data, nvs,      0x9000,    0x10000,
 otadata,    data, ota,      0x19000,   0x2000,
-app0,       app,  ota_0,    0x20000,   0x180000,
-app1,       app,  ota_1,    0x1a0000,  0x180000,
-coredump,   data, coredump, 0x320000,  0x10000,
-spiffs,     data, spiffs,   0x330000,  0xD0000,
+app0,       app,  ota_0,    0x20000,   0x1D0000,
+app1,       app,  ota_1,    0x1F0000,  0x1D0000,
+coredump,   data, coredump, 0x3C0000,  0x10000,
+spiffs,     data, spiffs,   0x3D0000,  0x30000,
