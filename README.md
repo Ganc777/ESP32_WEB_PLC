@@ -4,8 +4,10 @@
 > модем 2G, логика на 5 мс, уведомления Telegram/почта/MQTT, резервное
 > копирование и обновление по воздуху.
 
+**Стабильный релиз:** v2.54.2 (ветка main).
+
 [![Platform](https://img.shields.io/badge/platform-ESP32-blue)]()
-[![Release](https://img.shields.io/badge/release-v2.54.2-green)]()
+[![Stable release](https://img.shields.io/badge/stable-v2.54.2-brightgreen)]()
 [![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 [![YouTube](https://img.shields.io/badge/YouTube-video-red?logo=youtube)](https://youtube.com/shorts/U77_jGZjEGo?feature=share)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Open_Dashboard-blueviolet?logo=github)](https://ganc777.github.io/ESP32_WEB_PLC/)
