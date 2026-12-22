@@ -211,7 +211,8 @@ a:hover { text-decoration: underline; }
 .sidebar.collapsed .nav-toggle { justify-content: center; padding: 9px 0; }
 .sidebar.collapsed .foot { padding: 8px 0; }
 
-main { flex: 1; min-width: 0; padding: var(--card-gap); max-width: 1560px; }
+/* Справа карточки примыкают к краю окна, как фон верхнего бара. */
+main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--card-gap); max-width: 1560px; }
 
 .view { display: none; }
 .view.active { display: block; }
@@ -666,10 +667,17 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 #view-logic > .card.slim { flex: 0 0 auto; }
 #view-logic > .card.lg-main { flex: 1 1 auto; min-height: 0; }
 #view-logic > .card.lg-edit { flex: 0 0 auto; }
-.lg-main { display: flex; align-items: stretch; gap: 10px; }
+/* Обёртка не рисует свою карточку: библиотека и холст — самостоятельные
+ * карточки с общим зазором 8px, без дополнительной подложки под ними. */
+.lg-main { display: flex; align-items: stretch; gap: var(--card-gap); }
+.card.lg-main {
+  background: transparent; border: 0; border-radius: 0;
+  box-shadow: none; padding: 0;
+}
 .lg-palette {
   flex: 0 0 200px; width: 200px; max-height: none; overflow: hidden;
   border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  box-shadow: var(--shadow);
   padding: 8px; transition: flex-basis .18s ease, width .18s ease;
   display: flex; flex-direction: column;
 }
@@ -709,7 +717,8 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 @keyframes lgrun { from { box-shadow: 0 0 0 0 rgba(22,163,74,0); } to { box-shadow: 0 0 0 4px rgba(22,163,74,.55); } }
 .lg-canvas {
   position: relative; height: auto; overflow: auto; flex: 1 1 auto; min-width: 0;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  box-shadow: var(--shadow);
 }
 .lg-world { position: relative; width: 1600px; height: 900px; }
 /* Полноэкранный режим страницы «Логика»: остаются панель инструментов,
@@ -857,7 +866,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   .sidebar .group, .sidebar .foot { display: none; }
   .nav-item { width: auto; white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; }
   .nav-item.active { border-left: 0; border-bottom-color: var(--accent); }
-  main { padding: var(--card-gap); }
+  main { padding: var(--card-gap) 0 var(--card-gap) var(--card-gap); }
   /* На мобильных игнорируем свёрнутое состояние: меню — горизонтальная лента с подписями */
   .sidebar.collapsed { width: auto; flex: 0 0 auto; }
   .sidebar.collapsed .nav-label,
