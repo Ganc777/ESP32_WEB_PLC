@@ -2,9 +2,13 @@
 // ESP32_WEB_PLC — монитор реальной доступности интернета
 //--------------------------------------------------------------
 // Wi-Fi может быть ассоциирован, но роутер без WAN. Поэтому канал
-// выбираем не по wifi_stats.connected, а по успешному TCP-connect
-// к внешним адресам. Проверки Wi-Fi и PPP независимы: сокет
-// привязывается к своему netif через SO_BINDTODEVICE.
+// выбираем не по wifi_stats.connected, а по ответу внешнего DNS-сервера
+// на UDP-запрос. Проверки Wi-Fi и PPP независимы: сокет привязывается
+// к своему netif через SO_BINDTODEVICE (если он не default).
+//
+// UDP выбран намеренно: TCP-проба раз в секунду оставляла соединения в
+// TIME_WAIT (lwIP, 60 с), забивала пул из 24 сокетов и ломала httpd.
+// UDP-сокет закрывается сразу и не занимает TCP PCB.
 //
 // Два неудачных цикла подряд снимают канал с учёта (гистерезис против
 // коротких задержек 2G/радио). Приоритет — Wi-Fi, затем PPP.
@@ -31,22 +35,17 @@
 
 static const char *TAG = "net_health";
 
-/* Проверяем несколько независимых внешних точек. Это обычные TCP-порты
- * (443/53), без DNS: при пропаже WAN DNS роутера тоже может не отвечать. */
-typedef struct {
-    const char *ip;
-    uint16_t port;
-} nh_target_t;
-
-static const nh_target_t s_targets[] = {
-    { "77.88.55.242", 443 },   /* ya.ru */
-    { "8.8.8.8", 53 },         /* Google Public DNS, TCP */
-    { "1.1.1.1", 443 },        /* Cloudflare */
+/* Внешние DNS-серверы. Достаточно ответа любого: он подтверждает, что
+ * пакет дошёл до интернета и вернулся (даже NXDOMAIN считается ответом). */
+static const char *const s_dns_servers[] = {
+    "8.8.8.8",       /* Google Public DNS */
+    "77.88.8.8",     /* Яндекс.DNS */
+    "1.1.1.1",       /* Cloudflare */
 };
 
 #define NH_INTERVAL_MS       1000
-#define NH_WIFI_BUDGET_MS    3000
-#define NH_PPP_BUDGET_MS     9000
+#define NH_WIFI_BUDGET_MS    2000
+#define NH_PPP_BUDGET_MS     5000
 #define NH_PPP_REFRESH_MS    15000
 #define NH_FAIL_LIMIT        2
 
@@ -57,14 +56,141 @@ static uint8_t s_wifi_fail;
 static uint8_t s_ppp_fail;
 static int64_t s_last_ppp_probe_us;
 static TaskHandle_t s_task;
-static int s_dbg_errno;
-static char s_dbg_stage[12] = "init";
 
 static int64_t now_us(void) { return esp_timer_get_time(); }
 
-static bool nh_connect(const char *ifname, const char *ip, uint16_t port, int timeout_ms)
+static bool interface_is_default(const char *ifname)
 {
-    if (!ifname || !ifname[0] || !ip || timeout_ms <= 0) {
+    if (!ifname || !ifname[0]) {
+        return false;
+    }
+    esp_netif_t *def = esp_netif_get_default_netif();
+    if (!def) {
+        return false;
+    }
+    char name[16] = "";
+    if (esp_netif_get_netif_impl_name(def, name) != ESP_OK) {
+        return false;
+    }
+    return strcmp(name, ifname) == 0;
+}
+
+/* Один UDP DNS-запрос (A ya.ru) ко всем внешним DNS сразу. Успех — получен
+ * валидный ответ с тем же ID от одного из опрошенных серверов. */
+static bool probe_channel(const char *ifname, int budget_ms)
+{
+    if (!ifname || !ifname[0] || budget_ms <= 0) {
+        return false;
+    }
+    static const uint8_t qname[] = { 2, 'y', 'a', 3, 'r', 'u', 0 };
+    const uint16_t id = (uint16_t)(0x4E00u ^ (uint32_t)(now_us() & 0xFFFF));
+    uint8_t query[12 + sizeof(qname) + 4];
+    memset(query, 0, sizeof(query));
+    query[0] = (uint8_t)(id >> 8);
+    query[1] = (uint8_t)(id & 0xFF);
+    query[2] = 0x01;                 /* RD (recursion desired) */
+    query[5] = 1;                    /* QDCOUNT = 1 */
+    memcpy(query + 12, qname, sizeof(qname));
+    const size_t qoff = 12 + sizeof(qname);
+    query[qoff + 1] = 1;             /* QTYPE = A */
+    query[qoff + 3] = 1;             /* QCLASS = IN */
+
+    const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        return false;
+    }
+    if (!interface_is_default(ifname)) {
+        struct ifreq ifr;
+        memset(&ifr, 0, sizeof(ifr));
+        strncpy(ifr.ifr_name, ifname, sizeof(ifr.ifr_name) - 1);
+        ifr.ifr_name[sizeof(ifr.ifr_name) - 1] = '\0';
+        if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, &ifr, sizeof(ifr)) != 0) {
+            close(fd);
+            return false;
+        }
+    }
+
+    uint32_t servers[sizeof(s_dns_servers) / sizeof(s_dns_servers[0])];
+    const int nservers = (int)(sizeof(s_dns_servers) / sizeof(s_dns_servers[0]));
+    int sent = 0;
+    for (int i = 0; i < nservers; i++) {
+        struct sockaddr_in sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sin_family = AF_INET;
+        sa.sin_port = htons(53);
+        sa.sin_addr.s_addr = inet_addr(s_dns_servers[i]);
+        servers[i] = sa.sin_addr.s_addr;
+        if (servers[i] == INADDR_NONE) {
+            continue;
+        }
+        if (sendto(fd, query, sizeof(query), 0,
+                   (const struct sockaddr *)&sa, sizeof(sa)) == (int)sizeof(query)) {
+            sent++;
+        }
+    }
+    if (sent == 0) {
+        close(fd);
+        return false;
+    }
+
+    bool ok = false;
+    const int64_t deadline = now_us() + (int64_t)budget_ms * 1000LL;
+    for (;;) {
+        const int64_t left_us = deadline - now_us();
+        if (left_us <= 0) {
+            break;
+        }
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(fd, &rfds);
+        struct timeval tv;
+        tv.tv_sec = (long)(left_us / 1000000LL);
+        tv.tv_usec = (long)(left_us % 1000000LL);
+        const int sr = select(fd + 1, &rfds, NULL, NULL, &tv);
+        if (sr < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            break;
+        }
+        if (sr == 0) {
+            break;
+        }
+        struct sockaddr_in from;
+        socklen_t fromlen = sizeof(from);
+        uint8_t resp[128];
+        const int n = recvfrom(fd, resp, sizeof(resp), 0,
+                               (struct sockaddr *)&from, &fromlen);
+        if (n < 12 || resp[0] != (uint8_t)(id >> 8) || resp[1] != (uint8_t)(id & 0xFF) ||
+            (resp[2] & 0x80) == 0) {
+            continue;    /* не наш/не ответ — ждём дальше до бюджета */
+        }
+        if (from.sin_port != htons(53)) {
+            continue;
+        }
+        bool known = false;
+        for (int i = 0; i < nservers; i++) {
+            if (servers[i] != INADDR_NONE && servers[i] == from.sin_addr.s_addr) {
+                known = true;
+                break;
+            }
+        }
+        if (known) {
+            ok = true;
+            break;
+        }
+    }
+    close(fd);       /* UDP: никакого TIME_WAIT и TCP PCB */
+    return ok;
+}
+
+/* PPP-проверка: сотовый оператор может не пропускать внешний UDP/53, зато
+ * TCP через уже проверенный прокси-стек работает. Один короткий TCP-connect
+ * раз в 10–15 с не забивает пул сокетов (в отличие от прежней пробы Wi‑Fi
+ * каждую секунду). */
+static bool nh_tcp_connect(const char *ifname, const char *ip, uint16_t port, int timeout_ms)
+{
+    if (!ifname || !ifname[0] || timeout_ms <= 0) {
         return false;
     }
     const in_addr_t addr = inet_addr(ip);
@@ -73,25 +199,14 @@ static bool nh_connect(const char *ifname, const char *ip, uint16_t port, int ti
     }
     const int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
-        s_dbg_errno = errno;
-        snprintf(s_dbg_stage, sizeof(s_dbg_stage), "socket");
         return false;
     }
-    /* Если этот интерфейс уже default, сокету привязка не нужна. При
-     * проверке НЕосновного канала (Wi-Fi при default=PPP и наоборот)
-     * привязываемся: иначе проверка ушла бы не через тот канал. */
-    char def_name[16] = "";
-    esp_netif_t *def = esp_netif_get_default_netif();
-    if (def) {
-        esp_netif_get_netif_impl_name(def, def_name);
-    }
-    if (strcmp(def_name, ifname) != 0) {
+    if (!interface_is_default(ifname)) {
         struct ifreq ifr;
         memset(&ifr, 0, sizeof(ifr));
-        snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", ifname);
+        strncpy(ifr.ifr_name, ifname, sizeof(ifr.ifr_name) - 1);
+        ifr.ifr_name[sizeof(ifr.ifr_name) - 1] = '\0';
         if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, &ifr, sizeof(ifr)) != 0) {
-            s_dbg_errno = errno;
-            snprintf(s_dbg_stage, sizeof(s_dbg_stage), "bind %s", ifname);
             close(fd);
             return false;
         }
@@ -106,9 +221,6 @@ static bool nh_connect(const char *ifname, const char *ip, uint16_t port, int ti
     sa.sin_port = htons(port);
     sa.sin_addr.s_addr = addr;
     int rc = connect(fd, (struct sockaddr *)&sa, sizeof(sa));
-    if (rc < 0) {
-        s_dbg_errno = errno;
-    }
     bool ok = (rc == 0);
     if (!ok && errno == EINPROGRESS) {
         fd_set wfds;
@@ -121,23 +233,11 @@ static bool nh_connect(const char *ifname, const char *ip, uint16_t port, int ti
         if (rc > 0) {
             int so_err = 0;
             socklen_t so_len = sizeof(so_err);
-            if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &so_len) == 0 &&
-                so_err == 0) {
-                ok = true;
-            } else {
-                s_dbg_errno = so_err;
-            }
-        } else if (rc == 0) {
-            s_dbg_errno = ETIMEDOUT;
+            ok = getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &so_len) == 0 && so_err == 0;
         }
     }
-    if (!ok) {
-        snprintf(s_dbg_stage, sizeof(s_dbg_stage), "connect");
-    } else {
-        /* lwIP держит успешно закрытые TCP-соединения в TIME_WAIT (60 с).
-         * Проба раз в секунду исчерпывала пул из 24 сокетов, и httpd начинал
-         * получать accept ENOTSOCK/ENOBUFS: веб-страница перестаёт грузиться.
-         * Для одноразовой проверки закрываем соединение RST (SO_LINGER=0). */
+    if (ok) {
+        /* На случай, если lwIP всё же учтёт закрытие: просим RST, а не FIN. */
         struct linger lin;
         lin.l_onoff = 1;
         lin.l_linger = 0;
@@ -147,26 +247,22 @@ static bool nh_connect(const char *ifname, const char *ip, uint16_t port, int ti
     return ok;
 }
 
-/* Успех хотя бы на одной цели. Бюджет делится между оставшимися целями,
- * чтобы один чёрный хост не съел всю проверку. */
-static bool probe_channel(const char *ifname, int budget_ms)
+static bool probe_ppp_tcp(const char *ifname, int budget_ms)
 {
+    static const struct { const char *ip; uint16_t port; } targets[] = {
+        { "1.1.1.1", 443 },
+        { "8.8.8.8", 53 },
+        { "77.88.55.242", 443 },
+    };
     const int64_t deadline = now_us() + (int64_t)budget_ms * 1000LL;
-    const int n = (int)(sizeof(s_targets) / sizeof(s_targets[0]));
+    const int n = (int)(sizeof(targets) / sizeof(targets[0]));
     for (int i = 0; i < n; i++) {
         const int64_t left_us = deadline - now_us();
-        if (left_us <= 50000) {
+        if (left_us < 100000) {
             break;
         }
-        int left_ms = (int)(left_us / 1000);
-        int slot_ms = left_ms / (n - i);
-        if (slot_ms < 180) {
-            slot_ms = 180;
-        }
-        if (slot_ms > left_ms) {
-            slot_ms = left_ms;
-        }
-        if (nh_connect(ifname, s_targets[i].ip, s_targets[i].port, slot_ms)) {
+        const int slot = (int)(left_us / 1000) / (n - i);
+        if (nh_tcp_connect(ifname, targets[i].ip, targets[i].port, slot)) {
             return true;
         }
     }
@@ -212,9 +308,8 @@ static void net_health_task(void *arg)
                 logged = true;
                 last_ok = wifi_probe_ok;
                 snprintf(last_if, sizeof(last_if), "%s", wifi_if);
-                ESP_LOGI(TAG, "Wi-Fi probe if='%s' link=%d -> %s (errno=%d stage=%s)",
-                         wifi_if, wifi_link ? 1 : 0, wifi_probe_ok ? "OK" : "fail",
-                         s_dbg_errno, s_dbg_stage);
+                ESP_LOGI(TAG, "Wi-Fi DNS probe if='%s' link=%d -> %s",
+                         wifi_if, wifi_link ? 1 : 0, wifi_probe_ok ? "OK" : "fail");
             }
         }
         if (wifi_probe_ok) {
@@ -231,28 +326,26 @@ static void net_health_task(void *arg)
 
         char ppp_if[16] = "";
         const bool ppp_have_if = ppp_link && modem_ppp_get_ifname(ppp_if, sizeof(ppp_if));
-        /* PPP на 2G медленный: при живом Wi-Fi не дёргаем его каждый цикл,
-         * а проверяем пореже. При проблеме Wi-Fi или активном PPP — сразу. */
         const int64_t ppp_age_us = now_us() - s_last_ppp_probe_us;
+        const int64_t ppp_due_us = (s_active == NET_HEALTH_PPP ? 10000LL : NH_PPP_REFRESH_MS) * 1000LL;
         const bool need_ppp = ppp_link && (
-            /* Активный PPP — проверяем его каждым циклом, но только пока
-             * Wi-Fi не подтвердился снова (тогда сразу возвращаемся на Wi-Fi). */
-            (s_active == NET_HEALTH_PPP && !(wifi_link && s_wifi_ok)) ||
+            /* Активный PPP — проверяем раз в 10 с, но только пока Wi-Fi не
+             * подтвердился снова (тогда сразу возвращаемся на Wi-Fi). */
+            (s_active == NET_HEALTH_PPP && !(wifi_link && s_wifi_ok) && ppp_age_us >= ppp_due_us) ||
             /* Wi-Fi под вопросом, а годного свежего результата PPP ещё нет. */
             ((!s_wifi_ok || s_wifi_fail > 0) && !s_ppp_ok) ||
             /* Фоновая проверка резерва, пока работает Wi-Fi. */
-            (s_active == NET_HEALTH_WIFI && s_wifi_ok &&
-             ppp_age_us >= (int64_t)NH_PPP_REFRESH_MS * 1000LL));
+            (s_active == NET_HEALTH_WIFI && s_wifi_ok && ppp_age_us >= ppp_due_us));
         if (need_ppp) {
             s_last_ppp_probe_us = now_us();
-            const bool ok = ppp_have_if && probe_channel(ppp_if, NH_PPP_BUDGET_MS);
+            const bool ok = ppp_have_if && probe_ppp_tcp(ppp_if, NH_PPP_BUDGET_MS);
             {
                 static bool logged, last_ok;
                 if (!logged || last_ok != ok) {
                     logged = true;
                     last_ok = ok;
-                    ESP_LOGI(TAG, "PPP probe if='%s' -> %s (errno=%d stage=%s)",
-                             ppp_if, ok ? "OK" : "fail", s_dbg_errno, s_dbg_stage);
+                    ESP_LOGI(TAG, "PPP TCP probe if='%s' -> %s",
+                             ppp_if, ok ? "OK" : "fail");
                 }
             }
             if (ok) {

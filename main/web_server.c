@@ -196,9 +196,10 @@ static void send_json(httpd_req_t *req, const char *body, size_t len)
 {
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    /* Освобождаем socket сразу: браузер держит keep-alive соединения открытыми,
-     * и небольшой пул исчерпывается собственным поллингом страницы. */
-    httpd_resp_set_hdr(req, "Connection", "close");
+    /* Не закрываем соединение после каждого JSON: при пуле 32 сокета и
+     * httpd.max_open_sockets=20 браузер переиспользует keep-alive, не создавая
+     * лавину TIME_WAIT на каждый секундный /api/status. lru_purge освободит
+     * давно не используемые соединения, если вкладок много. */
     httpd_resp_send(req, body, (ssize_t)len);
     web_request_end();
 }
@@ -2941,12 +2942,13 @@ esp_err_t web_server_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = CFG_HTTP_PORT;
     cfg.max_uri_handlers = 128;
-    /* CONFIG_LWIP_MAX_SOCKETS=24: httpd резервирует 3 служебных сокета,
-     * max_open_sockets=12 оставляет ещё 9 для SNTP, Telegram/SMTP и новых
-     * подключений. Раньше 7 при 10 не хватало: 6 keep-alive вкладок браузера
-     * плюс SNTP/TLS исчерпывали таблицу — accept получал ENFILE (23), а плата
-     * без перезагрузки становилась недоступной по HTTP до истечения TIME_WAIT. */
-    cfg.max_open_sockets = 12;
+    /* CONFIG_LWIP_MAX_SOCKETS=32: httpd резервирует 3 служебных сокета;
+     * max_open_sockets=20 оставляет 9 для net_health (PPP TCP), SNTP,
+     * Telegram/SMTP и новых подключений. Страница при старте открывает
+     * несколько запросов сразу, а при перезагрузке вкладки старые сокеты
+     * ещё какое-то время висят — прежних 12 не хватало, запросы вставали
+     * в очередь и браузер отменял их по таймауту. */
+    cfg.max_open_sockets = 20;
     cfg.lru_purge_enable = true;
     /* Обработчики рендерят JSON в этой задаче; большие структуры статичны, а
      * запас покрывает машинерию snprintf и цепочку вызовов httpd. */
