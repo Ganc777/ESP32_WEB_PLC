@@ -1645,7 +1645,11 @@ static void notify_task(void *arg)
                     next_em_probe = now_em + 1500;
                 }
                 if (now_em >= next_em_probe) {
-                    next_em_probe = now_em + 10000;
+            /* 30 с, как в старом релизе: TLS-зонд раз в 10 с заметно грузил
+             * сеть/CPU и совпадал с лавинами wifi:m f null. Актуальность
+             * «нет интернета» не зависит от этого интервала — её выставляет
+             * refresh_status по net_health раз в секунду. */
+            next_em_probe = now_em + 30000;
                     s_em_online = em_smtp_probe(&c);
                     s_em_checked = true;
                 }

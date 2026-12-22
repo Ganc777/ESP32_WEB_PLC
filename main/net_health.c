@@ -47,15 +47,25 @@ static const char *const s_dns_servers[] = {
 #define NH_WIFI_BUDGET_MS    2000
 #define NH_PPP_BUDGET_MS     5000
 #define NH_PPP_REFRESH_MS    15000
-#define NH_FAIL_LIMIT        2
+#define NH_FAIL_LIMIT        3
+#define NH_WIFI_RECOVER_GOOD 2
+#define NH_WIFI_DWELL_US     (8LL * 1000 * 1000)
 
 static volatile net_health_primary_t s_active = NET_HEALTH_NONE;
 static bool s_wifi_ok;
 static bool s_ppp_ok;
 static uint8_t s_wifi_fail;
 static uint8_t s_ppp_fail;
+static uint8_t s_wifi_good;
 static int64_t s_last_ppp_probe_us;
+static int64_t s_last_switch_us;
 static TaskHandle_t s_task;
+/* Один постоянный UDP-сокет для Wi-Fi-пробы. Раньше socket()/close()
+ * выполнялись каждую секунду; связанные с этим аллокации/фрагментация
+ * снижали свободную внутреннюю RAM примерно на 10 КБ, и Wi‑Fi начинал
+ * писать «m f null». */
+static int s_dns_fd = -1;
+static char s_dns_if[16] = "";
 
 static int64_t now_us(void) { return esp_timer_get_time(); }
 
@@ -73,6 +83,30 @@ static bool interface_is_default(const char *ifname)
         return false;
     }
     return strcmp(name, ifname) == 0;
+}
+
+static int dns_socket(const char *ifname, const struct ifreq *ifr)
+{
+    if (s_dns_fd >= 0 && strcmp(s_dns_if, ifname) != 0) {
+        close(s_dns_fd);
+        s_dns_fd = -1;
+        s_dns_if[0] = '\0';
+    }
+    if (s_dns_fd < 0) {
+        const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+        if (fd < 0) {
+            return -1;
+        }
+        /* Всегда привязываемся: default netif может смениться на PPP,
+         * а проба Wi‑Fi должна остаться на Wi‑Fi. */
+        if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, (const void *)ifr, sizeof(*ifr)) != 0) {
+            close(fd);
+            return -1;
+        }
+        s_dns_fd = fd;
+        snprintf(s_dns_if, sizeof(s_dns_if), "%s", ifname);
+    }
+    return s_dns_fd;
 }
 
 /* Один UDP DNS-запрос (A ya.ru) ко всем внешним DNS сразу. Успех — получен
@@ -95,19 +129,13 @@ static bool probe_channel(const char *ifname, int budget_ms)
     query[qoff + 1] = 1;             /* QTYPE = A */
     query[qoff + 3] = 1;             /* QCLASS = IN */
 
-    const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    strncpy(ifr.ifr_name, ifname, sizeof(ifr.ifr_name) - 1);
+    ifr.ifr_name[sizeof(ifr.ifr_name) - 1] = '\0';
+    const int fd = dns_socket(ifname, &ifr);
     if (fd < 0) {
         return false;
-    }
-    if (!interface_is_default(ifname)) {
-        struct ifreq ifr;
-        memset(&ifr, 0, sizeof(ifr));
-        strncpy(ifr.ifr_name, ifname, sizeof(ifr.ifr_name) - 1);
-        ifr.ifr_name[sizeof(ifr.ifr_name) - 1] = '\0';
-        if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, &ifr, sizeof(ifr)) != 0) {
-            close(fd);
-            return false;
-        }
     }
 
     uint32_t servers[sizeof(s_dns_servers) / sizeof(s_dns_servers[0])];
@@ -129,7 +157,9 @@ static bool probe_channel(const char *ifname, int budget_ms)
         }
     }
     if (sent == 0) {
-        close(fd);
+        close(s_dns_fd);
+        s_dns_fd = -1;
+        s_dns_if[0] = '\0';
         return false;
     }
 
@@ -180,7 +210,7 @@ static bool probe_channel(const char *ifname, int budget_ms)
             break;
         }
     }
-    close(fd);       /* UDP: никакого TIME_WAIT и TCP PCB */
+    /* fd остаётся открытым до следующей пробы: без churn/утечки RAM. */
     return ok;
 }
 
@@ -315,7 +345,11 @@ static void net_health_task(void *arg)
         if (wifi_probe_ok) {
             s_wifi_ok = true;
             s_wifi_fail = 0;
+            if (s_wifi_good < 255) {
+                s_wifi_good++;
+            }
         } else {
+            s_wifi_good = 0;
             if (s_wifi_fail < NH_FAIL_LIMIT) {
                 s_wifi_fail++;
             }
@@ -366,13 +400,23 @@ static void net_health_task(void *arg)
         }
 
         net_health_primary_t next = NET_HEALTH_NONE;
-        if (wifi_link && s_wifi_ok) {
+        bool wifi_ready = wifi_link && s_wifi_ok;
+        if (s_active == NET_HEALTH_PPP) {
+            /* После перехода на PPP не дёргаем default netif от каждого
+             * случайно прошедшего UDP-ответа: нужны 2 успешные пробы подряд
+             * и выдержка 8 с. Иначе единичная потеря DNS-пакета вызывала
+             * Wi-Fi -> PPP -> Wi-Fi, шум драйвера и подвисание страницы. */
+            wifi_ready = wifi_ready && s_wifi_good >= NH_WIFI_RECOVER_GOOD &&
+                         now_us() - s_last_switch_us >= NH_WIFI_DWELL_US;
+        }
+        if (wifi_ready) {
             next = NET_HEALTH_WIFI;
         } else if (ppp_link && s_ppp_ok) {
             next = NET_HEALTH_PPP;
         }
         if (next != s_active) {
             const net_health_primary_t old = s_active;
+            s_last_switch_us = now_us();
             /* Сначала меняем намерение, потом маршрут: modem_task не должен
              * успеть вернуть Wi-Fi по одному лишь наличию IP. */
             s_active = next;

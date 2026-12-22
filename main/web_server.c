@@ -196,11 +196,16 @@ static void send_json(httpd_req_t *req, const char *body, size_t len)
 {
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    /* Закрываем соединение после JSON-ответа, чтобы не копить занятые
-     * keep-alive сессии httpd (они снижали свободную внутреннюю RAM).
-     * Раньше дополнительно включали enable_so_linger: esp_http_server писал
-     * «error enabling SO_LINGER (109)» на каждый запрос, поэтому убрали. */
-    httpd_resp_set_hdr(req, "Connection", "close");
+    /* /api/status опрашивается раз в секунду. Держим для него одно
+     * переиспользуемое браузером keep-alive соединение — иначе каждый опрос
+     * оставлял TIME_WAIT и за минуту выедал ~15 КБ внутренней RAM (Wi‑Fi
+     * начинал писать «m f null», ответы висли). Остальные редкие запросы
+     * по-прежнему закрывают соединение, чтобы не копить сессии httpd. */
+    if (strncmp(req->uri, "/api/status", 11) == 0) {
+        httpd_resp_set_hdr(req, "Connection", "keep-alive");
+    } else {
+        httpd_resp_set_hdr(req, "Connection", "close");
+    }
     httpd_resp_send(req, body, (ssize_t)len);
     web_request_end();
 }
@@ -2948,7 +2953,7 @@ esp_err_t web_server_start(void)
      * max_open_sockets=14: httpd резервирует 3 служебных сокета, остаётся
      * 7 для net_health (редкий TCP PPP), SNTP/TLS и новых подключений.
      * lru_purge освобождает давно не используемые сессии. */
-    cfg.max_open_sockets = 14;
+    cfg.max_open_sockets = 10;
     cfg.lru_purge_enable = true;
     /* Обработчики рендерят JSON в этой задаче; большие структуры статичны, а
      * запас покрывает машинерию snprintf и цепочку вызовов httpd. */
