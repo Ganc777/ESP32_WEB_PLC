@@ -14,6 +14,7 @@ var S = {
   bootTime: null,
   uptimeAtLoad: 0,
   lastPoll: 0,
+  lastPollAttempt: 0,
   failures: 0,
   statusBusy: false,
   wifiBusy: false,
@@ -315,6 +316,7 @@ function setConnection(ok, st) {
 function pollStatus() {
   if (document.hidden || S.statusBusy) return;
   S.statusBusy = true;
+  S.lastPollAttempt = Date.now();
   var url = '/api/status' + (S.lastEventId ? '?since=' + S.lastEventId : '');
   fetchJSON(url).then(function (st) {
     S.failures = 0;
@@ -353,22 +355,23 @@ function pollStatus() {
     renderSystem(st);
   }).catch(function () {
     S.failures++;
-    /* One failed poll is enough to show "отключена": waiting for two left the
-     * chip green for seconds after a reboot started. */
-    setConnection(false);
+    /* Одиночный таймаут не означает потерю связи: плата может быть занята
+     * (запись NVS, BLE, PPP), а ответ пришёл бы через мгновение после
+     * аборта fetch. Красным показываем только после двух неудач подряд;
+     * успешный следующий опрос сразу возвращает зелёный чип. */
+    if (S.failures >= 2) setConnection(false);
   }).then(function () {
     S.statusBusy = false;
   });
 }
 
-/* A board reboot can leave a request hanging without ever rejecting it, so the
- * promise alone cannot be trusted: a stale poll timestamp is the honest signal. */
+/* Страховка только для реально зависшего запроса: fetchJSON сам абортит его
+ * через 6 с. Следим за временем НАЧАЛА попытки, а не последнего успеха —
+ * иначе медленный (но нормальный) ответ успевал бы покрасить чип в красный
+ * ещё до завершения запроса. */
 function watchConnection() {
-  /* fetchJSON сам прерывает зависший запрос через 6 с. Прежний порог 2.5 с
-   * был меньше этого таймаута: при одном медленном ответе статуса (нагрузка,
-   * BLE-скан, PPP) чип успевал стать красным до прихода данных, хотя плата
-   * была на связи. Сторож нужен только для совсем зависшего опроса. */
-  if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 9000) {
+  if (!document.hidden && S.statusBusy && S.lastPollAttempt &&
+      Date.now() - S.lastPollAttempt > 9000) {
     setConnection(false);
   }
 }

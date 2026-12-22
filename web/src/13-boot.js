@@ -168,6 +168,7 @@ function boot() {
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) {
       S.lastPoll = Date.now();
+      S.lastPollAttempt = S.lastPoll;
       pollStatus();
       pollWifi();
       pollDevices();
