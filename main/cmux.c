@@ -41,6 +41,7 @@ static StreamBufferHandle_t s_at_rx;
 static SemaphoreHandle_t s_tx_mutex;
 static EventGroupHandle_t s_events;
 static cmux_data_cb_t s_data_cb;
+static bool s_ppp_route;
 
 /* Parser state (owned by the RX task, reset by cmux_activate). */
 enum {
@@ -131,15 +132,26 @@ static void cmux_dispatch(uint8_t addr, uint8_t ctrl, const uint8_t *data, size_
     if ((ctrl & 0xEF) != CMUX_UIH) {
         return;   /* RR/RNR/REJ/MSC/... not used by us */
     }
+    if (s_ppp_route) {
+        /* После ATD*99# SIM800 отдаёт PPP на DLCI1 (большой буфер 16K),
+         * а AT-команды и URC — на DLCI2. */
+        if (dlci == 1) {
+            if (len > 0 && s_data_cb) {
+                s_data_cb(data, len);
+            }
+        } else if (dlci == 2) {
+            if (len > 0 && s_at_rx) {
+                xStreamBufferSend(s_at_rx, data, len, pdMS_TO_TICKS(20));
+            }
+        }
+        return;
+    }
     if (dlci == 1) {
         if (len > 0 && s_at_rx) {
             xStreamBufferSend(s_at_rx, data, len, pdMS_TO_TICKS(20));
         }
-    } else if (dlci == 2) {
-        if (len > 0 && s_data_cb) {
-            s_data_cb(data, len);
-        }
     }
+    /* В обычном AT-режиме DLCI2 может дублировать URC — игнорируем. */
 }
 
 static void cmux_rx_byte(uint8_t b)
@@ -269,6 +281,7 @@ void cmux_activate(void)
     }
     s_rx_state = RX_WAIT_FLAG;
     s_rx_len = s_rx_got = 0;
+    s_ppp_route = false;
     s_task_idle = false;
     if (s_at_rx) {
         xStreamBufferReset(s_at_rx);
@@ -318,6 +331,18 @@ size_t cmux_at_read(uint8_t *dst, size_t max, uint32_t timeout_ms)
 void cmux_at_write(const uint8_t *data, size_t len)
 {
     if (s_active && data && len) {
+        cmux_send_data(s_ppp_route ? 2 : 1, data, len);
+    }
+}
+
+void cmux_set_ppp_route(bool ppp)
+{
+    s_ppp_route = ppp;
+}
+
+void cmux_ppp_write(const uint8_t *data, size_t len)
+{
+    if (s_active && s_ppp_route && data && len) {
         cmux_send_data(1, data, len);
     }
 }

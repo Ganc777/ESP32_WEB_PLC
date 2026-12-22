@@ -593,7 +593,8 @@ static void json_esc(const char *src, char *dst, size_t cap)
 }
 
 /* --- Telegram через Wi-Fi: Bot API, HTTPS POST (без проверки сертификата). */
-static bool tg_http(const char *token, const char *chat, const char *text, char *err, size_t cap)
+static bool tg_http(const char *token, const char *chat, const char *text, char *err, size_t cap,
+                    const struct ifreq *ifr)
 {
     if (!token[0] || !chat[0]) {
         snprintf(err, cap, "не заданы токен/chat id");
@@ -626,6 +627,7 @@ static bool tg_http(const char *token, const char *chat, const char *text, char 
         .buffer_size_tx = 1024,
         .event_handler = tg_http_ev,
         .user_data = &rb,
+        .if_name = (struct ifreq *)ifr,
     };
     esp_http_client_handle_t h = esp_http_client_init(&hc);
     if (!h) {
@@ -743,7 +745,8 @@ static bool em_smtp_probe(const notify_cfg_t *c)
     esp_tls_conn_destroy(tls);
     return ok;
 }
-static bool em_smtp(const notify_cfg_t *c, const char *subject, const char *html, char *err, size_t cap)
+static bool em_smtp(const notify_cfg_t *c, const char *subject, const char *html, char *err, size_t cap,
+                    const struct ifreq *ifr)
 {
     if (!c->em_host[0] || !c->em_user[0] || !c->em_pass[0] || !c->em_to[0]) {
         snprintf(err, cap, "не заданы SMTP-поля");
@@ -752,6 +755,7 @@ static bool em_smtp(const notify_cfg_t *c, const char *subject, const char *html
     esp_tls_cfg_t tc = { 0 };
     tc.skip_common_name = true;
     tc.timeout_ms = 12000;
+    tc.if_name = (struct ifreq *)ifr;
     esp_tls_t *tls = esp_tls_init();
     if (!tls) {
         snprintf(err, cap, "нет памяти (TLS)");
@@ -1033,6 +1037,20 @@ static bool tg_gprs(const char *token, const char *chat, const char *text, char 
     return false;
 }
 
+static bool notify_ppp_ifreq(struct ifreq *ifr)
+{
+    if (!ifr) {
+        return false;
+    }
+    memset(ifr, 0, sizeof(*ifr));
+    char name[16];
+    if (!modem_ppp_get_ifname(name, sizeof(name))) {
+        return false;
+    }
+    strncpy(ifr->ifr_name, name, sizeof(ifr->ifr_name) - 1);
+    ifr->ifr_name[sizeof(ifr->ifr_name) - 1] = '\0';
+    return true;
+}
 /* --- Общий отправщик: выбирает интерфейс по настройке канала. */
 static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, const char *html, char *err, size_t cap)
 {
@@ -1045,11 +1063,11 @@ static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, co
         snprintf(full, sizeof(full), "%s\n\n%s", subject, html);
     }
     if (link != NOTE_LINK_GPRS) {
-        /* Сначала Wi-Fi. */
+        /* Сначала Wi-Fi (обычный default netif). */
         if (ch == NOTIFY_CH_TG) {
-            ok = tg_http(c->tg_token, c->tg_chat, full, err, cap);
+            ok = tg_http(c->tg_token, c->tg_chat, full, err, cap, NULL);
         } else if (ch == NOTIFY_CH_EM) {
-            ok = em_smtp(c, subject, html, err, cap);
+            ok = em_smtp(c, subject, html, err, cap, NULL);
         } else {
             ok = mq_tcp(c, c->mq_base[0] ? c->mq_base : "tcalldash", html, true, err, cap);
         }
@@ -1057,19 +1075,23 @@ static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, co
             return ok;
         }
     }
-    /* Резерв / только GPRS. */
+    /* Резерв / только GPRS: PPPoS поверх CMUX DLCI1, сокет привязан к PPP netif. */
+    if (ch == NOTIFY_CH_MQ) {
+        snprintf(err, cap, "GPRS-резерв для MQTT пока не реализован");
+        return false;
+    }
+    struct ifreq ifr;
+    if (!notify_ppp_ifreq(&ifr)) {
+        snprintf(err, cap, "GPRS (PPP) не поднят");
+        return false;
+    }
     if (ch == NOTIFY_CH_TG) {
-        ok = tg_gprs(c->tg_token, c->tg_chat, full, err, cap);
-        if (!ok) {
-            snprintf(err, cap, "GPRS: резерв для Telegram пока не реализован");
-        }
+        ok = tg_http(c->tg_token, c->tg_chat, full, err, cap, &ifr);
     } else {
-        snprintf(err, cap, "GPRS: резерв для %s пока не реализован", ch == NOTIFY_CH_EM ? "почты" : "MQTT");
-        ok = false;
+        ok = em_smtp(c, subject, html, err, cap, &ifr);
     }
     return ok;
 }
-
 /* ------------------------------------------------------------- обработчик */
 static void notify_send_one(uint8_t ch, const char *subject, const char *html, bool test)
 {

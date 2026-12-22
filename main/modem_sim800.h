@@ -176,6 +176,8 @@ void modem_get_info(modem_info_t *out);
 /* Быстрые флаги для блока «Событие» в логике (без полного снимка). */
 bool modem_is_powered(void);
 bool modem_is_gprs_connected(void);
+/* lwIP name of the PPP interface (e.g. "pp3") while PPP has an IP. */
+bool modem_ppp_get_ifname(char *out, size_t cap);
 bool modem_is_sim_ready(void);
 /* Готовность к SMS/звонку: запитан, SIM готова, сеть зарегистрирована. */
 bool modem_is_ready(void);

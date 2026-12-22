@@ -22,7 +22,9 @@
 #include "app_config.h"
 #include "eventlog.h"
 #include "logic_engine.h"
+#include "modem_sim800.h"
 #include "wifi_net.h"
+#include "lwip/sockets.h"
 
 static const char *TAG = "tg_rx";
 static volatile bool s_online;
@@ -33,6 +35,7 @@ EXT_RAM_BSS_ATTR static char s_rxbuf[TG_RX_BUF];
 /* Состояние опроса (только одна задача — notify_task). */
 static bool     s_seen_init;
 static uint8_t  s_seen_rx;
+static uint8_t  s_seen_link;
 static char     s_seen_token[96];
 static char     s_seen_chat[24];
 static bool     s_skip = true;      /* первый запрос после старта/смены настроек — не выполнять backlog */
@@ -69,7 +72,8 @@ static esp_err_t tg_http_event(esp_http_client_event_t *ev)
 }
 
 /* Один getUpdates. offset=-1 — только последний update (для пропуска backlog). */
-static bool tg_get_updates(const char *token, long long offset, int timeout_s, int *http_code)
+static bool tg_get_updates(const char *token, long long offset, int timeout_s, int *http_code,
+                           const struct ifreq *ifr)
 {
     char url[512];
     const int n = snprintf(url, sizeof(url),
@@ -86,12 +90,13 @@ static bool tg_get_updates(const char *token, long long offset, int timeout_s, i
     esp_http_client_config_t cfg = {
         .url = url,
         .method = HTTP_METHOD_GET,
-        .timeout_ms = (timeout_s > 0 ? timeout_s + 8 : 10) * 1000,
+        .timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 30) * 1000,
         .skip_cert_common_name_check = true,
         .buffer_size = 1024,
         .buffer_size_tx = 512,
         .event_handler = tg_http_event,
         .user_data = &acc,
+        .if_name = (struct ifreq *)ifr,
     };
     esp_http_client_handle_t h = esp_http_client_init(&cfg);
     if (!h) {
@@ -111,7 +116,7 @@ static bool tg_get_updates(const char *token, long long offset, int timeout_s, i
 }
 
 /* Небольшой POST в Bot API (например sendMessage с клавиатурой). */
-static bool tg_post_json(const char *token, const char *method, const char *json)
+static bool tg_post_json(const char *token, const char *method, const char *json, const struct ifreq *ifr)
 {
     char url[400];
     const int n = snprintf(url, sizeof(url), "https://api.telegram.org/bot%s/%s", token, method);
@@ -124,12 +129,13 @@ static bool tg_post_json(const char *token, const char *method, const char *json
     esp_http_client_config_t cfg = {
         .url = url,
         .method = HTTP_METHOD_POST,
-        .timeout_ms = 8000,
+        .timeout_ms = 30000,
         .skip_cert_common_name_check = true,
         .buffer_size = 512,
         .buffer_size_tx = 1024,
         .event_handler = tg_http_event,
         .user_data = &acc,
+        .if_name = (struct ifreq *)ifr,
     };
     esp_http_client_handle_t h = esp_http_client_init(&cfg);
     if (!h) {
@@ -149,7 +155,7 @@ static bool tg_post_json(const char *token, const char *method, const char *json
 
 /* Постоянная клавиатура с тремя кнопками (ReplyKeyboard): нажатие присылает
  * обычный текст ОТКРЫТЬ / ЗАКРЫТЬ / СТОП. Отправляется по /start или /menu. */
-static void tg_send_keyboard(const char *token, const char *chat_id)
+static void tg_send_keyboard(const char *token, const char *chat_id, const struct ifreq *ifr)
 {
     char body[640];
     const int n = snprintf(body, sizeof(body),
@@ -159,7 +165,7 @@ static void tg_send_keyboard(const char *token, const char *chat_id)
     if (n <= 0 || (size_t)n >= sizeof(body)) {
         return;
     }
-    if (!tg_post_json(token, "sendMessage", body)) {
+    if (!tg_post_json(token, "sendMessage", body, ifr)) {
         ESP_LOGW(TAG, "keyboard not sent");
     }
 }
@@ -255,7 +261,7 @@ static bool tg_chat_matches(const char *configured, cJSON *chat)
     return (long long)cJSON_GetNumberValue(jid) == want;
 }
 
-static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *token)
+static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *token, const struct ifreq *ifr)
 {
     cJSON *chat = cJSON_GetObjectItem(msg, "chat");
     if (!cJSON_IsObject(chat) || !tg_chat_matches(c->tg_chat, chat)) {
@@ -271,7 +277,7 @@ static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *tok
         cJSON *jid = cJSON_GetObjectItem(chat, "id");
         char chatid[40];
         snprintf(chatid, sizeof(chatid), "%.0f", cJSON_GetNumberValue(jid));
-        tg_send_keyboard(token, chatid);
+        tg_send_keyboard(token, chatid, ifr);
         return;
     }
     const int action = tg_action_from_text(low);
@@ -304,6 +310,17 @@ static void tg_log_err_throttled(const char *what, int code)
     }
 }
 
+static bool tg_ppp_ifreq(struct ifreq *ifr)
+{
+    char nm[16];
+    if (!modem_ppp_get_ifname(nm, sizeof(nm))) {
+        return false;
+    }
+    memset(ifr, 0, sizeof(*ifr));
+    strncpy(ifr->ifr_name, nm, sizeof(ifr->ifr_name) - 1);
+    return true;
+}
+
 /* Вызывается из notify_task раз в оборот цикла (∼400 мс). Сам решает, пора ли
  * делать запрос (не чаще ~1.5 с), и не создаёт отдельных TLS-сессий. */
 void tg_remote_poll(const notify_cfg_t *c)
@@ -311,10 +328,11 @@ void tg_remote_poll(const notify_cfg_t *c)
     if (!c) {
         return;
     }
-    if (!s_seen_init || c->tg_rx != s_seen_rx ||
+    if (!s_seen_init || c->tg_rx != s_seen_rx || c->tg_link != s_seen_link ||
         strcmp(c->tg_token, s_seen_token) != 0 || strcmp(c->tg_chat, s_seen_chat) != 0) {
         s_seen_init = true;
         s_seen_rx = c->tg_rx;
+        s_seen_link = c->tg_link;
         snprintf(s_seen_token, sizeof(s_seen_token), "%s", c->tg_token);
         snprintf(s_seen_chat, sizeof(s_seen_chat), "%s", c->tg_chat);
         s_skip = true;          /* новые настройки — снова пропустить старые команды */
@@ -328,10 +346,23 @@ void tg_remote_poll(const notify_cfg_t *c)
     }
     wifi_stats_t w;
     wifi_get_stats(&w);
-    if (!w.connected) {
+    struct ifreq ifr;
+    bool use_ppp = false;
+    if (c->tg_link == NOTE_LINK_GPRS) {
+        if (!tg_ppp_ifreq(&ifr)) {
+            s_online = false;
+            return;
+        }
+        use_ppp = true;
+    } else if (w.connected) {
+        use_ppp = false;
+    } else if (c->tg_link == NOTE_LINK_WIFI_GPRS && tg_ppp_ifreq(&ifr)) {
+        use_ppp = true;
+    } else {
         s_online = false;
         return;
     }
+    const struct ifreq *ifr_p = use_ppp ? &ifr : NULL;
     const int64_t now = esp_timer_get_time() / 1000LL;
     if (now < s_next_ms) {
         return;
@@ -341,7 +372,7 @@ void tg_remote_poll(const notify_cfg_t *c)
     if (s_skip) {
         /* offset=-1 отдаёт только последний update: запоминаем его id и
          * начинаем со следующего, ничего не выполняя (backlog не исполняется). */
-        if (!tg_get_updates(c->tg_token, -1, 0, &code)) {
+        if (!tg_get_updates(c->tg_token, -1, 0, &code, ifr_p)) {
             s_online = false;
             tg_log_err_throttled("getUpdates(skip) failed", code);
             s_next_ms = esp_timer_get_time() / 1000LL + 3000;
@@ -378,7 +409,7 @@ void tg_remote_poll(const notify_cfg_t *c)
         return;
     }
 
-    if (!tg_get_updates(c->tg_token, s_offset, 0, &code)) {
+    if (!tg_get_updates(c->tg_token, s_offset, 0, &code, ifr_p)) {
         s_online = false;
         tg_log_err_throttled("getUpdates failed", code);
         s_next_ms = esp_timer_get_time() / 1000LL + 3000;
@@ -409,7 +440,7 @@ void tg_remote_poll(const notify_cfg_t *c)
             }
             cJSON *msg = cJSON_GetObjectItem(u, "message");
             if (cJSON_IsObject(msg)) {
-                tg_handle_message(c, msg, c->tg_token);
+                tg_handle_message(c, msg, c->tg_token, ifr_p);
             }
             s_offset = uid + 1;
         }

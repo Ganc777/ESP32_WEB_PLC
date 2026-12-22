@@ -35,6 +35,11 @@ void   cmux_at_flush(void);
 /* Raw UIH data on any DLCI (e.g. PPP frames on DLCI2). */
 void cmux_send_data(uint8_t dlci, const uint8_t *data, size_t len);
 
+/* SIM800 channel layout after ATD*99#: DLCI1 (16K buffer) carries PPP and
+ * DLCI2 carries AT commands/URCs. Before PPP: DLCI1=AT, DLCI2 unused. */
+void cmux_set_ppp_route(bool ppp);
+void cmux_ppp_write(const uint8_t *data, size_t len);
+
 /* Callback for DLCI2 payload (PPP input). Called from the CMUX RX task. */
 typedef void (*cmux_data_cb_t)(const uint8_t *data, size_t len);
 void cmux_set_data_callback(cmux_data_cb_t cb);

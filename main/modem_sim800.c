@@ -23,6 +23,7 @@
 #include "modem_sim800.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,8 +40,12 @@ void led_call_blink(bool on);
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_attr.h"
+#include "esp_event.h"
+#include "esp_http_client.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_netif_ppp.h"
 #include "esp_timer.h"
 #include "eventlog.h"
 #include "logic_engine.h"
@@ -49,6 +54,8 @@ void led_call_blink(bool on);
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lwip/netdb.h"
+#include "lwip/sockets.h"
 #include "power_ip5306.h"
 
 static const char *TAG = "modem";
@@ -59,6 +66,22 @@ static int s_poll_fail;
 static int64_t s_last_gprs_check;
 static bool s_reg_ok;      /* регистрация в 2G была ОК в прошлой проверке */
 static bool s_reg_lost;    /* регистрация терялась — для текста «восстановлена» */
+
+/* PPPoS на CMUX DLCI2. */
+static esp_netif_t *s_ppp_netif;
+static bool s_ppp_link_started;
+static int64_t s_ppp_started_us;
+static char s_ppp_ifname[16];
+static uint8_t s_ppp_auth_try;
+static uint8_t s_ppp_auth_mode;
+static bool s_wifi_dns_valid;
+static esp_netif_dns_info_t s_wifi_dns_main;
+static esp_netif_dns_info_t s_wifi_dns_bak;
+static esp_netif_dns_info_t s_ppp_dns_main;
+static esp_netif_dns_info_t s_ppp_dns_bak;
+static bool s_ppp_route_on_ppp;   /* default netif сейчас PPP (Wi-Fi нет) */
+static void ppp_link_stop(void);
+static bool ppp_hangup_at(void);
 
 const char *modem_http_time_last(void)
 {
@@ -1424,6 +1447,7 @@ static void power_off_sequence(void)
         off_by_at = at_ok("AT+CPOWD=1", 2000);
         vTaskDelay(pdMS_TO_TICKS(500));
     }
+    ppp_link_stop();
     cmux_stop();   /* возвращаемся к сырому UART до снятия питания */
     if (!off_by_at) {
         modem_pwrkey_pulse();
@@ -1736,6 +1760,197 @@ static void gprs_set(modem_gprs_state_t st, const char *text)
     unlock();
 }
 
+/* ------------------------------------------- PPPoS over CMUX (после ATD*99) */
+
+static esp_err_t ppp_transmit(void *h, void *buffer, size_t len)
+{
+    (void)h;
+    if (!cmux_is_active() || !buffer || len == 0) {
+        return ESP_OK;
+    }
+    cmux_ppp_write((const uint8_t *)buffer, len);
+    return ESP_OK;
+}
+
+/* PPP payload (DLCI1 после ATD*99) from the CMUX RX task -> lwIP PPPoS input. */
+static void ppp_input_cb(const uint8_t *data, size_t len)
+{
+    if (s_ppp_netif && data && len) {
+        esp_netif_receive(s_ppp_netif, (void *)data, len, NULL);
+    }
+}
+
+static esp_netif_driver_ifconfig_t s_ppp_driver_cfg = {
+    .handle = (void *)1,
+    .transmit = ppp_transmit,
+};
+
+static esp_netif_t *wifi_netif_get(void)
+{
+    return esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+}
+
+static bool wifi_has_ip(void)
+{
+    esp_netif_t *wn = wifi_netif_get();
+    if (!wn) {
+        return false;
+    }
+    esp_netif_ip_info_t ip;
+    memset(&ip, 0, sizeof(ip));
+    if (esp_netif_get_ip_info(wn, &ip) != ESP_OK) {
+        return false;
+    }
+    return ip.ip.addr != 0;
+}
+
+/* lwIP stores DNS servers globally: IPCP of PPP overwrites WiFi DHCP DNS.
+ * Save WiFi DNS before dial, restore it after GOT_IP while WiFi is alive. */
+static void ppp_capture_wifi_dns(void)
+{
+    if (s_wifi_dns_valid || !wifi_has_ip()) {
+        return;
+    }
+    esp_netif_t *wn = wifi_netif_get();
+    memset(&s_wifi_dns_main, 0, sizeof(s_wifi_dns_main));
+    memset(&s_wifi_dns_bak, 0, sizeof(s_wifi_dns_bak));
+    esp_netif_get_dns_info(wn, ESP_NETIF_DNS_MAIN, &s_wifi_dns_main);
+    esp_netif_get_dns_info(wn, ESP_NETIF_DNS_BACKUP, &s_wifi_dns_bak);
+    if (s_wifi_dns_main.ip.u_addr.ip4.addr != 0) {
+        s_wifi_dns_valid = true;
+        ESP_LOGI(TAG, "PPP: saved WiFi DNS " IPSTR, IP2STR(&s_wifi_dns_main.ip.u_addr.ip4));
+    }
+}
+
+static void ppp_restore_wifi_dns(void)
+{
+    if (!s_wifi_dns_valid || !wifi_has_ip()) {
+        return;
+    }
+    esp_netif_t *wn = wifi_netif_get();
+    esp_netif_set_dns_info(wn, ESP_NETIF_DNS_MAIN, &s_wifi_dns_main);
+    if (s_wifi_dns_bak.ip.u_addr.ip4.addr != 0) {
+        esp_netif_set_dns_info(wn, ESP_NETIF_DNS_BACKUP, &s_wifi_dns_bak);
+    }
+    esp_netif_set_default_netif(wn);
+    ESP_LOGI(TAG, "PPP: restored WiFi default netif/DNS");
+}
+
+static void ppp_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    (void)arg;
+    (void)base;
+    if (id == IP_EVENT_PPP_GOT_IP) {
+        ip_event_got_ip_t *ev = (ip_event_got_ip_t *)data;
+        if (!ev || ev->esp_netif != s_ppp_netif) {
+            return;
+        }
+        char ip[20];
+        snprintf(ip, sizeof(ip), IPSTR, IP2STR(&ev->ip_info.ip));
+        lock();
+        copy_str(s_info.gprs_ip, sizeof(s_info.gprs_ip), ip);
+        s_info.gprs_attached = true;
+        unlock();
+        gprs_set(MODEM_GPRS_CONNECTED, "подключено (PPP)");
+        /* Следующее переподключение начинать с той же схемы аутентификации. */
+        s_ppp_auth_try = s_ppp_auth_mode;
+        char msg[96];
+        snprintf(msg, sizeof(msg), "соединение установлено (PPP), IP %s", ip);
+        eventlog_add(EVT_CONNECT, "GPRS", "PPP", msg, 0);
+        ESP_LOGI(TAG, "PPP got IP %s", ip);
+        char defn[16] = "?";
+        esp_netif_t *def = esp_netif_get_default_netif();
+        if (def) {
+            esp_netif_get_netif_impl_name(def, defn);
+        }
+        esp_netif_t *wn = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+        char wifn[16] = "?";
+        esp_netif_dns_info_t wd;
+        memset(&wd, 0, sizeof(wd));
+        if (wn) {
+            esp_netif_get_netif_impl_name(wn, wifn);
+            esp_netif_get_dns_info(wn, ESP_NETIF_DNS_MAIN, &wd);
+        }
+        esp_netif_dns_info_t d;
+        memset(&d, 0, sizeof(d));
+        esp_netif_get_dns_info(s_ppp_netif, ESP_NETIF_DNS_MAIN, &d);
+        ESP_LOGI(TAG, "PPP diag: ifname=%s default=%s wifi=%s dns(ppp)=" IPSTR " dns(wifi)=" IPSTR,
+                 s_ppp_ifname, defn, wifn, IP2STR(&d.ip.u_addr.ip4), IP2STR(&wd.ip.u_addr.ip4));
+        s_ppp_dns_main = d;
+        memset(&s_ppp_dns_bak, 0, sizeof(s_ppp_dns_bak));
+        esp_netif_get_dns_info(s_ppp_netif, ESP_NETIF_DNS_BACKUP, &s_ppp_dns_bak);
+        if (s_wifi_dns_valid && wifi_has_ip()) {
+            /* Wi-Fi первичен: вернуть его DNS (IPCP их перезаписал) и маршрут. */
+            ppp_restore_wifi_dns();
+            s_ppp_route_on_ppp = false;
+        } else {
+            esp_err_t def_err = esp_netif_set_default_netif(s_ppp_netif);
+            ESP_LOGI(TAG, "PPP: default netif=PPP (%s), DNS via PPP", esp_err_to_name(def_err));
+            s_ppp_route_on_ppp = true;
+        }
+    } else if (id == IP_EVENT_PPP_LOST_IP) {
+        bool was = false;
+        lock();
+        was = s_info.gprs_attached;
+        s_info.gprs_attached = false;
+        s_info.gprs_ip[0] = '\0';
+        unlock();
+        if (was) {
+            gprs_set(MODEM_GPRS_OFF, "PPP: связь потеряна");
+            eventlog_add(EVT_DISCONNECT, "GPRS", "PPP", "соединение потеряно", 0);
+            ESP_LOGW(TAG, "PPP lost IP");
+        }
+        /* Сессия PPP завершилась: вернуть AT-канал на DLCI1 и разрешить
+         * автопереподключению (gprs_state OFF) начать новый дозвон. */
+        s_ppp_link_started = false;
+        s_ppp_started_us = 0;
+        if (cmux_is_active()) {
+            (void)ppp_hangup_at();       /* пока AT ещё на DLCI2 */
+            cmux_set_ppp_route(false);
+            rx_drop();
+        }
+        ppp_restore_wifi_dns();
+        s_ppp_route_on_ppp = false;
+    }
+}
+
+static esp_netif_t *ppp_netif_ensure(void)
+{
+    if (s_ppp_netif) {
+        return s_ppp_netif;
+    }
+    esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_PPP();
+    base.if_desc = "PPP";
+    esp_netif_config_t cfg = {
+        .base = &base,
+        .driver = &s_ppp_driver_cfg,
+        .stack = ESP_NETIF_NETSTACK_DEFAULT_PPP,
+    };
+    s_ppp_netif = esp_netif_new(&cfg);
+    if (!s_ppp_netif) {
+        ESP_LOGE(TAG, "PPP: esp_netif_new failed");
+        return NULL;
+    }
+    esp_event_handler_register(IP_EVENT, IP_EVENT_PPP_GOT_IP, ppp_event_handler, NULL);
+    esp_event_handler_register(IP_EVENT, IP_EVENT_PPP_LOST_IP, ppp_event_handler, NULL);
+    cmux_set_data_callback(ppp_input_cb);
+    if (esp_netif_get_netif_impl_name(s_ppp_netif, s_ppp_ifname) != ESP_OK) {
+        s_ppp_ifname[0] = '\0';
+    }
+    ESP_LOGI(TAG, "PPP: netif created ifname=%s", s_ppp_ifname);
+    return s_ppp_netif;
+}
+
+static void ppp_link_stop(void)
+{
+    if (s_ppp_netif && s_ppp_link_started) {
+        esp_netif_action_disconnected(s_ppp_netif, 0, 0, 0);
+        esp_netif_action_stop(s_ppp_netif, 0, 0, 0);
+    }
+    s_ppp_link_started = false;
+    s_ppp_started_us = 0;
+}
+
 static void gprs_up(const char *apn, const char *user, const char *pass)
 {
     if (!apn || !apn[0]) {
@@ -1746,76 +1961,114 @@ static void gprs_up(const char *apn, const char *user, const char *pass)
         gprs_set(MODEM_GPRS_ERROR, "модем не готов к передаче данных");
         return;
     }
-    gprs_set(MODEM_GPRS_CONNECTING, "подключение…");
+    if (!cmux_is_active()) {
+        gprs_set(MODEM_GPRS_ERROR, "CMUX не активен");
+        return;
+    }
+    if (s_info.gprs_attached || s_ppp_link_started) {
+        return;
+    }
+    ppp_capture_wifi_dns();
+    cmux_set_ppp_route(false);
+    gprs_set(MODEM_GPRS_CONNECTING, "подключение PPP…");
+    lock();
+    copy_str(s_info.apn, sizeof(s_info.apn), apn);
+    copy_str(s_info.apn_user, sizeof(s_info.apn_user), user ? user : "");
+    unlock();
 
-    /* Сначала закрываем старый bearer, иначе SAPBR=1,1 даёт ошибку. */
-    at_ok("AT+SAPBR=0,1", 5000);
+    /* Закрыть возможный старый SAPBR-bearer (после обновления с 2.54.x). */
+    at_ok("AT+SAPBR=0,1", 3000);
 
-    char cmd[128];
-    snprintf(cmd, sizeof(cmd), "AT+SAPBR=3,1,\"Contype\",\"GPRS\"");
-    at_ok(cmd, AT_TIMEOUT_MS);
-    snprintf(cmd, sizeof(cmd), "AT+SAPBR=3,1,\"APN\",\"%s\"", apn);
+    char cmd[160];
+    snprintf(cmd, sizeof(cmd), "AT+CGDCONT=1,\"IP\",\"%s\"", apn);
     if (!at_ok(cmd, AT_TIMEOUT_MS)) {
-        gprs_set(MODEM_GPRS_ERROR, "модем не принял APN");
+        gprs_set(MODEM_GPRS_ERROR, "модем не принял APN (PPP)");
         return;
     }
+    if (!ppp_netif_ensure()) {
+        gprs_set(MODEM_GPRS_ERROR, "нет памяти (PPP netif)");
+        return;
+    }
+
+    /* Аутентификация: операторы обычно не требуют; при заданном user
+     * пробуем по очереди CHAP → PAP → без аутентификации. */
     if (user && user[0]) {
-        snprintf(cmd, sizeof(cmd), "AT+SAPBR=3,1,\"USER\",\"%s\"", user);
-        at_ok(cmd, AT_TIMEOUT_MS);
-    }
-    if (pass && pass[0]) {
-        snprintf(cmd, sizeof(cmd), "AT+SAPBR=3,1,\"PWD\",\"%s\"", pass);
-        at_ok(cmd, AT_TIMEOUT_MS);
+        static const char *const auth_name[3] = { "CHAP", "PAP", "none" };
+        const uint8_t mode = (uint8_t)(s_ppp_auth_try % 3);
+        s_ppp_auth_try++;
+        s_ppp_auth_mode = mode;
+        const esp_netif_auth_type_t at =
+            mode == 0 ? NETIF_PPP_AUTHTYPE_CHAP :
+            mode == 1 ? NETIF_PPP_AUTHTYPE_PAP : NETIF_PPP_AUTHTYPE_NONE;
+        esp_err_t ae = esp_netif_ppp_set_auth(s_ppp_netif, at,
+                                              mode == 2 ? NULL : user,
+                                              mode == 2 ? NULL : (pass ? pass : ""));
+        ESP_LOGI(TAG, "PPP: auth try %s -> %s", auth_name[mode], esp_err_to_name(ae));
+    } else {
+        esp_netif_ppp_set_auth(s_ppp_netif, NETIF_PPP_AUTHTYPE_NONE, NULL, NULL);
     }
 
-    char resp[256];
-    if (at_cmd("AT+SAPBR=1,1", resp, sizeof(resp), 60000) != 0) {
-        gprs_set(MODEM_GPRS_ERROR, "не удалось открыть PDP-контекст");
-        return;
-    }
-
-    char v[64] = "";
-    if (at_cmd("AT+SAPBR=2,1", resp, sizeof(resp), AT_TIMEOUT_MS) == 0) {
-        resp_line(resp, "+SAPBR:", v, sizeof(v));
-        /* +SAPBR: 1,1,"10.12.34.56" */
-        const char *q1 = strchr(v, '"');
-        const char *q2 = q1 ? strchr(q1 + 1, '"') : NULL;
-        if (q1 && q2) {
-            const size_t n = (size_t)(q2 - q1 - 1);
-            char ip[20];
-            const size_t c = n < sizeof(ip) - 1 ? n : sizeof(ip) - 1;
-            memcpy(ip, q1 + 1, c);
-            ip[c] = '\0';
-            lock();
-            copy_str(s_info.gprs_ip, sizeof(s_info.gprs_ip), ip);
-            copy_str(s_info.apn, sizeof(s_info.apn), apn);
-            copy_str(s_info.apn_user, sizeof(s_info.apn_user), user ? user : "");
-            s_info.gprs_attached = true;
-            unlock();
-            gprs_set(MODEM_GPRS_CONNECTED, "подключено");
-            char evmsg[96];
-            snprintf(evmsg, sizeof(evmsg), "соединение установлено, IP %s", ip);
-            eventlog_add(EVT_CONNECT, "GPRS", "модем", evmsg, 0);
-            return;
+    rx_drop();
+    at_write("ATD*99***1#\r\n");
+    char line[128];
+    bool connected = false;
+    const int64_t deadline = esp_timer_get_time() + 25000000LL;
+    while (esp_timer_get_time() < deadline) {
+        const int n = rx_line(line, sizeof(line), 1000);
+        if (n <= 0) {
+            continue;
+        }
+        ESP_LOGI(TAG, "PPP dial: %s", line);
+        if (strstr(line, "CONNECT")) {
+            connected = true;
+            break;
+        }
+        if (strstr(line, "ERROR") || strstr(line, "NO CARRIER") ||
+            strstr(line, "BUSY") || strstr(line, "NO ANSWER")) {
+            break;
         }
     }
-    gprs_set(MODEM_GPRS_ERROR, "нет IP от оператора (нет данных / 2G)");
+    if (!connected) {
+        gprs_set(MODEM_GPRS_ERROR, "PPP: нет CONNECT");
+        ESP_LOGW(TAG, "PPP: no CONNECT");
+        return;
+    }
+
+    s_ppp_started_us = esp_timer_get_time();
+    s_ppp_link_started = true;
+    /* После ATD*99# SIM800 отдаёт PPP на DLCI1, а AT-ответы — на DLCI2. */
+    cmux_set_ppp_route(true);
+    rx_drop();
+    esp_netif_action_start(s_ppp_netif, 0, 0, 0);
+    esp_netif_action_connected(s_ppp_netif, 0, 0, 0);
+    ESP_LOGI(TAG, "PPP: CONNECT, link started, waiting IP");
 }
 
 static void gprs_down(void)
 {
-    if (s_uart_ready) {
-        at_ok("AT+SAPBR=0,1", 5000);
+    const bool was_attached = s_info.gprs_attached;
+    ppp_link_stop();
+    if (cmux_is_active()) {
+        at_ok("ATH", 3000);
     }
+    cmux_set_ppp_route(false);
+    rx_drop();
     lock();
-    const bool was = s_info.gprs_attached;
     s_info.gprs_attached = false;
     s_info.gprs_ip[0] = '\0';
     unlock();
     gprs_set(MODEM_GPRS_OFF, "не подключено");
-    if (was) {
+    if (was_attached) {
         eventlog_add(EVT_DISCONNECT, "GPRS", "модем", "отключено вручную", 0);
     }
+    ppp_restore_wifi_dns();
+    s_ppp_route_on_ppp = false;
+}
+
+static bool ppp_hangup_at(void)
+{
+    char r[32];
+    return at_cmd("ATH", r, sizeof(r), 2000) == 0;
 }
 
 static void http_set(modem_http_state_t st, const char *text)
@@ -2373,6 +2626,7 @@ static void handle_job(const modem_job_t *job)
          * после чего модуль снова включается и загружается. */
         ESP_LOGW(TAG, "USB off: power-cycling the modem");
         at_log(0, "USB off: перезапуск модема");
+        ppp_link_stop();
         cmux_stop();
         modem_rail(false);
         set_powered(false);
@@ -2502,6 +2756,7 @@ static void handle_job(const modem_job_t *job)
         char msg[96];
         snprintf(msg, sizeof(msg), "sniff: рельс off/on + PWRKEY, слушаем %u", (unsigned)baud);
         at_log(0, msg);
+        ppp_link_stop();
         cmux_stop();
         modem_rail(false);
         set_powered(false);
@@ -2920,65 +3175,36 @@ static void modem_task(void *arg)
             } else {
                 s_poll_fail = 0;
             }
-            /* Запасное время по HTTP: резерв, используется только когда основной
-             * NTP не синхронизировался (>72 ч, т.е. устарел) или при загрузке,
-             * если NTP не сработал. Повтор каждые 15 мин, пока одно из условий держится. */
-            if (s_http_time_last_try == 0 ||
-                (esp_timer_get_time() - s_http_time_last_try) > 900000000LL) {
-                time_state_t tst;
-                time_get_state(&tst);
-                if (!tst.valid || tst.stale) {
-                    lock();
-                    const bool ready = (s_info.state == MODEM_READY);
-                    const bool attached = s_info.gprs_attached;
-                    unlock();
-                    if (ready && attached) {
-                        s_http_time_last_try = esp_timer_get_time();
-                        http_time_fetch(true);
-                    }
+            /* PPP: если CONNECT получен, но IP так и не пришёл — сбросить попытку
+             * (следующий проход авто-подключения попробует снова). */
+            if (s_ppp_link_started && s_ppp_started_us &&
+                !s_info.gprs_attached &&
+                (esp_timer_get_time() - s_ppp_started_us) > 30000000LL) {
+                ESP_LOGW(TAG, "PPP: no IP in 30 s, resetting link");
+                ppp_link_stop();
+                if (cmux_is_active()) {
+                    (void)ppp_hangup_at();
                 }
+                cmux_set_ppp_route(false);
+                rx_drop();
+                ppp_restore_wifi_dns();
+                s_ppp_route_on_ppp = false;
+                gprs_set(MODEM_GPRS_ERROR, "PPP: нет IP (таймаут)");
             }
-            /* Живость GPRS проверяем по bearer'у (AT+SAPBR), а не по AT+CGACT?:
-             * на SIM800L стандартные PDP-контексты (CGACT) не отражают bearer,
-             * поднятый через SAPBR: CGACT? всегда отдаёт 0 и вызывал ложное
-             * переподключение каждые 30 с. Период настраивается (settings_gprs_check_min). */
-            lock();
-            const bool attached = s_info.gprs_attached;
-            const bool connecting = (s_info.gprs_state == MODEM_GPRS_CONNECTING);
-            unlock();
-            const int64_t gprs_check_us =
-                (int64_t)settings_gprs_check_min() * 60LL * 1000000LL;
-            if (attached && !connecting &&
-                (esp_timer_get_time() - s_last_gprs_check) > gprs_check_us) {
-                s_last_gprs_check = esp_timer_get_time();
-                char cresp[128];
-                if (at_cmd("AT+SAPBR=2,1", cresp, sizeof(cresp), AT_TIMEOUT_MS) == 0) {
-                    bool parsed = false;
-                    bool alive = false;
-                    char cv[64];
-                    if (resp_line(cresp, "+SAPBR:", cv, sizeof(cv))) {
-                        char f[4][64];
-                        const int nf = split_fields(cv, f, 4);
-                        if (nf >= 2) {
-                            parsed = true;
-                            const int cid = atoi(f[0]);
-                            const int st = atoi(f[1]);
-                            const bool has_ip = (nf >= 3) && f[2][0] && strcmp(f[2], "\"\"") != 0;
-                            alive = (cid == 1 && st == 1 && has_ip);
-                        }
+            /* Wi-Fi пропал/вернулся: переключить default netif и DNS между PPP и Wi-Fi. */
+            if (s_info.gprs_attached && s_ppp_netif) {
+                const bool wh = wifi_has_ip();
+                if (!wh && !s_ppp_route_on_ppp) {
+                    esp_netif_set_default_netif(s_ppp_netif);
+                    esp_netif_set_dns_info(s_ppp_netif, ESP_NETIF_DNS_MAIN, &s_ppp_dns_main);
+                    if (s_ppp_dns_bak.ip.u_addr.ip4.addr != 0) {
+                        esp_netif_set_dns_info(s_ppp_netif, ESP_NETIF_DNS_BACKUP, &s_ppp_dns_bak);
                     }
-                    if (parsed && !alive) {
-                        ESP_LOGW(TAG, "GPRS bearer is not connected (SAPBR=2,1)");
-                        at_log(0, "GPRS: bearer не подключён — переподключаем");
-                        lock();
-                        s_info.gprs_attached = false;
-                        s_info.gprs_state = MODEM_GPRS_OFF;
-                        copy_str(s_info.gprs_state_text, sizeof(s_info.gprs_state_text), "не подключено");
-                        copy_str(s_info.gprs_ip, sizeof(s_info.gprs_ip), "");
-                        unlock();
-                        eventlog_add(EVT_DISCONNECT, "GPRS", "модем",
-                                     "соединение потеряно (bearer не подключён)", 0);
-                    }
+                    s_ppp_route_on_ppp = true;
+                    ESP_LOGI(TAG, "Wi-Fi down: default netif -> PPP");
+                } else if (wh && s_ppp_route_on_ppp) {
+                    ppp_restore_wifi_dns();
+                    s_ppp_route_on_ppp = false;
                 }
             }
             /* Автопереподключение GPRS, если пользователь оставил его включённым. */
@@ -3095,6 +3321,19 @@ bool modem_is_gprs_connected(void)
     const bool v = s_info.gprs_attached;
     unlock();
     return v;
+}
+
+bool modem_ppp_get_ifname(char *out, size_t cap)
+{
+    if (!out || cap == 0) {
+        return false;
+    }
+    out[0] = '\0';
+    if (!s_info.gprs_attached || s_ppp_ifname[0] == '\0') {
+        return false;
+    }
+    snprintf(out, cap, "%s", s_ppp_ifname);
+    return true;
 }
 
 bool modem_is_sim_ready(void)
@@ -3341,6 +3580,7 @@ esp_err_t modem_raw(int ms, const char *cmd, int baud)
 void modem_power_cut(void)
 {
     gpio_set_level(CFG_MODEM_PWRKEY_GPIO, !s_pwrkey_press);
+    ppp_link_stop();
     cmux_stop();
     modem_rail(false);
     set_powered(false);
