@@ -260,6 +260,16 @@ esp_err_t backup_get(httpd_req_t *req)
                 cJSON_AddStringToObject(tg, "token", nc.tg_token);
                 cJSON_AddStringToObject(tg, "chat", nc.tg_chat);
             }
+            cJSON *px = cJSON_AddObjectToObject(jno, "proxy");
+            cJSON_AddNumberToObject(px, "enable", nc.tg_proxy.enabled);
+            cJSON_AddNumberToObject(px, "type", nc.tg_proxy.type);
+            cJSON_AddNumberToObject(px, "tls", nc.tg_proxy.tls);
+            cJSON_AddNumberToObject(px, "port", nc.tg_proxy.port);
+            cJSON_AddStringToObject(px, "host", nc.tg_proxy.host);
+            if (f.secrets) {
+                cJSON_AddStringToObject(px, "user", nc.tg_proxy.user);
+                cJSON_AddStringToObject(px, "pass", nc.tg_proxy.pass);
+            }
         }
         if (f.em) {
             cJSON *em = cJSON_AddObjectToObject(jno, "em");
@@ -541,6 +551,21 @@ esp_err_t backup_post(httpd_req_t *req)
                 }
                 if (jhas(o, "chat")) {
                     jstr(o, "chat", nc.tg_chat, sizeof(nc.tg_chat));
+                }
+            }
+        }
+        if (f.tg && no && (o = jobj(no, "proxy"))) {
+            nc.tg_proxy.enabled = (uint8_t)jint(o, "enable", nc.tg_proxy.enabled);
+            nc.tg_proxy.type = (uint8_t)jint(o, "type", nc.tg_proxy.type);
+            nc.tg_proxy.tls = (uint8_t)jint(o, "tls", nc.tg_proxy.tls);
+            nc.tg_proxy.port = (uint16_t)jint(o, "port", nc.tg_proxy.port);
+            jstr(o, "host", nc.tg_proxy.host, sizeof(nc.tg_proxy.host));
+            if (f.secrets) {
+                if (jhas(o, "user")) {
+                    jstr(o, "user", nc.tg_proxy.user, sizeof(nc.tg_proxy.user));
+                }
+                if (jhas(o, "pass")) {
+                    jstr(o, "pass", nc.tg_proxy.pass, sizeof(nc.tg_proxy.pass));
                 }
             }
         }

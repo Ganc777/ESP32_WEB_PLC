@@ -113,6 +113,7 @@ function updateSimChip(m) {
   if (txt) {
     if (s.html) txt.innerHTML = s.html; else txt.textContent = s.text || '';
   }
+  applyInternetMarker();
   var sim = m.sim || {}, net = m.net || {};
   chip.title = 'SIM: ' + (m.stateText || '—') +
     (sim.pin ? ' · ' + sim.pin : '') +

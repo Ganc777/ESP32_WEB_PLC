@@ -48,6 +48,51 @@ function ntStatusHtml(st) {
          (st.sent ? ' · отправлено: ' + st.sent : '');
 }
 
+function tgProxyTypeName(type, tls) {
+  var base = Number(type) === 1 ? 'HTTP CONNECT' : 'SOCKS5';
+  return base + ' / ' + (Number(tls) ? 'TLS' : 'plain');
+}
+
+function tgProxyDefaultPort(type, tls) {
+  type = Number(type) || 0;
+  tls = Number(tls) || 0;
+  if (type === 1) return tls ? 3129 : 3128;
+  return tls ? 1081 : 1080;
+}
+
+function tgProxySyncPort() {
+  var el = $('tgProxyPort');
+  if (!el) return;
+  var defaults = [1080, 1081, 3128, 3129];
+  var cur = Number(el.value);
+  if (!el.value.trim() || defaults.indexOf(cur) >= 0) {
+    el.value = String(tgProxyDefaultPort($('tgProxyType') ? $('tgProxyType').value : 0,
+                                         $('tgProxyTls') ? $('tgProxyTls').value : 0));
+  }
+}
+
+/* Строка статуса прокси — вверху карточки Telegram. Показывает выбранный
+ * режим и результат последней проверки/отправки (сохраняется на плате). */
+function renderTgProxyStatus() {
+  var el = $('tgProxyStatus');
+  if (!el) return;
+  var px = S.proxyCfg || {};
+  var pst = S.proxyStatus || {};
+  if (!px.enable) {
+    el.innerHTML = 'Прокси: <b>выключен</b> — Telegram идёт напрямую';
+    return;
+  }
+  var label = (pst.text && pst.text !== 'Выключен' && pst.text !== 'Настроен, не проверен')
+    ? pst.text
+    : 'настроен, не проверен';
+  if (!px.host || !px.port) {
+    label = 'не настроен — укажите адрес и порт';
+  } else if (Number(pst.state) === 1) {
+    label = tgProxyTypeName(px.type, px.tls) + ' → ' + px.host + ':' + px.port + ' · не проверен';
+  }
+  el.innerHTML = 'Прокси: <b>' + esc(label) + '</b>';
+}
+
 /* Заполняет все поля карточек из ответа /api/notify (поля + статусы). */
 function notifyFill(d) {
   var tg = d.tg || {}, em = d.em || {}, mq = d.mq || {}, tp = d.temp || {}, st = d.status || {};
@@ -58,6 +103,19 @@ function notifyFill(d) {
   $('tgPeriod').value = String(tg.period || 0);
   $('tgLink').value = String(tg.link || 0);
   $('tgEvents').innerHTML = ntEventsHtml('tg', tg.events || 0);
+
+  var px = d.proxy || {};
+  S.proxyCfg = px;
+  S.proxyStatus = st.proxy || {};
+  if ($('tgProxyEnable')) $('tgProxyEnable').value = px.enable ? '1' : '0';
+  if ($('tgProxyType')) $('tgProxyType').value = String(px.type || 0);
+  if ($('tgProxyTls')) $('tgProxyTls').value = px.tls ? '1' : '0';
+  if ($('tgProxyHost')) $('tgProxyHost').value = px.host || '';
+  if ($('tgProxyPort')) $('tgProxyPort').value = px.port ? String(px.port) :
+    String(tgProxyDefaultPort(px.type || 0, px.tls || 0));
+  if ($('tgProxyUser')) $('tgProxyUser').value = px.user || '';
+  if ($('tgProxyPass')) $('tgProxyPass').value = px.pass || '';
+  renderTgProxyStatus();
 
   $('emHost').value = em.host || '';
   $('emPort').value = em.port || 465;
@@ -86,6 +144,11 @@ function notifyFill(d) {
   ['tg', 'em', 'mq'].forEach(function (ch) {
     $(ch + 'TempHi').value = hi;
     $(ch + 'TempLo').value = lo;
+  });
+  if ($('tgProxyTest')) $('tgProxyTest').addEventListener('click', notifyProxyTest);
+  ['tgProxyType', 'tgProxyTls'].forEach(function (id) {
+    var el = $(id);
+    if (el) el.addEventListener('change', tgProxySyncPort);
   });
 
   $('tgStatus').innerHTML = ntStatusHtml(st.tg);
@@ -142,6 +205,12 @@ function notifySave() {
       period: Number($('tgPeriod').value), events: ntMask('tg'),
       token: $('tgToken').value.trim(), chat: $('tgChat').value.trim()
     },
+    proxy: {
+      enable: Number($('tgProxyEnable').value), type: Number($('tgProxyType').value),
+      tls: Number($('tgProxyTls').value), host: $('tgProxyHost').value.trim(),
+      port: Number($('tgProxyPort').value) || 0,
+      user: $('tgProxyUser').value.trim(), pass: $('tgProxyPass').value
+    },
     em: {
       enable: Number($('emEnable').value), link: Number($('emLink').value),
       period: Number($('emPeriod').value), events: ntMask('em'),
@@ -187,6 +256,46 @@ function notifyTest(ch) {
   });
 }
 
+/* Проверить сохранённый прокси. Сначала сохраняем поля карточки, затем
+ * ставим проверку в очередь notify_task; её статус виден в строке сверху. */
+function notifyProxyTest() {
+  var btn = $('tgProxyTest');
+  if (btn) btn.disabled = true;
+  S.proxyCfg = {
+    enable: Number($('tgProxyEnable').value), type: Number($('tgProxyType').value),
+    tls: Number($('tgProxyTls').value), host: $('tgProxyHost').value.trim(),
+    port: Number($('tgProxyPort').value) || 0, user: $('tgProxyUser').value.trim(),
+    pass: $('tgProxyPass').value
+  };
+  S.proxyStatus = { state: 4, text: 'Проверка прокси…' };
+  renderTgProxyStatus();
+  notifySave().then(function () {
+    return api('/api/notify/proxytest');
+  }).then(function () {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      fetchJSON('/api/notify').then(function (d) {
+        notifyFill(d);
+        var pst = (d.status && d.status.proxy) || {};
+        if (Number(pst.state) !== 4 || tries > 25) {
+          clearInterval(timer);
+          if (btn) btn.disabled = false;
+          pollStatus();
+        }
+      }).catch(function () {
+        if (tries > 25) {
+          clearInterval(timer);
+          if (btn) btn.disabled = false;
+        }
+      });
+    }, 1000);
+  }).catch(function (e) {
+    if (btn) btn.disabled = false;
+    toast('Прокси', e.message, 'bad');
+  });
+}
+
 /* Плашки статусов уведомлений в шапке (SMTP / Telegram / MQTT).
  * Данные приходят в /api/status (поле notify) и обновляются общим опросом.
  * Цвет точки: зелёный — канал включён и настроен, жёлтый — не настроен,
@@ -194,6 +303,10 @@ function notifyTest(ch) {
  * серый — отправка выключена. */
 function notifyChips(st) {
   var n = (st && st.notify) || {};
+  if (n.proxy && S.proxyCfg) {
+    S.proxyStatus = n.proxy;
+    renderTgProxyStatus();
+  }
   [['chipSmtp', 'em', 'SMTP'], ['chipTg', 'tg', 'Telegram'], ['chipMqtt', 'mq', 'MQTT']].forEach(function (a) {
     var chip = $(a[0]), dot = $(a[0] + 'Dot'), txt = $(a[0] + 'Text');
     if (!chip) return;

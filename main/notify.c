@@ -62,6 +62,7 @@ static bool s_cfg_ready;
 static SemaphoreHandle_t s_lock;
 static notify_status_t s_st[NOTIFY_CH_COUNT];
 static volatile bool s_em_online;   /* связь с почтовым сервером (TLS + приветствие 220) */
+static volatile bool s_proxy_test_pending;
 static QueueHandle_t s_q;
 
 typedef struct {
@@ -130,6 +131,17 @@ static void cfg_defaults(notify_cfg_t *c)
     c->temp_low = 70;                    /* порог возврата, °C */
 }
 
+static void proxy_normalize(tg_proxy_cfg_t *p)
+{
+    if (p->type > TG_PROXY_HTTP_CONNECT) p->type = TG_PROXY_SOCKS5;
+    if (p->tls > 1) p->tls = 0;
+    if (p->port == 0 && p->host[0]) {
+        /* Типовые порты: SOCKS5 1080/1081, HTTP CONNECT 3128/3129. */
+        p->port = p->type == TG_PROXY_SOCKS5
+            ? (p->tls ? 1081 : 1080) : (p->tls ? 3129 : 3128);
+    }
+}
+
 static void cfg_load(void)
 {
     notify_cfg_t c;
@@ -156,6 +168,13 @@ static void cfg_load(void)
         size_t len = sizeof(c.tg_token);
         nvs_get_str(h, "tg_tok", c.tg_token, &len);
         len = sizeof(c.tg_chat);    nvs_get_str(h, "tg_chat", c.tg_chat, &len);
+        nvs_get_u8(h, "px_en", &c.tg_proxy.enabled);
+        nvs_get_u8(h, "px_type", &c.tg_proxy.type);
+        nvs_get_u8(h, "px_tls", &c.tg_proxy.tls);
+        nvs_get_u16(h, "px_port", &c.tg_proxy.port);
+        len = sizeof(c.tg_proxy.host); nvs_get_str(h, "px_host", c.tg_proxy.host, &len);
+        len = sizeof(c.tg_proxy.user); nvs_get_str(h, "px_user", c.tg_proxy.user, &len);
+        len = sizeof(c.tg_proxy.pass); nvs_get_str(h, "px_pass", c.tg_proxy.pass, &len);
         len = sizeof(c.em_host);    nvs_get_str(h, "em_host", c.em_host, &len);
         len = sizeof(c.em_user);    nvs_get_str(h, "em_user", c.em_user, &len);
         len = sizeof(c.em_pass);    nvs_get_str(h, "em_pass", c.em_pass, &len);
@@ -171,6 +190,8 @@ static void cfg_load(void)
     /* Подстраховка от мусора в NVS: интерфейс и период — только допустимые. */
     if (c.tg_link > NOTE_LINK_GPRS) c.tg_link = NOTE_LINK_WIFI;
     if (c.tg_rx > 1) c.tg_rx = 1;
+    if (c.tg_proxy.enabled > 1) c.tg_proxy.enabled = 0;
+    proxy_normalize(&c.tg_proxy);
     if (c.em_link > NOTE_LINK_GPRS) c.em_link = NOTE_LINK_WIFI;
     if (c.mq_link > NOTE_LINK_GPRS) c.mq_link = NOTE_LINK_WIFI;
     if (c.tg_period > NOTE_PERIOD_MONTH) c.tg_period = NOTE_PERIOD_NONE;
@@ -186,6 +207,7 @@ static void cfg_load(void)
     s_cfg = c;
     s_cfg_ready = true;
     unlock();
+    tg_proxy_status_config(&c.tg_proxy);
 }
 
 static esp_err_t cfg_save(const notify_cfg_t *c)
@@ -200,6 +222,13 @@ static esp_err_t cfg_save(const notify_cfg_t *c)
     nvs_set_u8(h, "tg_link", c->tg_link);
     nvs_set_u8(h, "tg_per", c->tg_period);
     nvs_set_u16(h, "tg_ev", c->tg_events);
+    nvs_set_u8(h, "px_en", c->tg_proxy.enabled);
+    nvs_set_u8(h, "px_type", c->tg_proxy.type);
+    nvs_set_u8(h, "px_tls", c->tg_proxy.tls);
+    nvs_set_u16(h, "px_port", c->tg_proxy.port);
+    nvs_set_str(h, "px_host", c->tg_proxy.host);
+    nvs_set_str(h, "px_user", c->tg_proxy.user);
+    nvs_set_str(h, "px_pass", c->tg_proxy.pass);
     nvs_set_u8(h, "em_en", c->em_enable);
     nvs_set_u8(h, "em_link", c->em_link);
     nvs_set_u8(h, "em_per", c->em_period);
@@ -248,6 +277,8 @@ esp_err_t notify_set_cfg(const notify_cfg_t *cfg)
     /* Нормализация (защита от «кривых» значений из UI). */
     if (c.tg_link > NOTE_LINK_GPRS) c.tg_link = NOTE_LINK_WIFI;
     if (c.tg_rx > 1) c.tg_rx = 1;
+    if (c.tg_proxy.enabled > 1) c.tg_proxy.enabled = 0;
+    proxy_normalize(&c.tg_proxy);
     if (c.em_link > NOTE_LINK_GPRS) c.em_link = NOTE_LINK_WIFI;
     if (c.mq_link > NOTE_LINK_GPRS) c.mq_link = NOTE_LINK_WIFI;
     if (c.tg_period > NOTE_PERIOD_MONTH) c.tg_period = NOTE_PERIOD_NONE;
@@ -272,6 +303,7 @@ esp_err_t notify_set_cfg(const notify_cfg_t *cfg)
         }
     }
     unlock();
+    tg_proxy_status_config(&c.tg_proxy);
     return ESP_OK;
 }
 
@@ -286,6 +318,7 @@ void notify_factory_reset(void)
     lock();
     cfg_defaults(&s_cfg);
     unlock();
+    tg_proxy_status_config(&s_cfg.tg_proxy);
 }
 
 /* --------------------------------------------------------------- статусы */
@@ -352,6 +385,8 @@ void notify_get_status(notify_status_t out[NOTIFY_CH_COUNT])
     unlock();
 }
 
+static void json_esc(const char *src, char *dst, size_t cap);
+
 void notify_status_json(char *out, size_t cap)
 {
     if (!out || cap == 0) {
@@ -359,13 +394,20 @@ void notify_status_json(char *out, size_t cap)
     }
     notify_status_t st[NOTIFY_CH_COUNT];
     notify_get_status(st);
+    tg_proxy_state_t px;
+    tg_proxy_get_state(&px);
+    char pxt[240];
+    json_esc(px.text, pxt, sizeof(pxt));
     snprintf(out, cap,
              "\"tg\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
              "\"em\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
-             "\"mq\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu}",
+             "\"mq\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
+             "\"proxy\":{\"state\":%u,\"text\":\"%s\",\"ok\":%lu,\"fail\":%lu,\"ms\":%lu}",
              (unsigned)st[0].state, st[0].text, (unsigned long)st[0].sent,
              (unsigned)st[1].state, st[1].text, (unsigned long)st[1].sent,
-             (unsigned)st[2].state, st[2].text, (unsigned long)st[2].sent);
+             (unsigned)st[2].state, st[2].text, (unsigned long)st[2].sent,
+             (unsigned)px.state, pxt, (unsigned long)px.ok,
+             (unsigned long)px.fail, (unsigned long)px.ms);
 }
 
 /* ------------------------------------------------------- состояния событий */
@@ -592,10 +634,13 @@ static void json_esc(const char *src, char *dst, size_t cap)
     dst[o] = '\0';
 }
 
-/* --- Telegram через Wi-Fi: Bot API, HTTPS POST (без проверки сертификата). */
-static bool tg_http(const char *token, const char *chat, const char *text, char *err, size_t cap,
+/* --- Telegram: Bot API HTTPS POST. С прокси — через SOCKS5/HTTP CONNECT,
+ * без прокси — прежний esp_http_client (Wi-Fi или if_name PPP). */
+static bool tg_http(const notify_cfg_t *c, const char *text, char *err, size_t cap,
                     const struct ifreq *ifr)
 {
+    const char *token = c->tg_token;
+    const char *chat = c->tg_chat;
     if (!token[0] || !chat[0]) {
         snprintf(err, cap, "не заданы токен/chat id");
         return false;
@@ -614,6 +659,43 @@ static bool tg_http(const char *token, const char *chat, const char *text, char 
     if (jn <= 0 || (size_t)jn >= sizeof(jbuf)) {
         snprintf(err, cap, "текст не поместился в JSON");
         return false;
+    }
+    if (c->tg_proxy.enabled) {
+        char path[256];
+        const int pn = snprintf(path, sizeof(path), "/bot%s/sendMessage", token);
+        if (pn <= 0 || (size_t)pn >= sizeof(path)) {
+            snprintf(err, cap, "URL не поместился");
+            return false;
+        }
+        char rbuf[320] = "";
+        char perr[96] = "";
+        size_t rlen = 0;
+        const int code = tg_https_request(&c->tg_proxy, ifr, path, true, jbuf, 20000,
+                                          rbuf, sizeof(rbuf), &rlen, perr, sizeof(perr));
+        if (code < 0) {
+            snprintf(err, cap, "прокси/TLS: %.70s", perr[0] ? perr : "ошибка");
+            return false;
+        }
+        if (code != 200) {
+            char desc[64] = "";
+            const char *d = strstr(rbuf, "\"description\":\"");
+            if (d) {
+                d += 15;
+                size_t k = 0;
+                while (d[k] && d[k] != '"' && k + 1 < sizeof(desc)) {
+                    desc[k] = d[k];
+                    k++;
+                }
+                desc[k] = '\0';
+            }
+            if (desc[0]) {
+                snprintf(err, cap, "Telegram HTTP %d: %s", code, desc);
+            } else {
+                snprintf(err, cap, "Telegram ответил HTTP %d", code);
+            }
+            return false;
+        }
+        return true;
     }
     char *body = jbuf;
     char rbuf[320] = "";
@@ -1069,7 +1151,7 @@ static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, co
         wifi_get_stats(&w);
         if (w.connected) {
             if (ch == NOTIFY_CH_TG) {
-                ok = tg_http(c->tg_token, c->tg_chat, full, err, cap, NULL);
+                ok = tg_http(c, full, err, cap, NULL);
             } else if (ch == NOTIFY_CH_EM) {
                 ok = em_smtp(c, subject, html, err, cap, NULL);
             } else {
@@ -1094,7 +1176,7 @@ static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, co
         return false;
     }
     if (ch == NOTIFY_CH_TG) {
-        ok = tg_http(c->tg_token, c->tg_chat, full, err, cap, &ifr);
+        ok = tg_http(c, full, err, cap, &ifr);
     } else {
         ok = em_smtp(c, subject, html, err, cap, &ifr);
     }
@@ -1418,6 +1500,67 @@ static void notify_poll(void)
     s_prev = cur;
 }
 
+/* Проверка выбранного прокси из notify_task: сначала открываем туннель до
+ * api.telegram.org (с TLS до прокси, если включён), затем TLS до Telegram.
+ * Проверка ничего не отправляет в Telegram и не требует токена. */
+static void proxy_test_run(void)
+{
+    notify_cfg_t c;
+    lock();
+    c = s_cfg;
+    unlock();
+    if (!c.tg_proxy.enabled) {
+        tg_proxy_status_error("Прокси выключен");
+        return;
+    }
+    if (!c.tg_proxy.host[0] || !c.tg_proxy.port) {
+        tg_proxy_status_error("Не заданы адрес/порт прокси");
+        return;
+    }
+    wifi_stats_t w;
+    wifi_get_stats(&w);
+    struct ifreq ifr;
+    const struct ifreq *ifr_p = NULL;
+    if (c.tg_link == NOTE_LINK_GPRS) {
+        if (!notify_ppp_ifreq(&ifr)) {
+            tg_proxy_status_error("GPRS (PPP) не поднят");
+            return;
+        }
+        ifr_p = &ifr;
+    } else if (!w.connected) {
+        if (c.tg_link == NOTE_LINK_WIFI_GPRS && notify_ppp_ifreq(&ifr)) {
+            ifr_p = &ifr;
+        } else {
+            tg_proxy_status_error("Wi-Fi нет связи");
+            return;
+        }
+    }
+    char err[96] = "";
+    uint32_t ms = 0;
+    if (tg_proxy_probe(&c.tg_proxy, ifr_p, 20000, err, sizeof(err), &ms)) {
+        ESP_LOGI(TAG, "proxy test OK: %lu ms", (unsigned long)ms);
+    } else {
+        ESP_LOGW(TAG, "proxy test failed: %s", err);
+    }
+}
+
+esp_err_t notify_proxy_test(void)
+{
+    notify_cfg_t c;
+    lock();
+    c = s_cfg;
+    unlock();
+    if (!c.tg_proxy.enabled) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!c.tg_proxy.host[0] || !c.tg_proxy.port) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_proxy_test_pending = true;
+    tg_proxy_status_testing(&c.tg_proxy);
+    return ESP_OK;
+}
+
 /* ------------------------------------------------------------- фоновая задача */
 static void notify_task(void *arg)
 {
@@ -1429,6 +1572,10 @@ static void notify_task(void *arg)
     int64_t next_em_probe = 0;
     uint32_t mq_seq = 0;
     for (;;) {
+        if (s_proxy_test_pending) {
+            s_proxy_test_pending = false;
+            proxy_test_run();
+        }
         const int64_t now = esp_timer_get_time() / 1000LL;
         if (now >= next_poll) {
             next_poll = now + 1000;

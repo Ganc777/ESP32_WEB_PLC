@@ -98,6 +98,7 @@ function renderTimeCard(st) {
 function renderSystem(st) {
   var up = st.uptime + Math.floor((Date.now() - S.lastPoll) / 1000);
   renderEventLists();
+  S.primaryNet = (st.net && st.net.primary) || 'none';
 
   $('kpiCpu').innerHTML = st.cpu.load.toFixed(0) + '<small> %</small>';
   setBar('kpiCpuBar', st.cpu.load, 65, 85);
@@ -224,6 +225,7 @@ function renderSystem(st) {
   }
 
   renderWifiChip({ connected: st.wifi.connected, ssid: st.wifi.ssid, rssi: st.wifi.rssi });
+  applyInternetMarker();
 }
 
 function renderWifiChip(w) {
@@ -241,10 +243,12 @@ function renderWifiChip(w) {
       ((w.rssi && w.rssi > -127) ? ' · ' + w.rssi + ' dBm' : '');
     chip.className = 'chip ' + (level >= 3 ? 'ok' : 'warn');
     if (dot) dot.className = 'dot ' + (level >= 3 ? 'ok' : 'warn');
+    applyInternetMarker();
   } else {
     txt.textContent = 'Wi-Fi: ' + (WIFI_STATE_NAMES[w.state] || 'нет');
     chip.className = 'chip bad';
     if (dot) dot.className = 'dot bad';
+    applyInternetMarker();
   }
 }
 

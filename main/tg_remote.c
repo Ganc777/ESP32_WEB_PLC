@@ -38,6 +38,7 @@ static uint8_t  s_seen_rx;
 static uint8_t  s_seen_link;
 static char     s_seen_token[96];
 static char     s_seen_chat[24];
+static tg_proxy_cfg_t s_seen_proxy;
 static bool     s_skip = true;      /* первый запрос после старта/смены настроек — не выполнять backlog */
 static long long s_offset;          /* следующий ожидаемый update_id */
 static int64_t  s_next_ms;
@@ -73,7 +74,7 @@ static esp_err_t tg_http_event(esp_http_client_event_t *ev)
 
 /* Один getUpdates. offset=-1 — только последний update (для пропуска backlog). */
 static bool tg_get_updates(const char *token, long long offset, int timeout_s, int *http_code,
-                           const struct ifreq *ifr)
+                           const struct ifreq *ifr, const tg_proxy_cfg_t *px)
 {
     char url[512];
     const int n = snprintf(url, sizeof(url),
@@ -87,6 +88,28 @@ static bool tg_get_updates(const char *token, long long offset, int timeout_s, i
     }
     s_rxbuf[0] = '\0';
     tg_acc_t acc = { s_rxbuf, sizeof(s_rxbuf), 0 };
+    if (px && px->enabled) {
+        char path[520];
+        const int pn = snprintf(path, sizeof(path),
+                                "/bot%s/getUpdates?offset=%lld&timeout=%d&limit=1",
+                                token, offset, timeout_s);
+        if (pn <= 0 || (size_t)pn >= sizeof(path)) {
+            if (http_code) {
+                *http_code = 0;
+            }
+            return false;
+        }
+        char perr[96] = "";
+        size_t rlen = 0;
+        const int timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 30) * 1000;
+        const int code = tg_https_request(px, ifr, path, false, NULL, timeout_ms,
+                                          s_rxbuf, sizeof(s_rxbuf), &rlen, perr, sizeof(perr));
+        acc.len = rlen;
+        if (http_code) {
+            *http_code = code > 0 ? code : 0;
+        }
+        return code == 200 && rlen > 0;
+    }
     esp_http_client_config_t cfg = {
         .url = url,
         .method = HTTP_METHOD_GET,
@@ -116,7 +139,8 @@ static bool tg_get_updates(const char *token, long long offset, int timeout_s, i
 }
 
 /* Небольшой POST в Bot API (например sendMessage с клавиатурой). */
-static bool tg_post_json(const char *token, const char *method, const char *json, const struct ifreq *ifr)
+static bool tg_post_json(const char *token, const char *method, const char *json,
+                         const struct ifreq *ifr, const tg_proxy_cfg_t *px)
 {
     char url[400];
     const int n = snprintf(url, sizeof(url), "https://api.telegram.org/bot%s/%s", token, method);
@@ -126,6 +150,22 @@ static bool tg_post_json(const char *token, const char *method, const char *json
     char rbuf[256];
     rbuf[0] = '\0';
     tg_acc_t acc = { rbuf, sizeof(rbuf), 0 };
+    if (px && px->enabled) {
+        char path[300];
+        const int pn = snprintf(path, sizeof(path), "/bot%s/%s", token, method);
+        if (pn <= 0 || (size_t)pn >= sizeof(path)) {
+            return false;
+        }
+        char perr[96] = "";
+        size_t rlen = 0;
+        const int code = tg_https_request(px, ifr, path, true, json, 30000,
+                                          rbuf, sizeof(rbuf), &rlen, perr, sizeof(perr));
+        if (code != 200) {
+            ESP_LOGW(TAG, "%s proxy failed: HTTP %d %s", method, code, perr);
+            return false;
+        }
+        return true;
+    }
     esp_http_client_config_t cfg = {
         .url = url,
         .method = HTTP_METHOD_POST,
@@ -155,7 +195,8 @@ static bool tg_post_json(const char *token, const char *method, const char *json
 
 /* Постоянная клавиатура с тремя кнопками (ReplyKeyboard): нажатие присылает
  * обычный текст ОТКРЫТЬ / ЗАКРЫТЬ / СТОП. Отправляется по /start или /menu. */
-static void tg_send_keyboard(const char *token, const char *chat_id, const struct ifreq *ifr)
+static void tg_send_keyboard(const char *token, const char *chat_id, const struct ifreq *ifr,
+                             const tg_proxy_cfg_t *px)
 {
     char body[640];
     const int n = snprintf(body, sizeof(body),
@@ -165,7 +206,7 @@ static void tg_send_keyboard(const char *token, const char *chat_id, const struc
     if (n <= 0 || (size_t)n >= sizeof(body)) {
         return;
     }
-    if (!tg_post_json(token, "sendMessage", body, ifr)) {
+    if (!tg_post_json(token, "sendMessage", body, ifr, px)) {
         ESP_LOGW(TAG, "keyboard not sent");
     }
 }
@@ -277,7 +318,7 @@ static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *tok
         cJSON *jid = cJSON_GetObjectItem(chat, "id");
         char chatid[40];
         snprintf(chatid, sizeof(chatid), "%.0f", cJSON_GetNumberValue(jid));
-        tg_send_keyboard(token, chatid, ifr);
+        tg_send_keyboard(token, chatid, ifr, &c->tg_proxy);
         return;
     }
     const int action = tg_action_from_text(low);
@@ -329,12 +370,14 @@ void tg_remote_poll(const notify_cfg_t *c)
         return;
     }
     if (!s_seen_init || c->tg_rx != s_seen_rx || c->tg_link != s_seen_link ||
-        strcmp(c->tg_token, s_seen_token) != 0 || strcmp(c->tg_chat, s_seen_chat) != 0) {
+        strcmp(c->tg_token, s_seen_token) != 0 || strcmp(c->tg_chat, s_seen_chat) != 0 ||
+        memcmp(&c->tg_proxy, &s_seen_proxy, sizeof(s_seen_proxy)) != 0) {
         s_seen_init = true;
         s_seen_rx = c->tg_rx;
         s_seen_link = c->tg_link;
         snprintf(s_seen_token, sizeof(s_seen_token), "%s", c->tg_token);
         snprintf(s_seen_chat, sizeof(s_seen_chat), "%s", c->tg_chat);
+        s_seen_proxy = c->tg_proxy;
         s_skip = true;          /* новые настройки — снова пропустить старые команды */
         s_offset = 0;
         s_online = false;
@@ -372,7 +415,7 @@ void tg_remote_poll(const notify_cfg_t *c)
     if (s_skip) {
         /* offset=-1 отдаёт только последний update: запоминаем его id и
          * начинаем со следующего, ничего не выполняя (backlog не исполняется). */
-        if (!tg_get_updates(c->tg_token, -1, 0, &code, ifr_p)) {
+        if (!tg_get_updates(c->tg_token, -1, 0, &code, ifr_p, &c->tg_proxy)) {
             s_online = false;
             tg_log_err_throttled("getUpdates(skip) failed", code);
             s_next_ms = esp_timer_get_time() / 1000LL + 3000;
@@ -409,7 +452,7 @@ void tg_remote_poll(const notify_cfg_t *c)
         return;
     }
 
-    if (!tg_get_updates(c->tg_token, s_offset, 0, &code, ifr_p)) {
+    if (!tg_get_updates(c->tg_token, s_offset, 0, &code, ifr_p, &c->tg_proxy)) {
         s_online = false;
         tg_log_err_throttled("getUpdates failed", code);
         s_next_ms = esp_timer_get_time() / 1000LL + 3000;

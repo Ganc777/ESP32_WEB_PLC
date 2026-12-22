@@ -45,8 +45,8 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.1.2</span>
-      <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
+      <span class="pill ok">версия 3.2.0</span>
+      <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
 
@@ -278,6 +278,7 @@
         <!-- ---------- Telegram-бот ---------- -->
         <div class="card" id="cardTg">
           <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Telegram бот</h2>
+          <div class="nt-status" id="tgProxyStatus">Прокси: —</div>
           <div class="note">Сообщения отправляются через Telegram Bot API (HTTPS). Токен и Chat ID хранятся в NVS и не попадают в прошивку. Уведомление приходит при любом изменении выбранных событий, а также периодическим отчётом и отчётом о перезагрузке.</div>
           <div class="row2">
             <div class="field"><label for="tgToken">Bot Token</label><div class="pw-wrap"><input type="password" id="tgToken" maxlength="95" autocomplete="new-password" placeholder="123456789:AA..." title="Токен бота от @BotFather. Хранится в NVS платы"><button class="pw-eye" data-target="tgToken,tgChat" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="help">Получить у @BotFather</div></div>
@@ -288,7 +289,24 @@
             <div class="field"><label for="tgPeriod">Периодический отчёт</label><select id="tgPeriod" title="Периодический отчёт: нет / каждый день / по понедельникам / 1-го числа, в 12:00"><option value="0">нет</option><option value="1">день</option><option value="2">неделя</option><option value="3">месяц</option></select></div>
           </div>
           <div class="field"><label for="tgLink">Интерфейс отправки</label><select id="tgLink" title="Через какой канал отправлять: только Wi-Fi; Wi-Fi, а при его отказе — GPRS модема; только GPRS"><option value="0">Только Wi-Fi</option><option value="1">Wi-Fi, иначе GPRS</option><option value="2">Только GPRS</option></select></div>
-          <div class="field"><label>События для отправки</label><div class="nt-events" id="tgEvents"></div></div>
+          <div class="sim-sub">Прокси для Telegram</div>
+          <div class="row2">
+            <div class="field"><label for="tgProxyEnable">Использовать прокси</label><select id="tgProxyEnable" title="Отправлять Telegram Bot API через прокси"><option value="0">нет</option><option value="1">да</option></select></div>
+            <div class="field"><label for="tgProxyTls">TLS до прокси</label><select id="tgProxyTls" title="TLS поверх соединения с прокси. Для самоподписанного сертификата проверка отключена"><option value="0">plain</option><option value="1">TLS</option></select></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="tgProxyType">Тип прокси</label><select id="tgProxyType" title="SOCKS5 (порты 1080/1081) или HTTP CONNECT (3128/3129)"><option value="0">SOCKS5</option><option value="1">HTTP CONNECT</option></select></div>
+            <div class="field"><label for="tgProxyPort">Порт</label><input type="text" inputmode="numeric" id="tgProxyPort" maxlength="5" placeholder="1080" class="mono" title="Порт прокси: SOCKS5 1080/1081, HTTP CONNECT 3128/3129"></div>
+          </div>
+          <div class="field"><label for="tgProxyHost">Адрес прокси</label><input type="text" id="tgProxyHost" maxlength="63" class="mono" placeholder="IP или домен" autocomplete="off" spellcheck="false" title="IP-адрес или доменное имя прокси-сервера. Хранится в NVS"></div>
+          <div class="row2">
+            <div class="field"><label for="tgProxyUser">Логин прокси</label><input type="password" id="tgProxyUser" maxlength="47" autocomplete="off" placeholder="логин" title="Логин SOCKS5/HTTP CONNECT. Показывается звёздочками, хранится в NVS"></div>
+            <div class="field"><label for="tgProxyPass">Пароль прокси</label><div class="pw-wrap"><input type="password" id="tgProxyPass" maxlength="63" autocomplete="new-password" placeholder="пароль" title="Пароль SOCKS5/HTTP CONNECT. Показывается звёздочками, хранится в NVS"><button class="pw-eye" data-target="tgProxyUser,tgProxyPass" type="button" title="Показать/скрыть логин и пароль прокси"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+          </div>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small" id="tgProxyTest" type="button" title="Сохранить настройки и проверить выбранный прокси: SOCKS5 или HTTP CONNECT, plain или TLS">Проверить прокси</button>
+            <span class="hint" id="tgProxyHint">Проверяет выбранный тип и TLS до api.telegram.org</span>
+          </div>          <div class="field"><label>События для отправки</label><div class="nt-events" id="tgEvents"></div></div>
           <div class="row2">
             <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
             <div class="field"><label for="tgTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="tgTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>

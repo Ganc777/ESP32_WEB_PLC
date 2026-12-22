@@ -38,10 +38,12 @@
   var NOTIFY_STATUS = {
     tg: { state: 0, text: 'не настроено' },
     em: { state: 0, text: 'не настроено' },
-    mq: { state: 0, text: 'не настроено' }
+    mq: { state: 0, text: 'не настроено' },
+    proxy: { state: 0, text: 'Выключен', ok: 0, fail: 0, ms: 0 }
   };
   var NOTIFY = {
     tg: { enable: 0, link: 0, period: 0, events: 0, token: '', chat: '' },
+    proxy: { enable: 0, type: 0, tls: 0, host: '', port: 1080, user: '', pass: '' },
     em: { enable: 0, link: 0, period: 0, events: 0, host: '', port: 465,
           user: '', pass: '', from: '', to: '' },
     mq: { enable: 0, link: 0, events: 0, period_s: 60, host: '', port: 1883,
@@ -649,6 +651,7 @@
       return resp(NOTIFY);
     }
     if (path === '/api/notify/test') return fail('в демо отправка уведомлений недоступна');
+    if (path === '/api/notify/proxytest') return fail('в демо проверка прокси недоступна');
     if (path === '/api/backup') return fail('в демо резервное копирование недоступно');
     if (path === '/api/ota') return fail('в демо обновление прошивки недоступно');
 

@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "tg_proxy.h"
 
 #define NOTIFY_CH_TG   0   /* Telegram-бот */
 #define NOTIFY_CH_EM   1   /* почта (SMTP) */
@@ -63,6 +64,8 @@ typedef struct {
     uint16_t tg_events;      /* маска NOTE_* */
     char     tg_token[96];
     char     tg_chat[24];
+    /* ---- Прокси только для Telegram Bot API ---- */
+    tg_proxy_cfg_t tg_proxy;
 
     /* ---- Почта (SMTP) ---- */
     uint8_t  em_enable;
@@ -98,6 +101,8 @@ void        notify_get_cfg(notify_cfg_t *out);
 esp_err_t   notify_set_cfg(const notify_cfg_t *cfg);
 void        notify_factory_reset(void);
 esp_err_t   notify_test(uint8_t ch);
+/* Поставить проверку выбранного прокси в очередь notify_task. */
+esp_err_t   notify_proxy_test(void);
 
 /* Результаты отправки из логических блоков «Текст в TG/EML». */
 #define NOTIFY_RES_OK      0   /* отправлено */

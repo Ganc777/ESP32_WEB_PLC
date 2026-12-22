@@ -1125,5 +1125,36 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
   .board-photo { width: 100%; }
   .pin-col { display: none; }
 }
+
+/* ---------- scrollbars: только мягкий thumb, без кнопок и рамок ---------- */
+:root {
+  --scroll-thumb: #c2ccd9;
+  --scroll-thumb-hover: #a5b3c5;
+}
+:root[data-theme="dark"] {
+  --scroll-thumb: #3a4658;
+  --scroll-thumb-hover: #4c5c72;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --scroll-thumb: #3a4658;
+    --scroll-thumb-hover: #4c5c72;
+  }
+}
+* { scrollbar-color: var(--scroll-thumb) transparent; }
+*::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+*::-webkit-scrollbar-track { background: transparent; border: 0; }
+*::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 0; border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; background: transparent; }
+*::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-track-piece { background: transparent; border: 0; }
+
+/* Голубой глобус основного интернет-канала в плашке Wi-Fi/модема. */
+.chip .net-globe {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-left: -3px; color: var(--accent); vertical-align: -2px;
+}
+.chip .net-globe svg { width: 14px; height: 14px; display: block; }
 </style>
 </head>

@@ -19,6 +19,9 @@ var S = {
   wifiBusy: false,
   devicesBusy: false,
   timeBusy: false,
+  primaryNet: 'none',
+  proxyCfg: null,
+  proxyStatus: null,
   view: 'system',
   dialog: { mode: 'add', addr: '', name: '' }
 };
@@ -301,6 +304,8 @@ function setConnection(ok, st) {
     if (wt) wt.textContent = 'нет связи с платой';
     var wd = $('chipWifiDot');
     if (wd) wd.className = 'dot bad';
+    S.primaryNet = 'none';
+    applyInternetMarker();
   }
   /* Плашки уведомлений (SMTP/Telegram/MQTT) — обновляет 18-notify.js. */
   if (typeof notifyChips === 'function') notifyChips(st);
@@ -362,6 +367,33 @@ function watchConnection() {
   if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 2500) {
     setConnection(false);
   }
+}
+
+/* Голубой глобус в верхнем баре — только у основного интернет-канала
+ * (default netif платы: Wi-Fi или PPP-модем). Стоит внутри текста плашки
+ * сразу правее полосок уровня сигнала. */
+var NET_GLOBE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/>' +
+  '<path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/></svg>';
+
+function applyInternetMarker() {
+  var texts = [$('chipWifiText'), $('chipSimText')];
+  texts.forEach(function (el) {
+    if (!el) return;
+    el.querySelectorAll('.net-globe').forEach(function (g) { g.remove(); });
+  });
+  var primary = S.primaryNet || 'none';
+  var target = primary === 'wifi' ? $('chipWifiText') : (primary === 'gprs' ? $('chipSimText') : null);
+  if (!target) return;
+  var sig = target.querySelector('.signal');
+  if (!sig) return;
+  var globe = document.createElement('span');
+  globe.className = 'net-globe';
+  globe.title = primary === 'wifi' ? 'Интернет: основной канал — Wi-Fi'
+                                   : 'Интернет: основной канал — GPRS (PPP)';
+  globe.innerHTML = NET_GLOBE_SVG;
+  sig.insertAdjacentElement('afterend', globe);
 }
 
 function pollWifi() {

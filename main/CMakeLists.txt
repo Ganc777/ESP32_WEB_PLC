@@ -43,6 +43,7 @@ idf_component_register(
         "time_sync.c"
         "cmux.c"
         "tg_remote.c"
+        "tg_proxy.c"
         "web_server.c"
         "wifi_net.c"
     INCLUDE_DIRS "."

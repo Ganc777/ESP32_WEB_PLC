@@ -1,0 +1,54 @@
+//==============================================================
+// ESP32_WEB_PLC — Telegram proxy transport
+//--------------------------------------------------------------
+// HTTPS Bot API через SOCKS5 или HTTP CONNECT, с опциональным
+// TLS до самого прокси (включая самоподписанные сертификаты).
+//==============================================================
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+struct ifreq;
+
+#define TG_PROXY_SOCKS5        0
+#define TG_PROXY_HTTP_CONNECT  1
+
+typedef struct {
+    uint8_t  enabled;
+    uint8_t  type;       /* TG_PROXY_SOCKS5 / TG_PROXY_HTTP_CONNECT */
+    uint8_t  tls;        /* TLS до прокси (1081 / 3129) */
+    uint16_t port;
+    char     host[64];
+    char     user[48];
+    char     pass[64];
+} tg_proxy_cfg_t;
+
+typedef struct {
+    uint8_t  state;      /* 0 выкл, 1 настроен/не проверен, 2 OK, 3 ошибка, 4 проверка */
+    char     text[120];  /* краткий результат последней попытки */
+    uint32_t ok;
+    uint32_t fail;
+    uint32_t ms;
+} tg_proxy_state_t;
+
+/* Результат последнего обращения к прокси (для карточки Telegram). */
+void tg_proxy_get_state(tg_proxy_state_t *out);
+/* Сбросить/пересчитать статус после смены настроек. */
+void tg_proxy_status_config(const tg_proxy_cfg_t *px);
+void tg_proxy_status_testing(const tg_proxy_cfg_t *px);
+void tg_proxy_status_error(const char *text);
+
+/* HTTPS-запрос к api.telegram.org через уже настроенный прокси.
+ * path — например "/bot<token>/sendMessage". Возвращает HTTP-код (>=100)
+ * или -1 при сетевой/протокольной ошибке (текст ошибки в err). */
+int tg_https_request(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
+                     const char *path, bool post, const char *body,
+                     int timeout_ms, char *resp, size_t resp_cap, size_t *resp_len,
+                     char *err, size_t err_cap);
+
+/* Проверка выбранного прокси: TCP -> (TLS до прокси) -> CONNECT ->
+ * TLS до api.telegram.org. Без отправки HTTP-запроса. */
+bool tg_proxy_probe(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
+                    int timeout_ms, char *err, size_t err_cap, uint32_t *elapsed_ms);

@@ -1135,6 +1135,37 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
   .board-photo { width: 100%; }
   .pin-col { display: none; }
 }
+
+/* ---------- scrollbars: только мягкий thumb, без кнопок и рамок ---------- */
+:root {
+  --scroll-thumb: #c2ccd9;
+  --scroll-thumb-hover: #a5b3c5;
+}
+:root[data-theme="dark"] {
+  --scroll-thumb: #3a4658;
+  --scroll-thumb-hover: #4c5c72;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --scroll-thumb: #3a4658;
+    --scroll-thumb-hover: #4c5c72;
+  }
+}
+* { scrollbar-color: var(--scroll-thumb) transparent; }
+*::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+*::-webkit-scrollbar-track { background: transparent; border: 0; }
+*::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 0; border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; background: transparent; }
+*::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-track-piece { background: transparent; border: 0; }
+
+/* Голубой глобус основного интернет-канала в плашке Wi-Fi/модема. */
+.chip .net-globe {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-left: -3px; color: var(--accent); vertical-align: -2px;
+}
+.chip .net-globe svg { width: 14px; height: 14px; display: block; }
 </style>
 </head>
 <body>
@@ -1184,8 +1215,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.1.2</span>
-      <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
+      <span class="pill ok">версия 3.2.0</span>
+      <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
 
@@ -1417,6 +1448,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
         <!-- ---------- Telegram-бот ---------- -->
         <div class="card" id="cardTg">
           <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Telegram бот</h2>
+          <div class="nt-status" id="tgProxyStatus">Прокси: —</div>
           <div class="note">Сообщения отправляются через Telegram Bot API (HTTPS). Токен и Chat ID хранятся в NVS и не попадают в прошивку. Уведомление приходит при любом изменении выбранных событий, а также периодическим отчётом и отчётом о перезагрузке.</div>
           <div class="row2">
             <div class="field"><label for="tgToken">Bot Token</label><div class="pw-wrap"><input type="password" id="tgToken" maxlength="95" autocomplete="new-password" placeholder="123456789:AA..." title="Токен бота от @BotFather. Хранится в NVS платы"><button class="pw-eye" data-target="tgToken,tgChat" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="help">Получить у @BotFather</div></div>
@@ -1427,7 +1459,24 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
             <div class="field"><label for="tgPeriod">Периодический отчёт</label><select id="tgPeriod" title="Периодический отчёт: нет / каждый день / по понедельникам / 1-го числа, в 12:00"><option value="0">нет</option><option value="1">день</option><option value="2">неделя</option><option value="3">месяц</option></select></div>
           </div>
           <div class="field"><label for="tgLink">Интерфейс отправки</label><select id="tgLink" title="Через какой канал отправлять: только Wi-Fi; Wi-Fi, а при его отказе — GPRS модема; только GPRS"><option value="0">Только Wi-Fi</option><option value="1">Wi-Fi, иначе GPRS</option><option value="2">Только GPRS</option></select></div>
-          <div class="field"><label>События для отправки</label><div class="nt-events" id="tgEvents"></div></div>
+          <div class="sim-sub">Прокси для Telegram</div>
+          <div class="row2">
+            <div class="field"><label for="tgProxyEnable">Использовать прокси</label><select id="tgProxyEnable" title="Отправлять Telegram Bot API через прокси"><option value="0">нет</option><option value="1">да</option></select></div>
+            <div class="field"><label for="tgProxyTls">TLS до прокси</label><select id="tgProxyTls" title="TLS поверх соединения с прокси. Для самоподписанного сертификата проверка отключена"><option value="0">plain</option><option value="1">TLS</option></select></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="tgProxyType">Тип прокси</label><select id="tgProxyType" title="SOCKS5 (порты 1080/1081) или HTTP CONNECT (3128/3129)"><option value="0">SOCKS5</option><option value="1">HTTP CONNECT</option></select></div>
+            <div class="field"><label for="tgProxyPort">Порт</label><input type="text" inputmode="numeric" id="tgProxyPort" maxlength="5" placeholder="1080" class="mono" title="Порт прокси: SOCKS5 1080/1081, HTTP CONNECT 3128/3129"></div>
+          </div>
+          <div class="field"><label for="tgProxyHost">Адрес прокси</label><input type="text" id="tgProxyHost" maxlength="63" class="mono" placeholder="IP или домен" autocomplete="off" spellcheck="false" title="IP-адрес или доменное имя прокси-сервера. Хранится в NVS"></div>
+          <div class="row2">
+            <div class="field"><label for="tgProxyUser">Логин прокси</label><input type="password" id="tgProxyUser" maxlength="47" autocomplete="off" placeholder="логин" title="Логин SOCKS5/HTTP CONNECT. Показывается звёздочками, хранится в NVS"></div>
+            <div class="field"><label for="tgProxyPass">Пароль прокси</label><div class="pw-wrap"><input type="password" id="tgProxyPass" maxlength="63" autocomplete="new-password" placeholder="пароль" title="Пароль SOCKS5/HTTP CONNECT. Показывается звёздочками, хранится в NVS"><button class="pw-eye" data-target="tgProxyUser,tgProxyPass" type="button" title="Показать/скрыть логин и пароль прокси"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+          </div>
+          <div class="form-actions" style="margin-top:0">
+            <button class="btn small" id="tgProxyTest" type="button" title="Сохранить настройки и проверить выбранный прокси: SOCKS5 или HTTP CONNECT, plain или TLS">Проверить прокси</button>
+            <span class="hint" id="tgProxyHint">Проверяет выбранный тип и TLS до api.telegram.org</span>
+          </div>          <div class="field"><label>События для отправки</label><div class="nt-events" id="tgEvents"></div></div>
           <div class="row2">
             <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
             <div class="field"><label for="tgTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="tgTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
@@ -2065,10 +2114,12 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
   var NOTIFY_STATUS = {
     tg: { state: 0, text: 'не настроено' },
     em: { state: 0, text: 'не настроено' },
-    mq: { state: 0, text: 'не настроено' }
+    mq: { state: 0, text: 'не настроено' },
+    proxy: { state: 0, text: 'Выключен', ok: 0, fail: 0, ms: 0 }
   };
   var NOTIFY = {
     tg: { enable: 0, link: 0, period: 0, events: 0, token: '', chat: '' },
+    proxy: { enable: 0, type: 0, tls: 0, host: '', port: 1080, user: '', pass: '' },
     em: { enable: 0, link: 0, period: 0, events: 0, host: '', port: 465,
           user: '', pass: '', from: '', to: '' },
     mq: { enable: 0, link: 0, events: 0, period_s: 60, host: '', port: 1883,
@@ -2676,6 +2727,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
       return resp(NOTIFY);
     }
     if (path === '/api/notify/test') return fail('в демо отправка уведомлений недоступна');
+    if (path === '/api/notify/proxytest') return fail('в демо проверка прокси недоступна');
     if (path === '/api/backup') return fail('в демо резервное копирование недоступно');
     if (path === '/api/ota') return fail('в демо обновление прошивки недоступно');
 
@@ -2707,6 +2759,9 @@ var S = {
   wifiBusy: false,
   devicesBusy: false,
   timeBusy: false,
+  primaryNet: 'none',
+  proxyCfg: null,
+  proxyStatus: null,
   view: 'system',
   dialog: { mode: 'add', addr: '', name: '' }
 };
@@ -2989,6 +3044,8 @@ function setConnection(ok, st) {
     if (wt) wt.textContent = 'нет связи с платой';
     var wd = $('chipWifiDot');
     if (wd) wd.className = 'dot bad';
+    S.primaryNet = 'none';
+    applyInternetMarker();
   }
   /* Плашки уведомлений (SMTP/Telegram/MQTT) — обновляет 18-notify.js. */
   if (typeof notifyChips === 'function') notifyChips(st);
@@ -3050,6 +3107,33 @@ function watchConnection() {
   if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 2500) {
     setConnection(false);
   }
+}
+
+/* Голубой глобус в верхнем баре — только у основного интернет-канала
+ * (default netif платы: Wi-Fi или PPP-модем). Стоит внутри текста плашки
+ * сразу правее полосок уровня сигнала. */
+var NET_GLOBE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/>' +
+  '<path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/></svg>';
+
+function applyInternetMarker() {
+  var texts = [$('chipWifiText'), $('chipSimText')];
+  texts.forEach(function (el) {
+    if (!el) return;
+    el.querySelectorAll('.net-globe').forEach(function (g) { g.remove(); });
+  });
+  var primary = S.primaryNet || 'none';
+  var target = primary === 'wifi' ? $('chipWifiText') : (primary === 'gprs' ? $('chipSimText') : null);
+  if (!target) return;
+  var sig = target.querySelector('.signal');
+  if (!sig) return;
+  var globe = document.createElement('span');
+  globe.className = 'net-globe';
+  globe.title = primary === 'wifi' ? 'Интернет: основной канал — Wi-Fi'
+                                   : 'Интернет: основной канал — GPRS (PPP)';
+  globe.innerHTML = NET_GLOBE_SVG;
+  sig.insertAdjacentElement('afterend', globe);
 }
 
 function pollWifi() {
@@ -3185,6 +3269,7 @@ function renderTimeCard(st) {
 function renderSystem(st) {
   var up = st.uptime + Math.floor((Date.now() - S.lastPoll) / 1000);
   renderEventLists();
+  S.primaryNet = (st.net && st.net.primary) || 'none';
 
   $('kpiCpu').innerHTML = st.cpu.load.toFixed(0) + '<small> %</small>';
   setBar('kpiCpuBar', st.cpu.load, 65, 85);
@@ -3311,6 +3396,7 @@ function renderSystem(st) {
   }
 
   renderWifiChip({ connected: st.wifi.connected, ssid: st.wifi.ssid, rssi: st.wifi.rssi });
+  applyInternetMarker();
 }
 
 function renderWifiChip(w) {
@@ -3328,10 +3414,12 @@ function renderWifiChip(w) {
       ((w.rssi && w.rssi > -127) ? ' · ' + w.rssi + ' dBm' : '');
     chip.className = 'chip ' + (level >= 3 ? 'ok' : 'warn');
     if (dot) dot.className = 'dot ' + (level >= 3 ? 'ok' : 'warn');
+    applyInternetMarker();
   } else {
     txt.textContent = 'Wi-Fi: ' + (WIFI_STATE_NAMES[w.state] || 'нет');
     chip.className = 'chip bad';
     if (dot) dot.className = 'dot bad';
+    applyInternetMarker();
   }
 }
 
@@ -4884,6 +4972,7 @@ function updateSimChip(m) {
   if (txt) {
     if (s.html) txt.innerHTML = s.html; else txt.textContent = s.text || '';
   }
+  applyInternetMarker();
   var sim = m.sim || {}, net = m.net || {};
   chip.title = 'SIM: ' + (m.stateText || '—') +
     (sim.pin ? ' · ' + sim.pin : '') +
@@ -8351,6 +8440,51 @@ function ntStatusHtml(st) {
          (st.sent ? ' · отправлено: ' + st.sent : '');
 }
 
+function tgProxyTypeName(type, tls) {
+  var base = Number(type) === 1 ? 'HTTP CONNECT' : 'SOCKS5';
+  return base + ' / ' + (Number(tls) ? 'TLS' : 'plain');
+}
+
+function tgProxyDefaultPort(type, tls) {
+  type = Number(type) || 0;
+  tls = Number(tls) || 0;
+  if (type === 1) return tls ? 3129 : 3128;
+  return tls ? 1081 : 1080;
+}
+
+function tgProxySyncPort() {
+  var el = $('tgProxyPort');
+  if (!el) return;
+  var defaults = [1080, 1081, 3128, 3129];
+  var cur = Number(el.value);
+  if (!el.value.trim() || defaults.indexOf(cur) >= 0) {
+    el.value = String(tgProxyDefaultPort($('tgProxyType') ? $('tgProxyType').value : 0,
+                                         $('tgProxyTls') ? $('tgProxyTls').value : 0));
+  }
+}
+
+/* Строка статуса прокси — вверху карточки Telegram. Показывает выбранный
+ * режим и результат последней проверки/отправки (сохраняется на плате). */
+function renderTgProxyStatus() {
+  var el = $('tgProxyStatus');
+  if (!el) return;
+  var px = S.proxyCfg || {};
+  var pst = S.proxyStatus || {};
+  if (!px.enable) {
+    el.innerHTML = 'Прокси: <b>выключен</b> — Telegram идёт напрямую';
+    return;
+  }
+  var label = (pst.text && pst.text !== 'Выключен' && pst.text !== 'Настроен, не проверен')
+    ? pst.text
+    : 'настроен, не проверен';
+  if (!px.host || !px.port) {
+    label = 'не настроен — укажите адрес и порт';
+  } else if (Number(pst.state) === 1) {
+    label = tgProxyTypeName(px.type, px.tls) + ' → ' + px.host + ':' + px.port + ' · не проверен';
+  }
+  el.innerHTML = 'Прокси: <b>' + esc(label) + '</b>';
+}
+
 /* Заполняет все поля карточек из ответа /api/notify (поля + статусы). */
 function notifyFill(d) {
   var tg = d.tg || {}, em = d.em || {}, mq = d.mq || {}, tp = d.temp || {}, st = d.status || {};
@@ -8361,6 +8495,19 @@ function notifyFill(d) {
   $('tgPeriod').value = String(tg.period || 0);
   $('tgLink').value = String(tg.link || 0);
   $('tgEvents').innerHTML = ntEventsHtml('tg', tg.events || 0);
+
+  var px = d.proxy || {};
+  S.proxyCfg = px;
+  S.proxyStatus = st.proxy || {};
+  if ($('tgProxyEnable')) $('tgProxyEnable').value = px.enable ? '1' : '0';
+  if ($('tgProxyType')) $('tgProxyType').value = String(px.type || 0);
+  if ($('tgProxyTls')) $('tgProxyTls').value = px.tls ? '1' : '0';
+  if ($('tgProxyHost')) $('tgProxyHost').value = px.host || '';
+  if ($('tgProxyPort')) $('tgProxyPort').value = px.port ? String(px.port) :
+    String(tgProxyDefaultPort(px.type || 0, px.tls || 0));
+  if ($('tgProxyUser')) $('tgProxyUser').value = px.user || '';
+  if ($('tgProxyPass')) $('tgProxyPass').value = px.pass || '';
+  renderTgProxyStatus();
 
   $('emHost').value = em.host || '';
   $('emPort').value = em.port || 465;
@@ -8389,6 +8536,11 @@ function notifyFill(d) {
   ['tg', 'em', 'mq'].forEach(function (ch) {
     $(ch + 'TempHi').value = hi;
     $(ch + 'TempLo').value = lo;
+  });
+  if ($('tgProxyTest')) $('tgProxyTest').addEventListener('click', notifyProxyTest);
+  ['tgProxyType', 'tgProxyTls'].forEach(function (id) {
+    var el = $(id);
+    if (el) el.addEventListener('change', tgProxySyncPort);
   });
 
   $('tgStatus').innerHTML = ntStatusHtml(st.tg);
@@ -8445,6 +8597,12 @@ function notifySave() {
       period: Number($('tgPeriod').value), events: ntMask('tg'),
       token: $('tgToken').value.trim(), chat: $('tgChat').value.trim()
     },
+    proxy: {
+      enable: Number($('tgProxyEnable').value), type: Number($('tgProxyType').value),
+      tls: Number($('tgProxyTls').value), host: $('tgProxyHost').value.trim(),
+      port: Number($('tgProxyPort').value) || 0,
+      user: $('tgProxyUser').value.trim(), pass: $('tgProxyPass').value
+    },
     em: {
       enable: Number($('emEnable').value), link: Number($('emLink').value),
       period: Number($('emPeriod').value), events: ntMask('em'),
@@ -8490,6 +8648,46 @@ function notifyTest(ch) {
   });
 }
 
+/* Проверить сохранённый прокси. Сначала сохраняем поля карточки, затем
+ * ставим проверку в очередь notify_task; её статус виден в строке сверху. */
+function notifyProxyTest() {
+  var btn = $('tgProxyTest');
+  if (btn) btn.disabled = true;
+  S.proxyCfg = {
+    enable: Number($('tgProxyEnable').value), type: Number($('tgProxyType').value),
+    tls: Number($('tgProxyTls').value), host: $('tgProxyHost').value.trim(),
+    port: Number($('tgProxyPort').value) || 0, user: $('tgProxyUser').value.trim(),
+    pass: $('tgProxyPass').value
+  };
+  S.proxyStatus = { state: 4, text: 'Проверка прокси…' };
+  renderTgProxyStatus();
+  notifySave().then(function () {
+    return api('/api/notify/proxytest');
+  }).then(function () {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      fetchJSON('/api/notify').then(function (d) {
+        notifyFill(d);
+        var pst = (d.status && d.status.proxy) || {};
+        if (Number(pst.state) !== 4 || tries > 25) {
+          clearInterval(timer);
+          if (btn) btn.disabled = false;
+          pollStatus();
+        }
+      }).catch(function () {
+        if (tries > 25) {
+          clearInterval(timer);
+          if (btn) btn.disabled = false;
+        }
+      });
+    }, 1000);
+  }).catch(function (e) {
+    if (btn) btn.disabled = false;
+    toast('Прокси', e.message, 'bad');
+  });
+}
+
 /* Плашки статусов уведомлений в шапке (SMTP / Telegram / MQTT).
  * Данные приходят в /api/status (поле notify) и обновляются общим опросом.
  * Цвет точки: зелёный — канал включён и настроен, жёлтый — не настроен,
@@ -8497,6 +8695,10 @@ function notifyTest(ch) {
  * серый — отправка выключена. */
 function notifyChips(st) {
   var n = (st && st.notify) || {};
+  if (n.proxy && S.proxyCfg) {
+    S.proxyStatus = n.proxy;
+    renderTgProxyStatus();
+  }
   [['chipSmtp', 'em', 'SMTP'], ['chipTg', 'tg', 'Telegram'], ['chipMqtt', 'mq', 'MQTT']].forEach(function (a) {
     var chip = $(a[0]), dot = $(a[0] + 'Dot'), txt = $(a[0] + 'Text');
     if (!chip) return;

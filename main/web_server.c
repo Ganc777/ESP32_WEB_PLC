@@ -35,6 +35,7 @@
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "esp_system.h"
 #include "esp_sleep.h"
 #include "esp_wifi.h"
@@ -277,6 +278,30 @@ static esp_err_t index_get(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* Какой канал сейчас является основным маршрутом в интернет. Нужен для
+ * голубого глобуса в плашке Wi-Fi/модема: он ровно один — default netif. */
+static const char *primary_net_name(void)
+{
+    esp_netif_t *def = esp_netif_get_default_netif();
+    if (!def) {
+        return "none";
+    }
+    esp_netif_t *wn = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (wn && def == wn) {
+        wifi_stats_t w;
+        wifi_get_stats(&w);
+        return w.connected ? "wifi" : "none";
+    }
+    char defname[16] = "";
+    char pppname[16] = "";
+    esp_netif_get_netif_impl_name(def, defname);
+    if (modem_ppp_get_ifname(pppname, sizeof(pppname)) &&
+        strcmp(defname, pppname) == 0) {
+        return "gprs";
+    }
+    return "none";
+}
+
 /* ---- /api/status -------------------------------------------------------- */
 static esp_err_t status_get(httpd_req_t *req)
 {
@@ -341,16 +366,17 @@ static esp_err_t status_get(httpd_req_t *req)
     /* Статусы уведомлений (SMTP/Telegram/MQTT) — для плашек в шапке. */
     EXT_RAM_BSS_ATTR static char nst[640];
     notify_status_json(nst, sizeof(nst));
+    const char *primary = primary_net_name();
     const int m = snprintf(body + used, 11264 - used,
                            ",\"ms\":%u,\"ip5306\":%s,\"notify\":{%s},\"diag\":{\"boots\":%u,\"alive\":%u,\"missed\":%u},"
                            "\"light\":{\"action\":%u,\"matched\":%d,\"seq\":%u,\"at\":%u,"
-                           "\"addr\":\"%s\",\"device\":\"%s\"},"
+                           "\"addr\":\"%s\",\"device\":\"%s\"},\"net\":{\"primary\":\"%s\"},"
                            "\"events\":%s}",
                            (unsigned)((esp_timer_get_time() / 1000LL) % 1000),
                            ipbuf, nst, (unsigned)diag_boots(), (unsigned)diag_alive(),
                            (unsigned)diag_boots_since_alive(),
                            (unsigned)light.action, light.matched ? 1 : 0, (unsigned)light.seq,
-                           (unsigned)light.uptime_s, addr, dev, evbuf);
+                           (unsigned)light.uptime_s, addr, dev, primary, evbuf);
     free(evbuf);
     if (m < 0 || (size_t)m >= 11264 - used) {
         free(body);
@@ -586,9 +612,15 @@ static esp_err_t notify_get(httpd_req_t *req)
     notify_cfg_t c;
     notify_get_cfg(&c);
     EXT_RAM_BSS_ATTR static char body[4096];
+    char pxhost[144], pxuser[112], pxpass[144];
+    json_escape_into(pxhost, sizeof(pxhost), c.tg_proxy.host);
+    json_escape_into(pxuser, sizeof(pxuser), c.tg_proxy.user);
+    json_escape_into(pxpass, sizeof(pxpass), c.tg_proxy.pass);
     int n = 0;
     n += snprintf(body + n, sizeof(body) - (size_t)n,
         "{\"tg\":{\"enable\":%u,\"rx\":%u,\"link\":%u,\"period\":%u,\"events\":%u,\"token\":\"%s\",\"chat\":\"%s\"},"
+        "\"proxy\":{\"enable\":%u,\"type\":%u,\"tls\":%u,\"host\":\"%s\",\"port\":%u,"
+        "\"user\":\"%s\",\"pass\":\"%s\"},"
         "\"em\":{\"enable\":%u,\"link\":%u,\"period\":%u,\"events\":%u,\"host\":\"%s\",\"port\":%u,"
         "\"user\":\"%s\",\"pass\":\"%s\",\"from\":\"%s\",\"to\":\"%s\"},"
         "\"mq\":{\"enable\":%u,\"link\":%u,\"events\":%u,\"period_s\":%u,\"host\":\"%s\",\"port\":%u,"
@@ -596,6 +628,8 @@ static esp_err_t notify_get(httpd_req_t *req)
         "\"temp\":{\"high\":%u,\"low\":%u},",
         (unsigned)c.tg_enable, (unsigned)c.tg_rx, (unsigned)c.tg_link, (unsigned)c.tg_period, (unsigned)c.tg_events,
         c.tg_token, c.tg_chat,
+        (unsigned)c.tg_proxy.enabled, (unsigned)c.tg_proxy.type, (unsigned)c.tg_proxy.tls,
+        pxhost, (unsigned)c.tg_proxy.port, pxuser, pxpass,
         (unsigned)c.em_enable, (unsigned)c.em_link, (unsigned)c.em_period, (unsigned)c.em_events,
         c.em_host, (unsigned)c.em_port, c.em_user, c.em_pass, c.em_from, c.em_to,
         (unsigned)c.mq_enable, (unsigned)c.mq_link, (unsigned)c.mq_events, (unsigned)c.mq_period_s,
@@ -643,6 +677,24 @@ static esp_err_t notify_post(httpd_req_t *req)
         s = cJSON_GetObjectItem(o, "chat");
         if (cJSON_IsString(s)) {
             copy_str(c.tg_chat, sizeof(c.tg_chat), s->valuestring);
+        }
+    }
+    if ((o = cJSON_GetObjectItem(root, "proxy"))) {
+        c.tg_proxy.enabled = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "enable"));
+        c.tg_proxy.type = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "type"));
+        c.tg_proxy.tls = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "tls"));
+        c.tg_proxy.port = (uint16_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "port"));
+        cJSON *s = cJSON_GetObjectItem(o, "host");
+        if (cJSON_IsString(s)) {
+            copy_str(c.tg_proxy.host, sizeof(c.tg_proxy.host), s->valuestring);
+        }
+        s = cJSON_GetObjectItem(o, "user");
+        if (cJSON_IsString(s)) {
+            copy_str(c.tg_proxy.user, sizeof(c.tg_proxy.user), s->valuestring);
+        }
+        s = cJSON_GetObjectItem(o, "pass");
+        if (cJSON_IsString(s)) {
+            copy_str(c.tg_proxy.pass, sizeof(c.tg_proxy.pass), s->valuestring);
         }
     }
     if ((o = cJSON_GetObjectItem(root, "em"))) {
@@ -726,6 +778,19 @@ static esp_err_t notify_test_post(httpd_req_t *req)
         send_json_error(req, "400 Bad Request", "тест не поставлен");
     } else {
         send_queued(req);
+    }
+    return ESP_OK;
+}
+
+static esp_err_t notify_proxytest_post(httpd_req_t *req)
+{
+    const esp_err_t err = notify_proxy_test();
+    if (err == ESP_ERR_INVALID_STATE) {
+        send_json_error(req, "400 Bad Request", "прокси выключен — включите «Использовать прокси»");
+    } else if (err != ESP_OK) {
+        send_json_error(req, "400 Bad Request", "не заданы адрес и порт прокси");
+    } else {
+        send_ok(req);
     }
     return ESP_OK;
 }
@@ -2927,6 +2992,7 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/api/notify", HTTP_GET, notify_get);
     add_method(s_server, "/api/notify", HTTP_POST, notify_post);
     add_method(s_server, "/api/notify/test", HTTP_POST, notify_test_post);
+    add_method(s_server, "/api/notify/proxytest", HTTP_POST, notify_proxytest_post);
     add_method(s_server, "/api/backup", HTTP_GET, backup_get);
     add_method(s_server, "/api/backup", HTTP_POST, backup_post);
     add_method(s_server, "/api/ota", HTTP_POST, ota_post);
