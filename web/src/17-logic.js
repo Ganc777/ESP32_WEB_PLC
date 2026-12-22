@@ -159,8 +159,8 @@ function logicEnter() {
   bindLogicUI();
   loadLogic();
   loadLoopR();
-  if (!L.timer) L.timer = setInterval(pollLogic, 1000);
-  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 1000);
+  if (!L.timer) L.timer = setInterval(pollLogic, 1500);
+  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 2000);
 }
 function logicLeave() {
   if (L.timer) { clearInterval(L.timer); L.timer = null; }
@@ -201,12 +201,13 @@ function timeScaleOptions(val) {
   return out;
 }
 
-/* Осциллограф/анализатор: интервал опроса 1 с (шкала 20 с) или 0,5 с (шкала 10 с). */
+/* Осциллограф/анализатор: интервал опроса 1,5 с, а при шкале 10 с — 1 с.
+ * Частый опрос несколькими вкладками перегружал Wi‑Fi/TCP; с 3.1.2 — с запасом. */
 function scopePollInterval() {
-  var iv = 1000;
+  var iv = 1500;
   for (var i = 0; i < L.blocks.length; i++) {
     var t = L.blocks[i].type;
-    if ((t === LG.SCOPE || t === LG.ANALYZER) && Number(L.blocks[i].c) === 10) iv = 500;
+    if ((t === LG.SCOPE || t === LG.ANALYZER) && Number(L.blocks[i].c) === 10) iv = 1000;
   }
   return iv;
 }
@@ -1383,7 +1384,8 @@ function loadLogic() {
 }
 
 function pollLogic() {
-  if (S.view !== 'logic') return;
+  if (S.view !== 'logic' || document.hidden || L.pollBusy) return;
+  L.pollBusy = true;
   fetchJSON('/api/logic').then(function (d) {
     L.live = (d.blocks || []).map(function (b) { return b.out || [0, 0, 0, 0]; });
     L.peak = (d.blocks || []).map(function (b) { return b.pk || [0, 0, 0, 0]; });
@@ -1392,13 +1394,14 @@ function pollLogic() {
     updateLive();
     var cyc = $('logicCycle');
     if (cyc) cyc.textContent = 'Цикл: ' + ((d.eval_us || 0) / 1000).toFixed(2) + ' мс';
-  }).catch(function () {});
+  }).catch(function () {}).then(function () { L.pollBusy = false; });
 }
 
 /* Трасса приборов: страница забирает с платы готовый буфер (40 мс/отсчёт),
  * поэтому короткие импульсы не теряются. Свой таймер, раз в секунду. */
 function tracePoll() {
-  if (S.view !== 'logic') return;
+  if (S.view !== 'logic' || document.hidden) return;
+  if (!L.running) return;   /* остановленная программа не тратит трафик на трассы */
   for (var i = 0; i < L.blocks.length; i++) {
     var t = L.blocks[i].type;
     if (t !== LG.SCOPE && t !== LG.ANALYZER) continue;
@@ -1411,10 +1414,17 @@ function traceFetch(i) {
   var b = L.blocks[i];
   if (b._trBusy) return;                    /* не плодим параллельные запросы */
   b._trBusy = true;
+  var ctrl = null, timer = null;
+  if (typeof AbortController !== 'undefined') {
+    ctrl = new AbortController();
+    timer = setTimeout(function () { ctrl.abort(); }, 6000);
+  }
   var perDiv = Number(b.c) || 20;
   var full = perDiv * 6;                    /* 60 или 120 с */
   var n = Math.round(full * 1000 / TRACE_MS);
-  fetch('/api/logic/trace?b=' + i + '&n=' + n, { cache: 'no-store' })
+  fetch('/api/logic/trace?b=' + i + '&n=' + n, {
+    cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+  })
     .then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.arrayBuffer();
@@ -1447,7 +1457,10 @@ function traceFetch(i) {
       }
     })
     .catch(function () {})
-    .then(function () { b._trBusy = false; });
+    .then(function () {
+      if (timer) clearTimeout(timer);
+      b._trBusy = false;
+    });
 }
 
 /* Цвета каналов анализатора (1–4). */

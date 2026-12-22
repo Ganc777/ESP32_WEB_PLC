@@ -48,7 +48,8 @@ function gpioLeave() {
 }
 
 function gpioPoll() {
-  if (S.view !== 'gpio') return;
+  if (S.view !== 'gpio' || document.hidden || GP.pollBusy) return;
+  GP.pollBusy = true;
   fetchJSON('/api/gpio').then(function (d) {
     GP.pins = d.pins || [];
     GP.ip = d.ip5306 || null;
@@ -57,7 +58,7 @@ function gpioPoll() {
   }).catch(function () {
     var pill = $('gpioPill');
     if (pill) { pill.textContent = 'нет связи'; pill.className = 'pill warn'; }
-  });
+  }).then(function () { GP.pollBusy = false; });
 }
 
 function gpioFind(pin) {

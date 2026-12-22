@@ -123,7 +123,8 @@ function updateSimChip(m) {
 
 function pollSimChip() {
   /* On the SIM page its own 1 s poll already updates the chip. */
-  if (S.view === 'sim') return;
+  if (S.view === 'sim' || document.hidden || S.simChipBusy) return;
+  S.simChipBusy = true;
   fetchJSON('/api/modem').then(function (m) {
     updateSimChip(m);
   }).catch(function () {
@@ -131,7 +132,7 @@ function pollSimChip() {
     if (chip) chip.className = 'chip bad';
     var txt = $('chipSimText');
     if (txt) txt.textContent = 'SIM ?';
-  });
+  }).then(function () { S.simChipBusy = false; });
 }
 
 function loadSimInputs() {
@@ -179,13 +180,14 @@ function simLeave() {
 }
 
 function simPoll() {
-  if (S.view !== 'sim') return;
+  if (S.view !== 'sim' || document.hidden || SIM.pollBusy) return;
+  SIM.pollBusy = true;
   fetchJSON('/api/modem').then(function (m) {
     SIM.offline = false;
     renderSim(m);
   }).catch(function () {
     simRenderOffline();
-  });
+  }).then(function () { SIM.pollBusy = false; });
 }
 
 function simRenderOffline() {

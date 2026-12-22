@@ -1184,7 +1184,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.1.1</span>
+      <span class="pill ok">версия 3.1.2</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
     </div>
   </aside>
@@ -2703,6 +2703,10 @@ var S = {
   uptimeAtLoad: 0,
   lastPoll: 0,
   failures: 0,
+  statusBusy: false,
+  wifiBusy: false,
+  devicesBusy: false,
+  timeBusy: false,
   view: 'system',
   dialog: { mode: 'add', addr: '', name: '' }
 };
@@ -2911,9 +2915,30 @@ function fetchJSON(url, opts) {
   opts = opts || {};
   opts.cache = 'no-store';
   opts.headers = opts.headers || { 'Accept': 'application/json' };
+  /* GET-опросы не должны висеть вечно: иначе таймер продолжает плодить
+   * запросы к уже перегруженной плате, и очередь растёт без предела. */
+  var ctrl = null;
+  var timer = null;
+  if (!opts.signal && typeof AbortController !== 'undefined') {
+    ctrl = new AbortController();
+    opts.signal = ctrl.signal;
+    timer = setTimeout(function () { ctrl.abort(); }, 6000);
+  }
+  var clearTimer = function () {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
   return fetch(url, opts).then(function (r) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
+  }).then(function (data) {
+    clearTimer();
+    return data;
+  }, function (e) {
+    clearTimer();
+    throw e;
   });
 }
 
@@ -2971,6 +2996,8 @@ function setConnection(ok, st) {
 
 /* ---------- polling ---------- */
 function pollStatus() {
+  if (document.hidden || S.statusBusy) return;
+  S.statusBusy = true;
   var url = '/api/status' + (S.lastEventId ? '?since=' + S.lastEventId : '');
   fetchJSON(url).then(function (st) {
     S.failures = 0;
@@ -2983,7 +3010,7 @@ function pollStatus() {
       S.lastLightSeq = 0;
       S.history = [];
       S.prevUptime = st.uptime;
-      pollStatus();
+      S.lastPoll = Date.now();
       return;
     }
     S.prevUptime = st.uptime;
@@ -3012,35 +3039,44 @@ function pollStatus() {
     /* One failed poll is enough to show "отключена": waiting for two left the
      * chip green for seconds after a reboot started. */
     setConnection(false);
+  }).then(function () {
+    S.statusBusy = false;
   });
 }
 
 /* A board reboot can leave a request hanging without ever rejecting it, so the
  * promise alone cannot be trusted: a stale poll timestamp is the honest signal. */
 function watchConnection() {
-  if (S.lastPoll && Date.now() - S.lastPoll > 2500) {
+  if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 2500) {
     setConnection(false);
   }
 }
 
 function pollWifi() {
+  if (document.hidden || S.wifiBusy) return;
+  S.wifiBusy = true;
   fetchJSON('/api/wifi').then(function (w) {
     S.wifi = w;
     renderWifiCard(w);
-  }).catch(function () {});
+  }).catch(function () {}).then(function () { S.wifiBusy = false; });
 }
 
 function pollDevices() {
+  if (document.hidden || S.devicesBusy) return;
+  S.devicesBusy = true;
   fetchJSON('/api/bt/devices').then(function (r) {
     S.btStatus = r;
     S.devices = (r.devices || []).filter(function (d) { return d.saved; });
     S.pairable = (r.devices || []).filter(function (d) { return !d.saved; });
     renderBluetooth(r);
-  }).catch(function () {});
+  }).catch(function () {}).then(function () { S.devicesBusy = false; });
 }
 
 function pollTime() {
-  fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {});
+  if (document.hidden || S.timeBusy) return;
+  S.timeBusy = true;
+  fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {})
+    .then(function () { S.timeBusy = false; });
 }
 
 function pollAll() {
@@ -4858,7 +4894,8 @@ function updateSimChip(m) {
 
 function pollSimChip() {
   /* On the SIM page its own 1 s poll already updates the chip. */
-  if (S.view === 'sim') return;
+  if (S.view === 'sim' || document.hidden || S.simChipBusy) return;
+  S.simChipBusy = true;
   fetchJSON('/api/modem').then(function (m) {
     updateSimChip(m);
   }).catch(function () {
@@ -4866,7 +4903,7 @@ function pollSimChip() {
     if (chip) chip.className = 'chip bad';
     var txt = $('chipSimText');
     if (txt) txt.textContent = 'SIM ?';
-  });
+  }).then(function () { S.simChipBusy = false; });
 }
 
 function loadSimInputs() {
@@ -4914,13 +4951,14 @@ function simLeave() {
 }
 
 function simPoll() {
-  if (S.view !== 'sim') return;
+  if (S.view !== 'sim' || document.hidden || SIM.pollBusy) return;
+  SIM.pollBusy = true;
   fetchJSON('/api/modem').then(function (m) {
     SIM.offline = false;
     renderSim(m);
   }).catch(function () {
     simRenderOffline();
-  });
+  }).then(function () { SIM.pollBusy = false; });
 }
 
 function simRenderOffline() {
@@ -5614,7 +5652,8 @@ function gpioLeave() {
 }
 
 function gpioPoll() {
-  if (S.view !== 'gpio') return;
+  if (S.view !== 'gpio' || document.hidden || GP.pollBusy) return;
+  GP.pollBusy = true;
   fetchJSON('/api/gpio').then(function (d) {
     GP.pins = d.pins || [];
     GP.ip = d.ip5306 || null;
@@ -5623,7 +5662,7 @@ function gpioPoll() {
   }).catch(function () {
     var pill = $('gpioPill');
     if (pill) { pill.textContent = 'нет связи'; pill.className = 'pill warn'; }
-  });
+  }).then(function () { GP.pollBusy = false; });
 }
 
 function gpioFind(pin) {
@@ -5945,8 +5984,8 @@ function logicEnter() {
   bindLogicUI();
   loadLogic();
   loadLoopR();
-  if (!L.timer) L.timer = setInterval(pollLogic, 1000);
-  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 1000);
+  if (!L.timer) L.timer = setInterval(pollLogic, 1500);
+  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 2000);
 }
 function logicLeave() {
   if (L.timer) { clearInterval(L.timer); L.timer = null; }
@@ -5987,12 +6026,13 @@ function timeScaleOptions(val) {
   return out;
 }
 
-/* Осциллограф/анализатор: интервал опроса 1 с (шкала 20 с) или 0,5 с (шкала 10 с). */
+/* Осциллограф/анализатор: интервал опроса 1,5 с, а при шкале 10 с — 1 с.
+ * Частый опрос несколькими вкладками перегружал Wi‑Fi/TCP; с 3.1.2 — с запасом. */
 function scopePollInterval() {
-  var iv = 1000;
+  var iv = 1500;
   for (var i = 0; i < L.blocks.length; i++) {
     var t = L.blocks[i].type;
-    if ((t === LG.SCOPE || t === LG.ANALYZER) && Number(L.blocks[i].c) === 10) iv = 500;
+    if ((t === LG.SCOPE || t === LG.ANALYZER) && Number(L.blocks[i].c) === 10) iv = 1000;
   }
   return iv;
 }
@@ -7169,7 +7209,8 @@ function loadLogic() {
 }
 
 function pollLogic() {
-  if (S.view !== 'logic') return;
+  if (S.view !== 'logic' || document.hidden || L.pollBusy) return;
+  L.pollBusy = true;
   fetchJSON('/api/logic').then(function (d) {
     L.live = (d.blocks || []).map(function (b) { return b.out || [0, 0, 0, 0]; });
     L.peak = (d.blocks || []).map(function (b) { return b.pk || [0, 0, 0, 0]; });
@@ -7178,13 +7219,14 @@ function pollLogic() {
     updateLive();
     var cyc = $('logicCycle');
     if (cyc) cyc.textContent = 'Цикл: ' + ((d.eval_us || 0) / 1000).toFixed(2) + ' мс';
-  }).catch(function () {});
+  }).catch(function () {}).then(function () { L.pollBusy = false; });
 }
 
 /* Трасса приборов: страница забирает с платы готовый буфер (40 мс/отсчёт),
  * поэтому короткие импульсы не теряются. Свой таймер, раз в секунду. */
 function tracePoll() {
-  if (S.view !== 'logic') return;
+  if (S.view !== 'logic' || document.hidden) return;
+  if (!L.running) return;   /* остановленная программа не тратит трафик на трассы */
   for (var i = 0; i < L.blocks.length; i++) {
     var t = L.blocks[i].type;
     if (t !== LG.SCOPE && t !== LG.ANALYZER) continue;
@@ -7197,10 +7239,17 @@ function traceFetch(i) {
   var b = L.blocks[i];
   if (b._trBusy) return;                    /* не плодим параллельные запросы */
   b._trBusy = true;
+  var ctrl = null, timer = null;
+  if (typeof AbortController !== 'undefined') {
+    ctrl = new AbortController();
+    timer = setTimeout(function () { ctrl.abort(); }, 6000);
+  }
   var perDiv = Number(b.c) || 20;
   var full = perDiv * 6;                    /* 60 или 120 с */
   var n = Math.round(full * 1000 / TRACE_MS);
-  fetch('/api/logic/trace?b=' + i + '&n=' + n, { cache: 'no-store' })
+  fetch('/api/logic/trace?b=' + i + '&n=' + n, {
+    cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+  })
     .then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.arrayBuffer();
@@ -7233,7 +7282,10 @@ function traceFetch(i) {
       }
     })
     .catch(function () {})
-    .then(function () { b._trBusy = false; });
+    .then(function () {
+      if (timer) clearTimeout(timer);
+      b._trBusy = false;
+    });
 }
 
 /* Цвета каналов анализатора (1–4). */
@@ -8767,12 +8819,22 @@ function boot() {
   }
 
   pollAll();
-  setInterval(pollStatus, 800);
+  setInterval(pollStatus, 1000);
   setInterval(watchConnection, 500);
-  setInterval(pollWifi, 3000);
-  setInterval(pollDevices, 2500);
+  setInterval(pollWifi, 8000);
+  setInterval(pollDevices, 5000);
   pollSimChip();
-  setInterval(pollSimChip, 5000);
+  setInterval(pollSimChip, 15000);
+  /* Скрытая вкладка не опрашивает плату; при возврате сразу обновляем экран и
+   * не даём watchConnection пометить плату отключённой из-за старой метки. */
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      S.lastPoll = Date.now();
+      pollStatus();
+      pollWifi();
+      pollDevices();
+    }
+  });
 }
 
 /* Drag the dialog by its header. Works with a mouse and with a finger; the

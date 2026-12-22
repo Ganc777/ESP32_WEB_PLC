@@ -157,12 +157,22 @@ function boot() {
   }
 
   pollAll();
-  setInterval(pollStatus, 800);
+  setInterval(pollStatus, 1000);
   setInterval(watchConnection, 500);
-  setInterval(pollWifi, 3000);
-  setInterval(pollDevices, 2500);
+  setInterval(pollWifi, 8000);
+  setInterval(pollDevices, 5000);
   pollSimChip();
-  setInterval(pollSimChip, 5000);
+  setInterval(pollSimChip, 15000);
+  /* Скрытая вкладка не опрашивает плату; при возврате сразу обновляем экран и
+   * не даём watchConnection пометить плату отключённой из-за старой метки. */
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      S.lastPoll = Date.now();
+      pollStatus();
+      pollWifi();
+      pollDevices();
+    }
+  });
 }
 
 /* Drag the dialog by its header. Works with a mouse and with a finger; the

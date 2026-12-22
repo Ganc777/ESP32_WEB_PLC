@@ -15,6 +15,10 @@ var S = {
   uptimeAtLoad: 0,
   lastPoll: 0,
   failures: 0,
+  statusBusy: false,
+  wifiBusy: false,
+  devicesBusy: false,
+  timeBusy: false,
   view: 'system',
   dialog: { mode: 'add', addr: '', name: '' }
 };
@@ -223,9 +227,30 @@ function fetchJSON(url, opts) {
   opts = opts || {};
   opts.cache = 'no-store';
   opts.headers = opts.headers || { 'Accept': 'application/json' };
+  /* GET-опросы не должны висеть вечно: иначе таймер продолжает плодить
+   * запросы к уже перегруженной плате, и очередь растёт без предела. */
+  var ctrl = null;
+  var timer = null;
+  if (!opts.signal && typeof AbortController !== 'undefined') {
+    ctrl = new AbortController();
+    opts.signal = ctrl.signal;
+    timer = setTimeout(function () { ctrl.abort(); }, 6000);
+  }
+  var clearTimer = function () {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
   return fetch(url, opts).then(function (r) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
+  }).then(function (data) {
+    clearTimer();
+    return data;
+  }, function (e) {
+    clearTimer();
+    throw e;
   });
 }
 
@@ -283,6 +308,8 @@ function setConnection(ok, st) {
 
 /* ---------- polling ---------- */
 function pollStatus() {
+  if (document.hidden || S.statusBusy) return;
+  S.statusBusy = true;
   var url = '/api/status' + (S.lastEventId ? '?since=' + S.lastEventId : '');
   fetchJSON(url).then(function (st) {
     S.failures = 0;
@@ -295,7 +322,7 @@ function pollStatus() {
       S.lastLightSeq = 0;
       S.history = [];
       S.prevUptime = st.uptime;
-      pollStatus();
+      S.lastPoll = Date.now();
       return;
     }
     S.prevUptime = st.uptime;
@@ -324,35 +351,44 @@ function pollStatus() {
     /* One failed poll is enough to show "отключена": waiting for two left the
      * chip green for seconds after a reboot started. */
     setConnection(false);
+  }).then(function () {
+    S.statusBusy = false;
   });
 }
 
 /* A board reboot can leave a request hanging without ever rejecting it, so the
  * promise alone cannot be trusted: a stale poll timestamp is the honest signal. */
 function watchConnection() {
-  if (S.lastPoll && Date.now() - S.lastPoll > 2500) {
+  if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 2500) {
     setConnection(false);
   }
 }
 
 function pollWifi() {
+  if (document.hidden || S.wifiBusy) return;
+  S.wifiBusy = true;
   fetchJSON('/api/wifi').then(function (w) {
     S.wifi = w;
     renderWifiCard(w);
-  }).catch(function () {});
+  }).catch(function () {}).then(function () { S.wifiBusy = false; });
 }
 
 function pollDevices() {
+  if (document.hidden || S.devicesBusy) return;
+  S.devicesBusy = true;
   fetchJSON('/api/bt/devices').then(function (r) {
     S.btStatus = r;
     S.devices = (r.devices || []).filter(function (d) { return d.saved; });
     S.pairable = (r.devices || []).filter(function (d) { return !d.saved; });
     renderBluetooth(r);
-  }).catch(function () {});
+  }).catch(function () {}).then(function () { S.devicesBusy = false; });
 }
 
 function pollTime() {
-  fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {});
+  if (document.hidden || S.timeBusy) return;
+  S.timeBusy = true;
+  fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {})
+    .then(function () { S.timeBusy = false; });
 }
 
 function pollAll() {
