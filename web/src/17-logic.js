@@ -160,7 +160,12 @@ function logicEnter() {
   loadLogic();
   loadLoopR();
   if (!L.timer) L.timer = setInterval(pollLogic, 1500);
-  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 2000);
+  /* Приборы должны обновляться раз в секунду, как раньше. В 3.1.2 интервал
+   * временно подняли до 2 с; при медленном ответе флаг _trBusy мог пропустить
+   * следующий тик, и графики обновлялись рывками раз в 3–4 с. Трассы компактны
+   * (150/300/450 отсчётов для 6/12/18 с), а busy-guard не даёт запросам
+   * наслаиваться. */
+  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 1000);
 }
 function logicLeave() {
   if (L.timer) { clearInterval(L.timer); L.timer = null; }
