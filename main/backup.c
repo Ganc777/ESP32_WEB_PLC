@@ -261,7 +261,7 @@ esp_err_t backup_get(httpd_req_t *req)
                 cJSON_AddStringToObject(tg, "chat", nc.tg_chat);
             }
             cJSON *px = cJSON_AddObjectToObject(jno, "proxy");
-            cJSON_AddNumberToObject(px, "enable", nc.tg_proxy.enabled);
+            cJSON_AddNumberToObject(px, "mode", nc.tg_proxy.mode);
             cJSON_AddNumberToObject(px, "type", nc.tg_proxy.type);
             cJSON_AddNumberToObject(px, "tls", nc.tg_proxy.tls);
             cJSON_AddNumberToObject(px, "port", nc.tg_proxy.port);
@@ -555,7 +555,11 @@ esp_err_t backup_post(httpd_req_t *req)
             }
         }
         if (f.tg && no && (o = jobj(no, "proxy"))) {
-            nc.tg_proxy.enabled = (uint8_t)jint(o, "enable", nc.tg_proxy.enabled);
+            if (jhas(o, "mode")) {
+                nc.tg_proxy.mode = (uint8_t)jint(o, "mode", nc.tg_proxy.mode);
+            } else {
+                nc.tg_proxy.mode = jint(o, "enable", 0) ? TG_PROXY_BOTH : TG_PROXY_OFF;
+            }
             nc.tg_proxy.type = (uint8_t)jint(o, "type", nc.tg_proxy.type);
             nc.tg_proxy.tls = (uint8_t)jint(o, "tls", nc.tg_proxy.tls);
             nc.tg_proxy.port = (uint16_t)jint(o, "port", nc.tg_proxy.port);

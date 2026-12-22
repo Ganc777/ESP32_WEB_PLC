@@ -32,6 +32,7 @@
   --danger-soft: #fdecec;
   --rose: #c04a78;
   --rose-soft: #fbeaf1;
+  --card-gap: 8px;
   --radius: 10px;
   --radius-sm: 7px;
   --shadow: 0 1px 2px rgba(20, 35, 60, .06), 0 6px 18px rgba(20, 35, 60, .05);
@@ -220,13 +221,13 @@ a:hover { text-decoration: underline; }
 .sidebar.collapsed .nav-toggle { justify-content: center; padding: 9px 0; }
 .sidebar.collapsed .foot { padding: 8px 0; }
 
-main { flex: 1; min-width: 0; padding: 8px 14px 16px; max-width: 1560px; }
+main { flex: 1; min-width: 0; padding: var(--card-gap); max-width: 1560px; }
 
 .view { display: none; }
 .view.active { display: block; }
 
 /* ---------- cards ---------- */
-.grid { display: grid; gap: 10px; }
+.grid { display: grid; gap: var(--card-gap); }
 .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(162px, 1fr)); }
 .grid.two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
 /* Exactly two columns even with a single child: auto-fit would stretch the
@@ -243,8 +244,11 @@ main { flex: 1; min-width: 0; padding: 8px 14px 16px; max-width: 1560px; }
   padding: 8px 11px;
   min-width: 0;
 }
-.card + .card { margin-top: 8px; }
+.card + .card { margin-top: var(--card-gap); }
 .grid > .card + .card { margin-top: 0; }
+/* Один и тот же зазор между всеми прямыми детьми страницы: сетками и
+ * отдельными карточками. Внутри сеток его задаёт .grid. */
+.view > * + * { margin-top: var(--card-gap); }
 
 /* Traffic light stays pinned while the lists below scroll. */
 .card.slim { padding: 6px 10px; }
@@ -337,7 +341,7 @@ main { flex: 1; min-width: 0; padding: 8px 14px 16px; max-width: 1560px; }
 /* Devices page: the traffic light is pinned to the top of the viewport, the two
  * cards below scroll on the page and each keeps its own internal scrolling. */
 #view-bluetooth > .card.slim {
-  position: sticky; top: 60px; z-index: 6;   /* just below the sticky top bar */
+  position: sticky; top: calc(60px + var(--card-gap)); z-index: 6;   /* below the fixed top bar + gap */
   background: var(--surface);
   box-shadow: 0 6px 16px rgba(15, 25, 40, .10);
 }
@@ -668,9 +672,9 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 #logicEditTitle { text-transform: none; letter-spacing: 0; }
 /* Страница «Логика» занимает высоту окна: холст тянется до низа, а нижняя
  * панель параметров (когда блок выделен) забирает свою высоту. */
-#view-logic.active { display: flex; flex-direction: column; height: calc(100vh - 84px); }
+#view-logic.active { display: flex; flex-direction: column; height: calc(100vh - 76px); }
 #view-logic > .card.slim { flex: 0 0 auto; }
-#view-logic > .card.lg-main { flex: 1 1 auto; min-height: 0; margin-top: 0; }
+#view-logic > .card.lg-main { flex: 1 1 auto; min-height: 0; }
 #view-logic > .card.lg-edit { flex: 0 0 auto; }
 .lg-main { display: flex; align-items: stretch; gap: 10px; }
 .lg-palette {
@@ -726,7 +730,7 @@ body.lg-fs .sidebar, body.lg-fs .topbar { display: none; }
 body.lg-fs { padding-top: 0; }
 body.lg-fs .layout { display: block; }
 body.lg-fs main { max-width: none; }
-body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main 8+16 */
+body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main 8+8 */
 .lg-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 .lg-svg path.wire { fill: none; stroke: #3b82f6; stroke-width: 2; opacity: .5; pointer-events: none; }
 .lg-svg path.wire-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
@@ -863,7 +867,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
   .sidebar .group, .sidebar .foot { display: none; }
   .nav-item { width: auto; white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; }
   .nav-item.active { border-left: 0; border-bottom-color: var(--accent); }
-  main { padding: 14px 14px 32px; }
+  main { padding: var(--card-gap); }
   /* На мобильных игнорируем свёрнутое состояние: меню — горизонтальная лента с подписями */
   .sidebar.collapsed { width: auto; flex: 0 0 auto; }
   .sidebar.collapsed .nav-label,
@@ -1160,12 +1164,17 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
 *::-webkit-scrollbar-corner { background: transparent; }
 *::-webkit-scrollbar-track-piece { background: transparent; border: 0; }
 
-/* Голубой глобус основного интернет-канала в плашке Wi-Fi/модема. */
-.chip .net-globe {
-  display: inline-flex; align-items: center; justify-content: center;
-  margin-left: -3px; color: var(--accent); vertical-align: -2px;
+/* Голубой глобус основного интернет-канала: вместо зелёной точки (поверх
+ * неё) в плашке Wi-Fi или модема. */
+.chip .dot.has-globe {
+  width: 14px; height: 14px; display: inline-flex; align-items: center;
+  justify-content: center; position: relative; background: transparent;
 }
-.chip .net-globe svg { width: 14px; height: 14px; display: block; }
+.chip .dot.has-globe .net-globe {
+  position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; color: var(--accent);
+}
+.chip .dot.has-globe .net-globe svg { width: 14px; height: 14px; display: block; }
 </style>
 </head>
 <body>
@@ -1215,7 +1224,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.2.0</span>
+      <span class="pill ok">версия 3.3.0</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -1223,7 +1232,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
   <main>
     <!-- ======================= SYSTEM ======================= -->
     <section class="view active" id="view-system">
-      <div class="grid kpis" style="margin-bottom:10px">
+      <div class="grid kpis">
         <div class="card kpi">
           <div class="label">Загрузка CPU</div>
           <div class="value" id="kpiCpu">—<small> %</small></div>
@@ -1368,7 +1377,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
         </div>
       </div>
 
-      <div class="grid two" style="margin-top:14px">
+      <div class="grid two">
         <div class="card">
           <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>Wi-Fi</h2>
           <div class="field"><label for="setSsid">Сеть (SSID)</label><input type="text" id="setSsid" maxlength="32" title="Имя Wi-Fi-сети, к которой плата подключается как клиент. Хранится в NVS, смена применяется сразу"></div>
@@ -1449,7 +1458,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
         <div class="card" id="cardTg">
           <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>Telegram бот</h2>
           <div class="nt-status" id="tgProxyStatus">Прокси: —</div>
-          <div class="note">Сообщения отправляются через Telegram Bot API (HTTPS). Токен и Chat ID хранятся в NVS и не попадают в прошивку. Уведомление приходит при любом изменении выбранных событий, а также периодическим отчётом и отчётом о перезагрузке.</div>
+          <div class="note">Сообщения отправляются через Telegram Bot API (HTTPS). Токен и Chat ID хранятся в NVS и не попадают в прошивку. Уведомление приходит при любом изменении выбранных событий, а также периодическим отчётом и отчётом о перезагрузке. Канал: сначала Wi‑Fi, при его отсутствии — GPRS (PPP).</div>
           <div class="row2">
             <div class="field"><label for="tgToken">Bot Token</label><div class="pw-wrap"><input type="password" id="tgToken" maxlength="95" autocomplete="new-password" placeholder="123456789:AA..." title="Токен бота от @BotFather. Хранится в NVS платы"><button class="pw-eye" data-target="tgToken,tgChat" type="button" title="Показать/скрыть пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="help">Получить у @BotFather</div></div>
             <div class="field"><label for="tgChat">Chat ID</label><input type="password" id="tgChat" maxlength="23" autocomplete="off" class="mono" placeholder="123456789" title="ID чата получателя. Узнать у @userinfobot; не забудьте написать боту /start"><div class="help">Узнать у @userinfobot</div></div>
@@ -1458,10 +1467,9 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
             <div class="field"><label for="tgEnable">Отправка включена</label><select id="tgEnable" title="Глобальный флаг отправки уведомлений в Telegram"><option value="0">нет</option><option value="1">да</option></select></div>
             <div class="field"><label for="tgPeriod">Периодический отчёт</label><select id="tgPeriod" title="Периодический отчёт: нет / каждый день / по понедельникам / 1-го числа, в 12:00"><option value="0">нет</option><option value="1">день</option><option value="2">неделя</option><option value="3">месяц</option></select></div>
           </div>
-          <div class="field"><label for="tgLink">Интерфейс отправки</label><select id="tgLink" title="Через какой канал отправлять: только Wi-Fi; Wi-Fi, а при его отказе — GPRS модема; только GPRS"><option value="0">Только Wi-Fi</option><option value="1">Wi-Fi, иначе GPRS</option><option value="2">Только GPRS</option></select></div>
           <div class="sim-sub">Прокси для Telegram</div>
           <div class="row2">
-            <div class="field"><label for="tgProxyEnable">Использовать прокси</label><select id="tgProxyEnable" title="Отправлять Telegram Bot API через прокси"><option value="0">нет</option><option value="1">да</option></select></div>
+            <div class="field"><label for="tgProxyMode">Прокси для Telegram</label><select id="tgProxyMode" title="Когда использовать прокси Telegram: выкл / оба канала / только Wi-Fi / только GPRS"><option value="0">нет</option><option value="1">да — оба канала</option><option value="2">только Wi‑Fi</option><option value="3">только GPRS</option></select></div>
             <div class="field"><label for="tgProxyTls">TLS до прокси</label><select id="tgProxyTls" title="TLS поверх соединения с прокси. Для самоподписанного сертификата проверка отключена"><option value="0">plain</option><option value="1">TLS</option></select></div>
           </div>
           <div class="row2">
@@ -1475,7 +1483,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
           </div>
           <div class="form-actions" style="margin-top:0">
             <button class="btn small" id="tgProxyTest" type="button" title="Сохранить настройки и проверить выбранный прокси: SOCKS5 или HTTP CONNECT, plain или TLS">Проверить прокси</button>
-            <span class="hint" id="tgProxyHint">Проверяет выбранный тип и TLS до api.telegram.org</span>
+            <span class="hint" id="tgProxyHint">Проверяет выбранный тип/TLS через канал по режиму прокси</span>
           </div>          <div class="field"><label>События для отправки</label><div class="nt-events" id="tgEvents"></div></div>
           <div class="row2">
             <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
@@ -1511,7 +1519,6 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
             <div class="field"><label for="emEnable">Отправка включена</label><select id="emEnable" title="Глобальный флаг отправки уведомлений по Email"><option value="0">нет</option><option value="1">да</option></select></div>
             <div class="field"><label for="emPeriod">Периодический отчёт</label><select id="emPeriod" title="Периодический отчёт: нет / каждый день / по понедельникам / 1-го числа, в 12:00"><option value="0">нет</option><option value="1">день</option><option value="2">неделя</option><option value="3">месяц</option></select></div>
           </div>
-          <div class="field"><label for="emLink">Интерфейс отправки</label><select id="emLink" title="Через какой канал отправлять: только Wi-Fi; Wi-Fi, а при его отказе — GPRS модема; только GPRS"><option value="0">Только Wi-Fi</option><option value="1">Wi-Fi, иначе GPRS</option><option value="2">Только GPRS</option></select></div>
           <div class="field"><label>События для отправки</label><div class="nt-events" id="emEvents"></div></div>
           <div class="row2">
             <div class="field"><label for="emTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="emTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
@@ -1545,7 +1552,6 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
             <div class="field"><label for="mqEnable">Отправка включена</label><select id="mqEnable" title="Глобальный флаг публикации в MQTT"><option value="0">нет</option><option value="1">да</option></select></div>
             <div class="field"><label for="mqPeriod">Период статуса, с</label><input type="text" inputmode="numeric" id="mqPeriod" maxlength="6" placeholder="60" title="Период публикации &lt;база&gt;; 0 — только по событию"></div>
           </div>
-          <div class="field"><label for="mqLink">Интерфейс отправки</label><select id="mqLink" title="Через какой канал отправлять: только Wi-Fi; Wi-Fi, а при его отказе — GPRS модема; только GPRS"><option value="0">Только Wi-Fi</option><option value="1">Wi-Fi, иначе GPRS</option><option value="2">Только GPRS</option></select></div>
           <div class="field"><label>События для публикации</label><div class="nt-events" id="mqEvents"></div></div>
           <div class="row2">
             <div class="field"><label for="mqTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="mqTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
@@ -1622,7 +1628,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
 
     <!-- ======================= BLUETOOTH ======================= -->
     <section class="view" id="view-bluetooth">
-      <div class="card slim" style="margin-bottom:10px">
+      <div class="card slim">
         <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8" y="3" width="8" height="18" rx="2"/><circle cx="12" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="16" r="1.6"/></svg>Светофор<span class="spacer"></span><span class="faint" id="lightHint" style="text-transform:none;letter-spacing:0;font-weight:400">вспышка 0,2 с</span></h2>
         <div class="light" id="trafficLight">
           <div class="light-panel" data-action="0">
@@ -1643,7 +1649,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
         </div>
       </div>
 
-      <div class="card fill" style="margin-bottom:10px">
+      <div class="card fill">
         <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="6" width="16" height="12" rx="3"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/></svg>Сопряжённые пульты
           <span class="spacer"></span>
           <span class="head-actions">
@@ -1702,7 +1708,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
 
     <!-- ======================= SIM ======================= -->
     <section class="view" id="view-sim">
-      <div class="grid kpis" style="margin-bottom:10px">
+      <div class="grid kpis">
         <div class="card kpi">
           <div class="label">Состояние модема</div>
           <div class="value sm" id="kpiSimState">—</div>
@@ -1955,7 +1961,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
     </section>
     <!-- ======================= LOGIC ======================= -->
     <section class="view" id="view-logic">
-      <div class="card slim" style="margin-bottom:10px">
+      <div class="card slim">
         <h2 title="Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс."><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="7" height="5" rx="1"/><rect x="14" y="14" width="7" height="5" rx="1"/><path d="M10 7.5h4M7.5 10v4M7.5 14h6.5"/></svg>Логика
           <span class="lg-left">
             <button class="btn small" id="logicUndo" title="Отменить (Ctrl+Z)">↶</button>
@@ -2119,7 +2125,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
   };
   var NOTIFY = {
     tg: { enable: 0, link: 0, period: 0, events: 0, token: '', chat: '' },
-    proxy: { enable: 0, type: 0, tls: 0, host: '', port: 1080, user: '', pass: '' },
+    proxy: { mode: 0, type: 0, tls: 0, host: '', port: 1080, user: '', pass: '' },
     em: { enable: 0, link: 0, period: 0, events: 0, host: '', port: 465,
           user: '', pass: '', from: '', to: '' },
     mq: { enable: 0, link: 0, events: 0, period_s: 60, host: '', port: 1883,
@@ -3118,22 +3124,26 @@ var NET_GLOBE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
   '<path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/></svg>';
 
 function applyInternetMarker() {
-  var texts = [$('chipWifiText'), $('chipSimText')];
-  texts.forEach(function (el) {
+  var dots = [$('chipWifiDot'), $('chipSimDot')];
+  dots.forEach(function (el) {
     if (!el) return;
     el.querySelectorAll('.net-globe').forEach(function (g) { g.remove(); });
+    el.classList.remove('has-globe');
+  });
+  /* Убираем и старую позицию «после полосок», если страница пришла из кэша. */
+  [$('chipWifiText'), $('chipSimText')].forEach(function (el) {
+    if (el) el.querySelectorAll('.net-globe').forEach(function (g) { g.remove(); });
   });
   var primary = S.primaryNet || 'none';
-  var target = primary === 'wifi' ? $('chipWifiText') : (primary === 'gprs' ? $('chipSimText') : null);
-  if (!target) return;
-  var sig = target.querySelector('.signal');
-  if (!sig) return;
+  var dot = primary === 'wifi' ? $('chipWifiDot') : (primary === 'gprs' ? $('chipSimDot') : null);
+  if (!dot) return;
   var globe = document.createElement('span');
   globe.className = 'net-globe';
   globe.title = primary === 'wifi' ? 'Интернет: основной канал — Wi-Fi'
                                    : 'Интернет: основной канал — GPRS (PPP)';
   globe.innerHTML = NET_GLOBE_SVG;
-  sig.insertAdjacentElement('afterend', globe);
+  dot.appendChild(globe);
+  dot.classList.add('has-globe');
 }
 
 function pollWifi() {
@@ -8470,10 +8480,12 @@ function renderTgProxyStatus() {
   if (!el) return;
   var px = S.proxyCfg || {};
   var pst = S.proxyStatus || {};
-  if (!px.enable) {
+  var mode = Number(px.mode || 0);
+  if (!mode) {
     el.innerHTML = 'Прокси: <b>выключен</b> — Telegram идёт напрямую';
     return;
   }
+  var modeName = mode === 1 ? 'оба канала' : (mode === 2 ? 'только Wi-Fi' : (mode === 3 ? 'только GPRS' : ''));
   var label = (pst.text && pst.text !== 'Выключен' && pst.text !== 'Настроен, не проверен')
     ? pst.text
     : 'настроен, не проверен';
@@ -8482,7 +8494,7 @@ function renderTgProxyStatus() {
   } else if (Number(pst.state) === 1) {
     label = tgProxyTypeName(px.type, px.tls) + ' → ' + px.host + ':' + px.port + ' · не проверен';
   }
-  el.innerHTML = 'Прокси: <b>' + esc(label) + '</b>';
+  el.innerHTML = 'Прокси: <b>' + esc(label) + '</b>' + (modeName ? ' · ' + esc(modeName) : '');
 }
 
 /* Заполняет все поля карточек из ответа /api/notify (поля + статусы). */
@@ -8493,13 +8505,12 @@ function notifyFill(d) {
   $('tgEnable').value = tg.enable ? '1' : '0';
   if ($('tgRx')) $('tgRx').checked = !!tg.rx;
   $('tgPeriod').value = String(tg.period || 0);
-  $('tgLink').value = String(tg.link || 0);
   $('tgEvents').innerHTML = ntEventsHtml('tg', tg.events || 0);
 
   var px = d.proxy || {};
   S.proxyCfg = px;
   S.proxyStatus = st.proxy || {};
-  if ($('tgProxyEnable')) $('tgProxyEnable').value = px.enable ? '1' : '0';
+  if ($('tgProxyMode')) $('tgProxyMode').value = String(px.mode !== undefined ? px.mode : (px.enable ? 1 : 0));
   if ($('tgProxyType')) $('tgProxyType').value = String(px.type || 0);
   if ($('tgProxyTls')) $('tgProxyTls').value = px.tls ? '1' : '0';
   if ($('tgProxyHost')) $('tgProxyHost').value = px.host || '';
@@ -8517,7 +8528,6 @@ function notifyFill(d) {
   $('emTo').value = em.to || '';
   $('emEnable').value = em.enable ? '1' : '0';
   $('emPeriod').value = String(em.period || 0);
-  $('emLink').value = String(em.link || 0);
   $('emEvents').innerHTML = ntEventsHtml('em', em.events || 0);
 
   $('mqHost').value = mq.host || '';
@@ -8528,7 +8538,6 @@ function notifyFill(d) {
   $('mqBase').value = mq.base || 'tcalldash';
   $('mqEnable').value = mq.enable ? '1' : '0';
   $('mqPeriod').value = mq.period_s || 0;
-  $('mqLink').value = String(mq.link || 0);
   $('mqEvents').innerHTML = ntEventsHtml('mq', mq.events || 0);
 
   /* Пороги температуры общие для всех каналов — показываем во всех карточках. */
@@ -8593,25 +8602,25 @@ function bindNotify() {
 function notifySave() {
   var cfg = {
     tg: {
-      enable: Number($('tgEnable').value), rx: $('tgRx').checked ? 1 : 0, link: Number($('tgLink').value),
+      enable: Number($('tgEnable').value), rx: $('tgRx').checked ? 1 : 0,
       period: Number($('tgPeriod').value), events: ntMask('tg'),
       token: $('tgToken').value.trim(), chat: $('tgChat').value.trim()
     },
     proxy: {
-      enable: Number($('tgProxyEnable').value), type: Number($('tgProxyType').value),
+      mode: Number($('tgProxyMode').value), type: Number($('tgProxyType').value),
       tls: Number($('tgProxyTls').value), host: $('tgProxyHost').value.trim(),
       port: Number($('tgProxyPort').value) || 0,
       user: $('tgProxyUser').value.trim(), pass: $('tgProxyPass').value
     },
     em: {
-      enable: Number($('emEnable').value), link: Number($('emLink').value),
+      enable: Number($('emEnable').value),
       period: Number($('emPeriod').value), events: ntMask('em'),
       host: $('emHost').value.trim(), port: Number($('emPort').value) || 465,
       user: $('emUser').value.trim(), pass: $('emPass').value,
       from: $('emFrom').value.trim(), to: $('emTo').value.trim()
     },
     mq: {
-      enable: Number($('mqEnable').value), link: Number($('mqLink').value),
+      enable: Number($('mqEnable').value),
       events: ntMask('mq'), period_s: Number($('mqPeriod').value) || 0,
       host: $('mqHost').value.trim(), port: Number($('mqPort').value) || 1883,
       user: $('mqUser').value.trim(), pass: $('mqPass').value,
@@ -8654,7 +8663,7 @@ function notifyProxyTest() {
   var btn = $('tgProxyTest');
   if (btn) btn.disabled = true;
   S.proxyCfg = {
-    enable: Number($('tgProxyEnable').value), type: Number($('tgProxyType').value),
+    mode: Number($('tgProxyMode').value), type: Number($('tgProxyType').value),
     tls: Number($('tgProxyTls').value), host: $('tgProxyHost').value.trim(),
     port: Number($('tgProxyPort').value) || 0, user: $('tgProxyUser').value.trim(),
     pass: $('tgProxyPass').value

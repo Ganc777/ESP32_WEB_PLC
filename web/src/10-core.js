@@ -378,22 +378,26 @@ var NET_GLOBE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
   '<path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/></svg>';
 
 function applyInternetMarker() {
-  var texts = [$('chipWifiText'), $('chipSimText')];
-  texts.forEach(function (el) {
+  var dots = [$('chipWifiDot'), $('chipSimDot')];
+  dots.forEach(function (el) {
     if (!el) return;
     el.querySelectorAll('.net-globe').forEach(function (g) { g.remove(); });
+    el.classList.remove('has-globe');
+  });
+  /* Убираем и старую позицию «после полосок», если страница пришла из кэша. */
+  [$('chipWifiText'), $('chipSimText')].forEach(function (el) {
+    if (el) el.querySelectorAll('.net-globe').forEach(function (g) { g.remove(); });
   });
   var primary = S.primaryNet || 'none';
-  var target = primary === 'wifi' ? $('chipWifiText') : (primary === 'gprs' ? $('chipSimText') : null);
-  if (!target) return;
-  var sig = target.querySelector('.signal');
-  if (!sig) return;
+  var dot = primary === 'wifi' ? $('chipWifiDot') : (primary === 'gprs' ? $('chipSimDot') : null);
+  if (!dot) return;
   var globe = document.createElement('span');
   globe.className = 'net-globe';
   globe.title = primary === 'wifi' ? 'Интернет: основной канал — Wi-Fi'
                                    : 'Интернет: основной канал — GPRS (PPP)';
   globe.innerHTML = NET_GLOBE_SVG;
-  sig.insertAdjacentElement('afterend', globe);
+  dot.appendChild(globe);
+  dot.classList.add('has-globe');
 }
 
 function pollWifi() {

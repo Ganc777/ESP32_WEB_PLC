@@ -35,7 +35,6 @@ EXT_RAM_BSS_ATTR static char s_rxbuf[TG_RX_BUF];
 /* Состояние опроса (только одна задача — notify_task). */
 static bool     s_seen_init;
 static uint8_t  s_seen_rx;
-static uint8_t  s_seen_link;
 static char     s_seen_token[96];
 static char     s_seen_chat[24];
 static tg_proxy_cfg_t s_seen_proxy;
@@ -88,7 +87,7 @@ static bool tg_get_updates(const char *token, long long offset, int timeout_s, i
     }
     s_rxbuf[0] = '\0';
     tg_acc_t acc = { s_rxbuf, sizeof(s_rxbuf), 0 };
-    if (px && px->enabled) {
+    if (px && px->mode != TG_PROXY_OFF) {
         char path[520];
         const int pn = snprintf(path, sizeof(path),
                                 "/bot%s/getUpdates?offset=%lld&timeout=%d&limit=1",
@@ -150,7 +149,7 @@ static bool tg_post_json(const char *token, const char *method, const char *json
     char rbuf[256];
     rbuf[0] = '\0';
     tg_acc_t acc = { rbuf, sizeof(rbuf), 0 };
-    if (px && px->enabled) {
+    if (px && px->mode != TG_PROXY_OFF) {
         char path[300];
         const int pn = snprintf(path, sizeof(path), "/bot%s/%s", token, method);
         if (pn <= 0 || (size_t)pn >= sizeof(path)) {
@@ -302,7 +301,8 @@ static bool tg_chat_matches(const char *configured, cJSON *chat)
     return (long long)cJSON_GetNumberValue(jid) == want;
 }
 
-static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *token, const struct ifreq *ifr)
+static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *token,
+                              const struct ifreq *ifr, const tg_proxy_cfg_t *px)
 {
     cJSON *chat = cJSON_GetObjectItem(msg, "chat");
     if (!cJSON_IsObject(chat) || !tg_chat_matches(c->tg_chat, chat)) {
@@ -318,7 +318,7 @@ static void tg_handle_message(const notify_cfg_t *c, cJSON *msg, const char *tok
         cJSON *jid = cJSON_GetObjectItem(chat, "id");
         char chatid[40];
         snprintf(chatid, sizeof(chatid), "%.0f", cJSON_GetNumberValue(jid));
-        tg_send_keyboard(token, chatid, ifr, &c->tg_proxy);
+        tg_send_keyboard(token, chatid, ifr, px);
         return;
     }
     const int action = tg_action_from_text(low);
@@ -369,12 +369,11 @@ void tg_remote_poll(const notify_cfg_t *c)
     if (!c) {
         return;
     }
-    if (!s_seen_init || c->tg_rx != s_seen_rx || c->tg_link != s_seen_link ||
+    if (!s_seen_init || c->tg_rx != s_seen_rx ||
         strcmp(c->tg_token, s_seen_token) != 0 || strcmp(c->tg_chat, s_seen_chat) != 0 ||
         memcmp(&c->tg_proxy, &s_seen_proxy, sizeof(s_seen_proxy)) != 0) {
         s_seen_init = true;
         s_seen_rx = c->tg_rx;
-        s_seen_link = c->tg_link;
         snprintf(s_seen_token, sizeof(s_seen_token), "%s", c->tg_token);
         snprintf(s_seen_chat, sizeof(s_seen_chat), "%s", c->tg_chat);
         s_seen_proxy = c->tg_proxy;
@@ -391,21 +390,16 @@ void tg_remote_poll(const notify_cfg_t *c)
     wifi_get_stats(&w);
     struct ifreq ifr;
     bool use_ppp = false;
-    if (c->tg_link == NOTE_LINK_GPRS) {
+    if (!w.connected) {
         if (!tg_ppp_ifreq(&ifr)) {
             s_online = false;
             return;
         }
         use_ppp = true;
-    } else if (w.connected) {
-        use_ppp = false;
-    } else if (c->tg_link == NOTE_LINK_WIFI_GPRS && tg_ppp_ifreq(&ifr)) {
-        use_ppp = true;
-    } else {
-        s_online = false;
-        return;
     }
     const struct ifreq *ifr_p = use_ppp ? &ifr : NULL;
+    const tg_proxy_cfg_t *px = tg_proxy_applies(&c->tg_proxy, use_ppp)
+        ? &c->tg_proxy : NULL;
     const int64_t now = esp_timer_get_time() / 1000LL;
     if (now < s_next_ms) {
         return;
@@ -415,7 +409,7 @@ void tg_remote_poll(const notify_cfg_t *c)
     if (s_skip) {
         /* offset=-1 отдаёт только последний update: запоминаем его id и
          * начинаем со следующего, ничего не выполняя (backlog не исполняется). */
-        if (!tg_get_updates(c->tg_token, -1, 0, &code, ifr_p, &c->tg_proxy)) {
+        if (!tg_get_updates(c->tg_token, -1, 0, &code, ifr_p, px)) {
             s_online = false;
             tg_log_err_throttled("getUpdates(skip) failed", code);
             s_next_ms = esp_timer_get_time() / 1000LL + 3000;
@@ -452,7 +446,7 @@ void tg_remote_poll(const notify_cfg_t *c)
         return;
     }
 
-    if (!tg_get_updates(c->tg_token, s_offset, 0, &code, ifr_p, &c->tg_proxy)) {
+    if (!tg_get_updates(c->tg_token, s_offset, 0, &code, ifr_p, px)) {
         s_online = false;
         tg_log_err_throttled("getUpdates failed", code);
         s_next_ms = esp_timer_get_time() / 1000LL + 3000;
@@ -483,7 +477,7 @@ void tg_remote_poll(const notify_cfg_t *c)
             }
             cJSON *msg = cJSON_GetObjectItem(u, "message");
             if (cJSON_IsObject(msg)) {
-                tg_handle_message(c, msg, c->tg_token, ifr_p);
+                tg_handle_message(c, msg, c->tg_token, ifr_p, px);
             }
             s_offset = uid + 1;
         }

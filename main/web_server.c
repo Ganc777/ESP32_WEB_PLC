@@ -619,7 +619,7 @@ static esp_err_t notify_get(httpd_req_t *req)
     int n = 0;
     n += snprintf(body + n, sizeof(body) - (size_t)n,
         "{\"tg\":{\"enable\":%u,\"rx\":%u,\"link\":%u,\"period\":%u,\"events\":%u,\"token\":\"%s\",\"chat\":\"%s\"},"
-        "\"proxy\":{\"enable\":%u,\"type\":%u,\"tls\":%u,\"host\":\"%s\",\"port\":%u,"
+        "\"proxy\":{\"mode\":%u,\"type\":%u,\"tls\":%u,\"host\":\"%s\",\"port\":%u,"
         "\"user\":\"%s\",\"pass\":\"%s\"},"
         "\"em\":{\"enable\":%u,\"link\":%u,\"period\":%u,\"events\":%u,\"host\":\"%s\",\"port\":%u,"
         "\"user\":\"%s\",\"pass\":\"%s\",\"from\":\"%s\",\"to\":\"%s\"},"
@@ -628,7 +628,7 @@ static esp_err_t notify_get(httpd_req_t *req)
         "\"temp\":{\"high\":%u,\"low\":%u},",
         (unsigned)c.tg_enable, (unsigned)c.tg_rx, (unsigned)c.tg_link, (unsigned)c.tg_period, (unsigned)c.tg_events,
         c.tg_token, c.tg_chat,
-        (unsigned)c.tg_proxy.enabled, (unsigned)c.tg_proxy.type, (unsigned)c.tg_proxy.tls,
+        (unsigned)c.tg_proxy.mode, (unsigned)c.tg_proxy.type, (unsigned)c.tg_proxy.tls,
         pxhost, (unsigned)c.tg_proxy.port, pxuser, pxpass,
         (unsigned)c.em_enable, (unsigned)c.em_link, (unsigned)c.em_period, (unsigned)c.em_events,
         c.em_host, (unsigned)c.em_port, c.em_user, c.em_pass, c.em_from, c.em_to,
@@ -680,7 +680,15 @@ static esp_err_t notify_post(httpd_req_t *req)
         }
     }
     if ((o = cJSON_GetObjectItem(root, "proxy"))) {
-        c.tg_proxy.enabled = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "enable"));
+        cJSON *pm = cJSON_GetObjectItem(o, "mode");
+        if (cJSON_IsNumber(pm)) {
+            c.tg_proxy.mode = (uint8_t)pm->valuedouble;
+        } else {
+            cJSON *pe = cJSON_GetObjectItem(o, "enable");
+            if (cJSON_IsNumber(pe)) {
+                c.tg_proxy.mode = pe->valuedouble ? TG_PROXY_BOTH : TG_PROXY_OFF;
+            }
+        }
         c.tg_proxy.type = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "type"));
         c.tg_proxy.tls = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "tls"));
         c.tg_proxy.port = (uint16_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "port"));

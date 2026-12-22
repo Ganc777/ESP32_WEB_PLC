@@ -43,7 +43,7 @@
   };
   var NOTIFY = {
     tg: { enable: 0, link: 0, period: 0, events: 0, token: '', chat: '' },
-    proxy: { enable: 0, type: 0, tls: 0, host: '', port: 1080, user: '', pass: '' },
+    proxy: { mode: 0, type: 0, tls: 0, host: '', port: 1080, user: '', pass: '' },
     em: { enable: 0, link: 0, period: 0, events: 0, host: '', port: 465,
           user: '', pass: '', from: '', to: '' },
     mq: { enable: 0, link: 0, events: 0, period_s: 60, host: '', port: 1883,

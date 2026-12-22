@@ -45,6 +45,23 @@ typedef struct {
 static tg_proxy_state_t s_state;
 static portMUX_TYPE s_state_mux = portMUX_INITIALIZER_UNLOCKED;
 
+bool tg_proxy_applies(const tg_proxy_cfg_t *px, bool over_ppp)
+{
+    if (!px) {
+        return false;
+    }
+    if (px->mode == TG_PROXY_BOTH) {
+        return true;
+    }
+    if (px->mode == TG_PROXY_WIFI_ONLY) {
+        return !over_ppp;
+    }
+    if (px->mode == TG_PROXY_GPRS_ONLY) {
+        return over_ppp;
+    }
+    return false;
+}
+
 static void state_set(uint8_t state, const char *text, bool ok)
 {
     taskENTER_CRITICAL(&s_state_mux);
@@ -74,7 +91,7 @@ void tg_proxy_status_config(const tg_proxy_cfg_t *px)
 {
     taskENTER_CRITICAL(&s_state_mux);
     memset(&s_state, 0, sizeof(s_state));
-    if (!px || !px->enabled) {
+    if (!px || px->mode == TG_PROXY_OFF) {
         s_state.state = 0;
         snprintf(s_state.text, sizeof(s_state.text), "Выключен");
     } else if (!px->host[0] || !px->port) {
@@ -621,7 +638,7 @@ static tg_conn_t *conn_new(int timeout_ms)
 static tg_conn_t *tunnel_open(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
                              int timeout_ms, char *err, size_t err_cap)
 {
-    if (!px || !px->enabled || !px->host[0] || !px->port) {
+    if (!px || px->mode == TG_PROXY_OFF || !px->host[0] || !px->port) {
         error_set(err, err_cap, "прокси не настроен");
         return NULL;
     }
@@ -864,7 +881,7 @@ static int http_exchange(tg_conn_t *c, const char *path, bool post, const char *
 static void note_result(const tg_proxy_cfg_t *px, bool ok, uint32_t ms,
                         const char *detail)
 {
-    if (!px || !px->enabled) {
+    if (!px || px->mode == TG_PROXY_OFF) {
         return;
     }
     char text[120];

@@ -22,6 +22,7 @@
   --danger-soft: #fdecec;
   --rose: #c04a78;
   --rose-soft: #fbeaf1;
+  --card-gap: 8px;
   --radius: 10px;
   --radius-sm: 7px;
   --shadow: 0 1px 2px rgba(20, 35, 60, .06), 0 6px 18px rgba(20, 35, 60, .05);
@@ -210,13 +211,13 @@ a:hover { text-decoration: underline; }
 .sidebar.collapsed .nav-toggle { justify-content: center; padding: 9px 0; }
 .sidebar.collapsed .foot { padding: 8px 0; }
 
-main { flex: 1; min-width: 0; padding: 8px 14px 16px; max-width: 1560px; }
+main { flex: 1; min-width: 0; padding: var(--card-gap); max-width: 1560px; }
 
 .view { display: none; }
 .view.active { display: block; }
 
 /* ---------- cards ---------- */
-.grid { display: grid; gap: 10px; }
+.grid { display: grid; gap: var(--card-gap); }
 .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(162px, 1fr)); }
 .grid.two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
 /* Exactly two columns even with a single child: auto-fit would stretch the
@@ -233,8 +234,11 @@ main { flex: 1; min-width: 0; padding: 8px 14px 16px; max-width: 1560px; }
   padding: 8px 11px;
   min-width: 0;
 }
-.card + .card { margin-top: 8px; }
+.card + .card { margin-top: var(--card-gap); }
 .grid > .card + .card { margin-top: 0; }
+/* Один и тот же зазор между всеми прямыми детьми страницы: сетками и
+ * отдельными карточками. Внутри сеток его задаёт .grid. */
+.view > * + * { margin-top: var(--card-gap); }
 
 /* Traffic light stays pinned while the lists below scroll. */
 .card.slim { padding: 6px 10px; }
@@ -327,7 +331,7 @@ main { flex: 1; min-width: 0; padding: 8px 14px 16px; max-width: 1560px; }
 /* Devices page: the traffic light is pinned to the top of the viewport, the two
  * cards below scroll on the page and each keeps its own internal scrolling. */
 #view-bluetooth > .card.slim {
-  position: sticky; top: 60px; z-index: 6;   /* just below the sticky top bar */
+  position: sticky; top: calc(60px + var(--card-gap)); z-index: 6;   /* below the fixed top bar + gap */
   background: var(--surface);
   box-shadow: 0 6px 16px rgba(15, 25, 40, .10);
 }
@@ -658,9 +662,9 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 #logicEditTitle { text-transform: none; letter-spacing: 0; }
 /* Страница «Логика» занимает высоту окна: холст тянется до низа, а нижняя
  * панель параметров (когда блок выделен) забирает свою высоту. */
-#view-logic.active { display: flex; flex-direction: column; height: calc(100vh - 84px); }
+#view-logic.active { display: flex; flex-direction: column; height: calc(100vh - 76px); }
 #view-logic > .card.slim { flex: 0 0 auto; }
-#view-logic > .card.lg-main { flex: 1 1 auto; min-height: 0; margin-top: 0; }
+#view-logic > .card.lg-main { flex: 1 1 auto; min-height: 0; }
 #view-logic > .card.lg-edit { flex: 0 0 auto; }
 .lg-main { display: flex; align-items: stretch; gap: 10px; }
 .lg-palette {
@@ -716,7 +720,7 @@ body.lg-fs .sidebar, body.lg-fs .topbar { display: none; }
 body.lg-fs { padding-top: 0; }
 body.lg-fs .layout { display: block; }
 body.lg-fs main { max-width: none; }
-body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main 8+16 */
+body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main 8+8 */
 .lg-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 .lg-svg path.wire { fill: none; stroke: #3b82f6; stroke-width: 2; opacity: .5; pointer-events: none; }
 .lg-svg path.wire-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
@@ -853,7 +857,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
   .sidebar .group, .sidebar .foot { display: none; }
   .nav-item { width: auto; white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; }
   .nav-item.active { border-left: 0; border-bottom-color: var(--accent); }
-  main { padding: 14px 14px 32px; }
+  main { padding: var(--card-gap); }
   /* На мобильных игнорируем свёрнутое состояние: меню — горизонтальная лента с подписями */
   .sidebar.collapsed { width: auto; flex: 0 0 auto; }
   .sidebar.collapsed .nav-label,
@@ -1150,11 +1154,16 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
 *::-webkit-scrollbar-corner { background: transparent; }
 *::-webkit-scrollbar-track-piece { background: transparent; border: 0; }
 
-/* Голубой глобус основного интернет-канала в плашке Wi-Fi/модема. */
-.chip .net-globe {
-  display: inline-flex; align-items: center; justify-content: center;
-  margin-left: -3px; color: var(--accent); vertical-align: -2px;
+/* Голубой глобус основного интернет-канала: вместо зелёной точки (поверх
+ * неё) в плашке Wi-Fi или модема. */
+.chip .dot.has-globe {
+  width: 14px; height: 14px; display: inline-flex; align-items: center;
+  justify-content: center; position: relative; background: transparent;
 }
-.chip .net-globe svg { width: 14px; height: 14px; display: block; }
+.chip .dot.has-globe .net-globe {
+  position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; color: var(--accent);
+}
+.chip .dot.has-globe .net-globe svg { width: 14px; height: 14px; display: block; }
 </style>
 </head>

@@ -78,10 +78,12 @@ function renderTgProxyStatus() {
   if (!el) return;
   var px = S.proxyCfg || {};
   var pst = S.proxyStatus || {};
-  if (!px.enable) {
+  var mode = Number(px.mode || 0);
+  if (!mode) {
     el.innerHTML = 'Прокси: <b>выключен</b> — Telegram идёт напрямую';
     return;
   }
+  var modeName = mode === 1 ? 'оба канала' : (mode === 2 ? 'только Wi-Fi' : (mode === 3 ? 'только GPRS' : ''));
   var label = (pst.text && pst.text !== 'Выключен' && pst.text !== 'Настроен, не проверен')
     ? pst.text
     : 'настроен, не проверен';
@@ -90,7 +92,7 @@ function renderTgProxyStatus() {
   } else if (Number(pst.state) === 1) {
     label = tgProxyTypeName(px.type, px.tls) + ' → ' + px.host + ':' + px.port + ' · не проверен';
   }
-  el.innerHTML = 'Прокси: <b>' + esc(label) + '</b>';
+  el.innerHTML = 'Прокси: <b>' + esc(label) + '</b>' + (modeName ? ' · ' + esc(modeName) : '');
 }
 
 /* Заполняет все поля карточек из ответа /api/notify (поля + статусы). */
@@ -101,13 +103,12 @@ function notifyFill(d) {
   $('tgEnable').value = tg.enable ? '1' : '0';
   if ($('tgRx')) $('tgRx').checked = !!tg.rx;
   $('tgPeriod').value = String(tg.period || 0);
-  $('tgLink').value = String(tg.link || 0);
   $('tgEvents').innerHTML = ntEventsHtml('tg', tg.events || 0);
 
   var px = d.proxy || {};
   S.proxyCfg = px;
   S.proxyStatus = st.proxy || {};
-  if ($('tgProxyEnable')) $('tgProxyEnable').value = px.enable ? '1' : '0';
+  if ($('tgProxyMode')) $('tgProxyMode').value = String(px.mode !== undefined ? px.mode : (px.enable ? 1 : 0));
   if ($('tgProxyType')) $('tgProxyType').value = String(px.type || 0);
   if ($('tgProxyTls')) $('tgProxyTls').value = px.tls ? '1' : '0';
   if ($('tgProxyHost')) $('tgProxyHost').value = px.host || '';
@@ -125,7 +126,6 @@ function notifyFill(d) {
   $('emTo').value = em.to || '';
   $('emEnable').value = em.enable ? '1' : '0';
   $('emPeriod').value = String(em.period || 0);
-  $('emLink').value = String(em.link || 0);
   $('emEvents').innerHTML = ntEventsHtml('em', em.events || 0);
 
   $('mqHost').value = mq.host || '';
@@ -136,7 +136,6 @@ function notifyFill(d) {
   $('mqBase').value = mq.base || 'tcalldash';
   $('mqEnable').value = mq.enable ? '1' : '0';
   $('mqPeriod').value = mq.period_s || 0;
-  $('mqLink').value = String(mq.link || 0);
   $('mqEvents').innerHTML = ntEventsHtml('mq', mq.events || 0);
 
   /* Пороги температуры общие для всех каналов — показываем во всех карточках. */
@@ -201,25 +200,25 @@ function bindNotify() {
 function notifySave() {
   var cfg = {
     tg: {
-      enable: Number($('tgEnable').value), rx: $('tgRx').checked ? 1 : 0, link: Number($('tgLink').value),
+      enable: Number($('tgEnable').value), rx: $('tgRx').checked ? 1 : 0,
       period: Number($('tgPeriod').value), events: ntMask('tg'),
       token: $('tgToken').value.trim(), chat: $('tgChat').value.trim()
     },
     proxy: {
-      enable: Number($('tgProxyEnable').value), type: Number($('tgProxyType').value),
+      mode: Number($('tgProxyMode').value), type: Number($('tgProxyType').value),
       tls: Number($('tgProxyTls').value), host: $('tgProxyHost').value.trim(),
       port: Number($('tgProxyPort').value) || 0,
       user: $('tgProxyUser').value.trim(), pass: $('tgProxyPass').value
     },
     em: {
-      enable: Number($('emEnable').value), link: Number($('emLink').value),
+      enable: Number($('emEnable').value),
       period: Number($('emPeriod').value), events: ntMask('em'),
       host: $('emHost').value.trim(), port: Number($('emPort').value) || 465,
       user: $('emUser').value.trim(), pass: $('emPass').value,
       from: $('emFrom').value.trim(), to: $('emTo').value.trim()
     },
     mq: {
-      enable: Number($('mqEnable').value), link: Number($('mqLink').value),
+      enable: Number($('mqEnable').value),
       events: ntMask('mq'), period_s: Number($('mqPeriod').value) || 0,
       host: $('mqHost').value.trim(), port: Number($('mqPort').value) || 1883,
       user: $('mqUser').value.trim(), pass: $('mqPass').value,
@@ -262,7 +261,7 @@ function notifyProxyTest() {
   var btn = $('tgProxyTest');
   if (btn) btn.disabled = true;
   S.proxyCfg = {
-    enable: Number($('tgProxyEnable').value), type: Number($('tgProxyType').value),
+    mode: Number($('tgProxyMode').value), type: Number($('tgProxyType').value),
     tls: Number($('tgProxyTls').value), host: $('tgProxyHost').value.trim(),
     port: Number($('tgProxyPort').value) || 0, user: $('tgProxyUser').value.trim(),
     pass: $('tgProxyPass').value

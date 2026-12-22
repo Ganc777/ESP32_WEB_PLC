@@ -14,9 +14,13 @@ struct ifreq;
 
 #define TG_PROXY_SOCKS5        0
 #define TG_PROXY_HTTP_CONNECT  1
+#define TG_PROXY_OFF           0   /* прокси не используется */
+#define TG_PROXY_BOTH          1   /* прокси в обоих каналах (Wi-Fi и PPP) */
+#define TG_PROXY_WIFI_ONLY     2   /* прокси только в Wi-Fi */
+#define TG_PROXY_GPRS_ONLY     3   /* прокси только в GPRS/PPP */
 
 typedef struct {
-    uint8_t  enabled;
+    uint8_t  mode;       /* TG_PROXY_OFF / BOTH / WIFI_ONLY / GPRS_ONLY */
     uint8_t  type;       /* TG_PROXY_SOCKS5 / TG_PROXY_HTTP_CONNECT */
     uint8_t  tls;        /* TLS до прокси (1081 / 3129) */
     uint16_t port;
@@ -32,6 +36,9 @@ typedef struct {
     uint32_t fail;
     uint32_t ms;
 } tg_proxy_state_t;
+
+/* Нужно ли использовать прокси для текущего канала (over_ppp=true — GPRS/PPP). */
+bool tg_proxy_applies(const tg_proxy_cfg_t *px, bool over_ppp);
 
 /* Результат последнего обращения к прокси (для карточки Telegram). */
 void tg_proxy_get_state(tg_proxy_state_t *out);

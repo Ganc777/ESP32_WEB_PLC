@@ -133,6 +133,7 @@ static void cfg_defaults(notify_cfg_t *c)
 
 static void proxy_normalize(tg_proxy_cfg_t *p)
 {
+    if (p->mode > TG_PROXY_GPRS_ONLY) p->mode = TG_PROXY_OFF;
     if (p->type > TG_PROXY_HTTP_CONNECT) p->type = TG_PROXY_SOCKS5;
     if (p->tls > 1) p->tls = 0;
     if (p->port == 0 && p->host[0]) {
@@ -168,7 +169,13 @@ static void cfg_load(void)
         size_t len = sizeof(c.tg_token);
         nvs_get_str(h, "tg_tok", c.tg_token, &len);
         len = sizeof(c.tg_chat);    nvs_get_str(h, "tg_chat", c.tg_chat, &len);
-        nvs_get_u8(h, "px_en", &c.tg_proxy.enabled);
+        uint8_t pxmode = 0, pxen = 0;
+        if (nvs_get_u8(h, "px_mode", &pxmode) == ESP_OK) {
+            c.tg_proxy.mode = pxmode;
+        } else if (nvs_get_u8(h, "px_en", &pxen) == ESP_OK && pxen) {
+            /* Совместимость с 3.2.0: старое «да» = «оба канала». */
+            c.tg_proxy.mode = TG_PROXY_BOTH;
+        }
         nvs_get_u8(h, "px_type", &c.tg_proxy.type);
         nvs_get_u8(h, "px_tls", &c.tg_proxy.tls);
         nvs_get_u16(h, "px_port", &c.tg_proxy.port);
@@ -190,7 +197,6 @@ static void cfg_load(void)
     /* Подстраховка от мусора в NVS: интерфейс и период — только допустимые. */
     if (c.tg_link > NOTE_LINK_GPRS) c.tg_link = NOTE_LINK_WIFI;
     if (c.tg_rx > 1) c.tg_rx = 1;
-    if (c.tg_proxy.enabled > 1) c.tg_proxy.enabled = 0;
     proxy_normalize(&c.tg_proxy);
     if (c.em_link > NOTE_LINK_GPRS) c.em_link = NOTE_LINK_WIFI;
     if (c.mq_link > NOTE_LINK_GPRS) c.mq_link = NOTE_LINK_WIFI;
@@ -222,7 +228,8 @@ static esp_err_t cfg_save(const notify_cfg_t *c)
     nvs_set_u8(h, "tg_link", c->tg_link);
     nvs_set_u8(h, "tg_per", c->tg_period);
     nvs_set_u16(h, "tg_ev", c->tg_events);
-    nvs_set_u8(h, "px_en", c->tg_proxy.enabled);
+    nvs_set_u8(h, "px_mode", c->tg_proxy.mode);
+    nvs_set_u8(h, "px_en", c->tg_proxy.mode != TG_PROXY_OFF ? 1 : 0);
     nvs_set_u8(h, "px_type", c->tg_proxy.type);
     nvs_set_u8(h, "px_tls", c->tg_proxy.tls);
     nvs_set_u16(h, "px_port", c->tg_proxy.port);
@@ -277,7 +284,6 @@ esp_err_t notify_set_cfg(const notify_cfg_t *cfg)
     /* Нормализация (защита от «кривых» значений из UI). */
     if (c.tg_link > NOTE_LINK_GPRS) c.tg_link = NOTE_LINK_WIFI;
     if (c.tg_rx > 1) c.tg_rx = 1;
-    if (c.tg_proxy.enabled > 1) c.tg_proxy.enabled = 0;
     proxy_normalize(&c.tg_proxy);
     if (c.em_link > NOTE_LINK_GPRS) c.em_link = NOTE_LINK_WIFI;
     if (c.mq_link > NOTE_LINK_GPRS) c.mq_link = NOTE_LINK_WIFI;
@@ -660,7 +666,7 @@ static bool tg_http(const notify_cfg_t *c, const char *text, char *err, size_t c
         snprintf(err, cap, "текст не поместился в JSON");
         return false;
     }
-    if (c->tg_proxy.enabled) {
+    if (tg_proxy_applies(&c->tg_proxy, ifr != NULL)) {
         char path[256];
         const int pn = snprintf(path, sizeof(path), "/bot%s/sendMessage", token);
         if (pn <= 0 || (size_t)pn >= sizeof(path)) {
@@ -978,7 +984,8 @@ static size_t mq_remaining(uint8_t *b, size_t pos, size_t len)
     return pos;
 }
 
-static bool mq_tcp(const notify_cfg_t *c, const char *topic, const char *payload, bool retain, char *err, size_t cap)
+static bool mq_tcp(const notify_cfg_t *c, const char *topic, const char *payload, bool retain,
+                   const struct ifreq *ifr, char *err, size_t cap)
 {
     if (!c->mq_host[0]) {
         snprintf(err, cap, "не задан брокер");
@@ -1002,6 +1009,13 @@ static bool mq_tcp(const notify_cfg_t *c, const char *topic, const char *payload
     if (fd < 0) {
         snprintf(err, cap, "сокет не создан");
         return false;
+    }
+    if (ifr) {
+        if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, ifr, sizeof(*ifr)) != 0) {
+            close(fd);
+            snprintf(err, cap, "MQTT: не удалось привязать сокет к PPP");
+            return false;
+        }
     }
     struct timeval tv = { .tv_sec = 6, .tv_usec = 0 };
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
@@ -1133,54 +1147,36 @@ static bool notify_ppp_ifreq(struct ifreq *ifr)
     ifr->ifr_name[sizeof(ifr->ifr_name) - 1] = '\0';
     return true;
 }
-/* --- Общий отправщик: выбирает интерфейс по настройке канала. */
+/* --- Общий отправщик: у всех каналов один приоритет — Wi-Fi, а при его
+ * отсутствии PPP (GPRS). Индивидуальных «только Wi-Fi/GPRS» больше нет. */
 static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, const char *html, char *err, size_t cap)
 {
-    const uint8_t link = ch == NOTIFY_CH_TG ? c->tg_link : (ch == NOTIFY_CH_EM ? c->em_link : c->mq_link);
-    bool ok = false;
     /* В Telegram — заголовок события и блок состояния (в почту заголовок
      * уходит темой письма, а тело — HTML-строками). */
     EXT_RAM_BSS_ATTR static char full[NOTIFY_MSG_MAX + 256];
     if (ch == NOTIFY_CH_TG) {
         snprintf(full, sizeof(full), "%s\n\n%s", subject, html);
     }
-    if (link != NOTE_LINK_GPRS) {
-        /* Сначала Wi-Fi — только если он действительно есть. Без этой проверки
-         * при default netif=PPP «Только Wi-Fi» незаметно ушёл бы через GPRS. */
-        wifi_stats_t w;
-        wifi_get_stats(&w);
-        if (w.connected) {
-            if (ch == NOTIFY_CH_TG) {
-                ok = tg_http(c, full, err, cap, NULL);
-            } else if (ch == NOTIFY_CH_EM) {
-                ok = em_smtp(c, subject, html, err, cap, NULL);
-            } else {
-                ok = mq_tcp(c, c->mq_base[0] ? c->mq_base : "tcalldash", html, true, err, cap);
-            }
-            if (ok || link == NOTE_LINK_WIFI) {
-                return ok;
-            }
-        } else if (link == NOTE_LINK_WIFI) {
-            snprintf(err, cap, "Wi-Fi нет связи");
+    wifi_stats_t w;
+    wifi_get_stats(&w);
+    struct ifreq ifr;
+    const struct ifreq *ifr_p = NULL;
+    if (!w.connected) {
+        /* Wi-Fi отсутствует — резервный/common канал PPP. Привязываем сокет,
+         * чтобы даже при ещё живом default netif уйти именно через модем. */
+        if (!notify_ppp_ifreq(&ifr)) {
+            snprintf(err, cap, "Wi-Fi нет связи, GPRS (PPP) не поднят");
             return false;
         }
-    }
-    /* Резерв / только GPRS: PPPoS поверх CMUX DLCI1, сокет привязан к PPP netif. */
-    if (ch == NOTIFY_CH_MQ) {
-        snprintf(err, cap, "GPRS-резерв для MQTT пока не реализован");
-        return false;
-    }
-    struct ifreq ifr;
-    if (!notify_ppp_ifreq(&ifr)) {
-        snprintf(err, cap, "GPRS (PPP) не поднят");
-        return false;
+        ifr_p = &ifr;
     }
     if (ch == NOTIFY_CH_TG) {
-        ok = tg_http(c, full, err, cap, &ifr);
-    } else {
-        ok = em_smtp(c, subject, html, err, cap, &ifr);
+        return tg_http(c, full, err, cap, ifr_p);
     }
-    return ok;
+    if (ch == NOTIFY_CH_EM) {
+        return em_smtp(c, subject, html, err, cap, ifr_p);
+    }
+    return mq_tcp(c, c->mq_base[0] ? c->mq_base : "tcalldash", html, true, ifr_p, err, cap);
 }
 /* ------------------------------------------------------------- обработчик */
 static void notify_send_one(uint8_t ch, const char *subject, const char *html, bool test)
@@ -1509,7 +1505,7 @@ static void proxy_test_run(void)
     lock();
     c = s_cfg;
     unlock();
-    if (!c.tg_proxy.enabled) {
+    if (c.tg_proxy.mode == TG_PROXY_OFF) {
         tg_proxy_status_error("Прокси выключен");
         return;
     }
@@ -1521,23 +1517,29 @@ static void proxy_test_run(void)
     wifi_get_stats(&w);
     struct ifreq ifr;
     const struct ifreq *ifr_p = NULL;
-    if (c.tg_link == NOTE_LINK_GPRS) {
+    if (c.tg_proxy.mode == TG_PROXY_GPRS_ONLY) {
+        /* «Только GPRS» проверяем именно через PPP — даже если Wi-Fi сейчас
+         * есть; иначе кнопка проверяла бы не тот путь, где прокси работает. */
         if (!notify_ppp_ifreq(&ifr)) {
             tg_proxy_status_error("GPRS (PPP) не поднят");
             return;
         }
         ifr_p = &ifr;
-    } else if (!w.connected) {
-        if (c.tg_link == NOTE_LINK_WIFI_GPRS && notify_ppp_ifreq(&ifr)) {
-            ifr_p = &ifr;
-        } else {
+    } else if (c.tg_proxy.mode == TG_PROXY_WIFI_ONLY) {
+        if (!w.connected) {
             tg_proxy_status_error("Wi-Fi нет связи");
             return;
         }
+    } else if (!w.connected) {
+        if (!notify_ppp_ifreq(&ifr)) {
+            tg_proxy_status_error("Wi-Fi нет, GPRS (PPP) не поднят");
+            return;
+        }
+        ifr_p = &ifr;
     }
     char err[96] = "";
     uint32_t ms = 0;
-    if (tg_proxy_probe(&c.tg_proxy, ifr_p, 20000, err, sizeof(err), &ms)) {
+    if (tg_proxy_probe(&c.tg_proxy, ifr_p, 45000, err, sizeof(err), &ms)) {
         ESP_LOGI(TAG, "proxy test OK: %lu ms", (unsigned long)ms);
     } else {
         ESP_LOGW(TAG, "proxy test failed: %s", err);
@@ -1550,7 +1552,7 @@ esp_err_t notify_proxy_test(void)
     lock();
     c = s_cfg;
     unlock();
-    if (!c.tg_proxy.enabled) {
+    if (c.tg_proxy.mode == TG_PROXY_OFF) {
         return ESP_ERR_INVALID_STATE;
     }
     if (!c.tg_proxy.host[0] || !c.tg_proxy.port) {
@@ -1617,8 +1619,17 @@ static void notify_task(void *arg)
         }
         wifi_stats_t mqw;
         wifi_get_stats(&mqw);
-        if (c.mq_enable && c.mq_period_s > 0 && c.mq_host[0] &&
-            c.mq_link != NOTE_LINK_GPRS && mqw.connected) {
+        struct ifreq mqifr;
+        const struct ifreq *mqifr_p = NULL;
+        bool mqchan = true;
+        if (!mqw.connected) {
+            if (notify_ppp_ifreq(&mqifr)) {
+                mqifr_p = &mqifr;
+            } else {
+                mqchan = false;
+            }
+        }
+        if (c.mq_enable && c.mq_period_s > 0 && c.mq_host[0] && mqchan) {
             if (next_mq_status == 0) {
                 next_mq_status = now + 3000;
             }
@@ -1649,7 +1660,8 @@ static void notify_task(void *arg)
                          CFG_FW_VERSION, (unsigned long)++mq_seq);
                 (void)body;
                 char err[96];
-                if (mq_tcp(&c, c.mq_base[0] ? c.mq_base : "tcalldash", json, true, err, sizeof(err))) {
+                if (mq_tcp(&c, c.mq_base[0] ? c.mq_base : "tcalldash", json, true,
+                           mqifr_p, err, sizeof(err))) {
                     lock(); s_st[NOTIFY_CH_MQ].sent++; unlock();
                 } else {
                     lock();
