@@ -102,12 +102,6 @@ uint8_t settings_gprs_auto(void);
 esp_err_t settings_set_gprs_auto(uint8_t on);
 uint8_t settings_time_source(void);   /* 0=NTP, 1=NITZ, 2=both (NTP priority) */
 esp_err_t settings_set_time_source(uint8_t src);
-void settings_http_time(char *out, size_t cap);
-esp_err_t settings_set_http_time(const char *url);
-void settings_speed_url(char *out, size_t cap);
-esp_err_t settings_set_speed_url(const char *url);
-uint16_t settings_gprs_check_min(void);
-esp_err_t settings_set_gprs_check_min(uint16_t min);
 uint16_t settings_wire_loop_r(void);
 esp_err_t settings_set_wire_loop_r(uint16_t r);
 void settings_inputs(sysdash_inputs_t *out);

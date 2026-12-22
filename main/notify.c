@@ -1063,16 +1063,24 @@ static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, co
         snprintf(full, sizeof(full), "%s\n\n%s", subject, html);
     }
     if (link != NOTE_LINK_GPRS) {
-        /* Сначала Wi-Fi (обычный default netif). */
-        if (ch == NOTIFY_CH_TG) {
-            ok = tg_http(c->tg_token, c->tg_chat, full, err, cap, NULL);
-        } else if (ch == NOTIFY_CH_EM) {
-            ok = em_smtp(c, subject, html, err, cap, NULL);
-        } else {
-            ok = mq_tcp(c, c->mq_base[0] ? c->mq_base : "tcalldash", html, true, err, cap);
-        }
-        if (ok || link == NOTE_LINK_WIFI) {
-            return ok;
+        /* Сначала Wi-Fi — только если он действительно есть. Без этой проверки
+         * при default netif=PPP «Только Wi-Fi» незаметно ушёл бы через GPRS. */
+        wifi_stats_t w;
+        wifi_get_stats(&w);
+        if (w.connected) {
+            if (ch == NOTIFY_CH_TG) {
+                ok = tg_http(c->tg_token, c->tg_chat, full, err, cap, NULL);
+            } else if (ch == NOTIFY_CH_EM) {
+                ok = em_smtp(c, subject, html, err, cap, NULL);
+            } else {
+                ok = mq_tcp(c, c->mq_base[0] ? c->mq_base : "tcalldash", html, true, err, cap);
+            }
+            if (ok || link == NOTE_LINK_WIFI) {
+                return ok;
+            }
+        } else if (link == NOTE_LINK_WIFI) {
+            snprintf(err, cap, "Wi-Fi нет связи");
+            return false;
         }
     }
     /* Резерв / только GPRS: PPPoS поверх CMUX DLCI1, сокет привязан к PPP netif. */
@@ -1444,7 +1452,7 @@ static void notify_task(void *arg)
             wifi_stats_t we;
             wifi_get_stats(&we);
             const int64_t now_em = esp_timer_get_time() / 1000LL;
-            if (!we.connected) {
+            if (!we.connected && !modem_is_gprs_connected()) {
                 s_em_online = false;
                 next_em_probe = 0;
             } else {
@@ -1460,7 +1468,10 @@ static void notify_task(void *arg)
             s_em_online = false;
             next_em_probe = 0;
         }
-        if (c.mq_enable && c.mq_period_s > 0 && c.mq_host[0] && c.mq_link != NOTE_LINK_GPRS) {
+        wifi_stats_t mqw;
+        wifi_get_stats(&mqw);
+        if (c.mq_enable && c.mq_period_s > 0 && c.mq_host[0] &&
+            c.mq_link != NOTE_LINK_GPRS && mqw.connected) {
             if (next_mq_status == 0) {
                 next_mq_status = now + 3000;
             }

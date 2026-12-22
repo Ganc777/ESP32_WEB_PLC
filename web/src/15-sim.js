@@ -12,8 +12,6 @@ var SIM = {
   smsSig: '',
   logSeq: null,
   apnLoaded: false,
-  speedLoaded: false,
-  gprsCheckLoaded: false,
   maskCalls: false,   /* скрыть номера в журнале вызовов звёздочками */
   maskSms: false,     /* скрыть номера отправителей SMS звёздочками */
   lastCalls: [],
@@ -169,8 +167,6 @@ function simEnter() {
   bindSimUI();
   simPoll();
   if (!SIM.apnLoaded) loadSimApn(false);
-  if (!SIM.speedLoaded) loadSimSpeed();
-  if (!SIM.gprsCheckLoaded) loadSimGprsCheck();
   if (!SIM.inputsLoaded) { SIM.inputsLoaded = true; loadSimInputs(); }
   if (!SIM.timer) SIM.timer = setInterval(simPoll, 1000);
 }
@@ -357,17 +353,6 @@ function renderSim(m) {
   simText('simGprsIp', g.ip);
   simText('simGprsAttached', g.attached ? 'да' : 'нет');
   simText('simGprsApnCurrent', g.apn);
-
-  var h = m.http || {};
-  var httpState = Number(h.state) || 0;
-  simPill('simHttpState', h.stateText || '—',
-    httpState === 2 ? 'ok' : (httpState === 3 ? 'bad' : (httpState === 1 ? 'warn' : '')));
-  var speedBig = $('simSpeedKbps');
-  if (speedBig) speedBig.textContent = fmtSpeed(Number(h.kbps) || 0);
-  var meta = $('simSpeedMeta');
-  if (meta) meta.textContent = (h.bytes && h.ms)
-    ? (fmtBytes(h.bytes) + ' за ' + h.ms + ' мс · код ' + (h.code || '—'))
-    : 'скачивается небольшой файл и замеряется время';
 
   /* Журнал AT */
   renderSimLog(m);
@@ -689,34 +674,6 @@ function loadSimApn(showError) {
   });
 }
 
-/* Ссылка проверки скорости хранится в NVS платы (settings_speed_url). */
-function loadSimSpeed() {
-  return fetchJSON('/api/settings/speedurl').then(function (s) {
-    if ($('simSpeedUrl')) $('simSpeedUrl').value = s.url || '';
-    SIM.speedLoaded = true;
-    return s;
-  }).catch(function () {});
-}
-
-/* Период проверки GPRS (AT+SAPBR=2,1) — в NVS платы, по умолчанию 5 мин. */
-function setGprsCheckNote() {
-  var note = $('simGprsCheckNote');
-  if (!note) return;
-  var el = $('simGprsCheck');
-  var min = el ? (parseInt(el.value, 10) || 5) : 5;
-  note.textContent = 'Проверка и переподключение GPRS выполняются автоматически раз в ' +
-    min + ' мин: обрыв не виден снаружи, пока не потребуется передача данных.';
-}
-
-function loadSimGprsCheck() {
-  return fetchJSON('/api/settings/gprs').then(function (g) {
-    if ($('simGprsCheck')) $('simGprsCheck').value = g.checkMin || 5;
-    setGprsCheckNote();
-    SIM.gprsCheckLoaded = true;
-    return g;
-  }).catch(function () {});
-}
-
 function bindSimUI() {
   if (SIM.bound) return;
   SIM.bound = true;
@@ -861,28 +818,6 @@ function bindSimUI() {
     simRun(this, function () { return api('/api/modem/gprs', { action: 'down' }); },
       'GPRS', 'Отключение поставлено в очередь');
   });
-
-  /* Проверка скорости: URL берётся из поля (по умолчанию example.com). */
-  on('simSpeedTest', function () {
-    simRun(this, function () {
-      var url = (($('simSpeedUrl') || {}).value || '').trim() || 'http://example.com/';
-      return api('/api/modem/http', { url: url, method: 'GET' });
-    }, 'Скорость', 'Замер через модем поставлен в очередь');
-  });
-  on('simSpeedSave', function () {
-    simRun(this, function () {
-      var el = $('simSpeedUrl');
-      return api('/api/settings/speedurl', { url: el ? el.value.trim() : '' });
-    }, 'Ссылка сохранена', 'Записана в NVS платы');
-  });
-  on('simGprsCheckSave', function () {
-    simRun(this, function () {
-      var el = $('simGprsCheck');
-      return api('/api/settings/gprs', { checkMin: el ? el.value.trim() : '' });
-    }, 'Период сохранён', 'Проверка GPRS применена');
-  });
-  var gchkEl = $('simGprsCheck');
-  if (gchkEl) gchkEl.addEventListener('input', setGprsCheckNote);
 
   /* журнал */
   on('simLogClear', simLogClear);

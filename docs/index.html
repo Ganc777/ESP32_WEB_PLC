@@ -1184,7 +1184,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.0.1</span>
+      <span class="pill ok">версия 3.1.0</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
     </div>
   </aside>
@@ -1330,11 +1330,9 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
             <div class="row"><span class="k">Локальное время</span><span></span><span class="v" id="timeLocal">—</span></div>
             <div class="row"><span class="k">Часовой пояс</span><span></span><span class="v" id="timeTz">—</span></div>
             <div class="row"><span class="k">Сервер</span><span></span><span class="v" id="timeServer">—</span></div>
-            <div class="row"><span class="k">HTTP сервер (только HTTP)</span><span></span><span class="v" id="timeHttpServer">—</span></div>
             <div class="row"><span class="k">Синхронизация</span><span></span><span class="v" id="timeLast">—</span></div>
             <div class="row"><span class="k">Последняя от</span><span></span><span class="v" id="timeLastSource">—</span></div>
             <div class="row"><span class="k">Следующая</span><span></span><span class="v" id="timeNext">—</span></div>
-            <div class="row"><span class="k">HTTP (резерв)</span><span></span><span class="v" id="timeHttpNext">через 3 суток</span></div>
           </div>
         </div>
       </div>
@@ -1370,14 +1368,11 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
         </div>
 
         <div class="card">
-          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Время (NTP/HTTP)</h2>
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Время (NTP)</h2>
           <div class="field"><label for="setNtpEnabled">Синхронизация</label>
             <select id="setNtpEnabled" title="Включить автоматическую синхронизацию часов по NTP"><option value="1">включена</option><option value="0">выключена</option></select>
           </div>
           <div class="field"><label for="setNtpServer">Сервер</label><input type="text" id="setNtpServer" maxlength="63" title="NTP-сервер, например pool.ntp.org"></div>
-          <div class="field"><label for="setHttpTimeUrl">HTTP сервер (только HTTP, не работает с HTTPS)</label>
-            <input type="text" id="setHttpTimeUrl" maxlength="127" title="HTTP-адрес, отдающий время (число unixtime или JSON с полем unixtime). Только простой HTTP — модем не умеет TLS/HTTPS.">
-          </div>
           <div class="row2">
             <div class="field"><label for="setTz">Часовой пояс</label><select id="setTz" title="Смещение часового пояса относительно UTC; применяется к отображению времени"></select></div>
             <div class="field"><label for="setSyncMin">Периодичность</label>
@@ -1396,12 +1391,6 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
           <div class="form-actions">
             <button class="btn small primary" id="saveNtp" title="Сохранить настройки времени (NTP, часовой пояс, периодичность) в NVS платы">Сохранить</button>
             <button class="btn small" id="syncNow" title="Сразу запросить время у NTP-сервера, не дожидаясь периода">Синхронизировать сейчас</button>
-          </div>
-          <div class="sim-sub">Время через модем (HTTP, резерв)</div>
-          <div class="form-actions" style="margin-top:0">
-            <button class="btn small primary" id="saveHttpTime" title="Сохранить URL HTTP-источника времени">Сохранить</button>
-            <button class="btn small" id="httpTimeCheck" title="Проверить HTTP-источник времени через модем (только проверка, часы не устанавливает)">Проверить</button>
-            <span class="mono" id="httpTimeResult">—</span>
           </div>
           <div class="note" id="ntpStatus">—</div>
           <div class="sim-sub">Ручная установка времени</div>
@@ -1841,30 +1830,6 @@ body.lg-fs #view-logic.active { height: calc(100vh - 24px); }   /* поля main
             <div class="row"><span class="k">Attach</span><span></span><span class="v" id="simGprsAttached">—</span></div>
             <div class="row"><span class="k">Текущий APN</span><span></span><span class="v" id="simGprsApnCurrent">—</span></div>
           </div>
-          <div class="field" style="margin-top:8px"><label for="simGprsCheck">Период проверки GPRS, мин</label>
-            <div class="toolbar" style="margin:0">
-              <input type="text" id="simGprsCheck" class="mono" inputmode="numeric" maxlength="4" value="5" style="flex:1">
-              <button class="btn small" id="simGprsCheckSave" data-sim-action type="button" title="Сохранить период в NVS и применить">Применить</button>
-            </div>
-            <div class="help" id="simGprsCheckNote">Проверка и переподключение GPRS выполняются автоматически раз в 5 мин: обрыв не виден снаружи, пока не потребуется передача данных.</div>
-          </div>
-          <div class="sim-sub">Проверка скорости интернета</div>
-          <div class="field"><label for="simSpeedUrl">Ссылка для замера</label>
-            <div class="toolbar" style="margin:0">
-              <input type="text" id="simSpeedUrl" class="mono" maxlength="120" placeholder="http://example.com/" autocomplete="off" spellcheck="false" style="flex:1">
-              <button class="btn small" id="simSpeedSave" data-sim-action type="button" title="Сохранить ссылку в NVS платы">Сохранить</button>
-            </div>
-          </div>
-          <div class="form-actions" style="margin-top:0">
-            <button class="btn small primary" id="simSpeedTest" data-sim-action type="button" title="Скачать небольшой файл через модем и замерить скорость">Проверить скорость</button>
-            <span class="pill" id="simHttpState">—</span>
-          </div>
-          <div class="speed-result" id="simSpeedResult">
-            <span class="speed-big" id="simSpeedKbps">—</span>
-            <span class="speed-meta" id="simSpeedMeta">скачивается небольшой файл и замеряется время</span>
-          </div>
-        </div>
-
         <div class="card span2">
           <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>SMS<span class="spacer"></span>
             <span class="pill" id="simSmsUnread">—</span>
@@ -3157,7 +3122,6 @@ function renderTimeCard(st) {
   }
   /* Один и тот же «источник последней синхронизации» в обеих карточках. */
   var srcTxt = t.source === 1 ? 'NTP'
-             : t.source === 2 ? 'HTTP (модем)'
              : t.source === 3 ? 'Ручной ввод'
              : '—';
   var srcCls = 'v' + (t.source === 1 ? ' ok' : '');
@@ -3178,7 +3142,6 @@ function renderTimeCard(st) {
   $('timeTz').textContent = fmtTz(t.tz || 0);
   $('timeServer').textContent = (S.timeInfo && S.timeInfo.server) ? S.timeInfo.server :
     ((S.settings && S.settings.ntp) ? S.settings.ntp.server : '—');
-  $('timeHttpServer').textContent = (S.settings && S.settings.httpTime) ? S.settings.httpTime : '—';
 }
 
 function renderSystem(st) {
@@ -4618,7 +4581,6 @@ function loadSettings() {
     if ($('setApIp')) $('setApIp').value = ap.ip || '192.168.4.1';
     $('setNtpEnabled').value = n.enabled ? '1' : '0';
     $('setNtpServer').value = n.server || 'pool.ntp.org';
-    if ($('setHttpTimeUrl')) $('setHttpTimeUrl').value = cfg.httpTime || '';
     fillTzSelect(n.tz || 0);
     fillSyncSelect(n.syncMin || 60);
     var def = (d.wifi ? 'Wi-Fi «' + d.wifi.ssid + '», ' +
@@ -4685,10 +4647,6 @@ function saveNtp() {
     tz: $('setTz').value,
     syncMin: $('setSyncMin').value
   }).then(function () {
-    if ($('setHttpTimeUrl')) {
-      return api('/api/settings/httptime', { url: $('setHttpTimeUrl').value.trim() });
-    }
-  }).then(function () {
     toast('Время сохранено', 'SNTP перезапущен с новыми параметрами.', 'ok');
     loadSettings();
     pollStatus();
@@ -4704,37 +4662,6 @@ function syncNow() {
   }).catch(function (e) {
     toast('Не удалось', e.message, 'bad');
   });
-}
-
-function httpTimeCheck() {
-  var out = $('httpTimeResult');
-  if (out) out.textContent = 'запрос…';
-  api('/api/time/http').then(function () {
-    toast('HTTP-время', 'Запрос поставлен в очередь модема.', 'ok');
-    var tries = 0;
-    var timer = setInterval(function () {
-      fetchJSON('/api/time').then(function (t) {
-        if (out) out.textContent = t.httpTime || '';
-        if (t.httpTime && t.httpTime !== 'запрос…') {
-          clearInterval(timer);
-        }
-      }).catch(function () {});
-      if (++tries >= 15) clearInterval(timer);
-    }, 2000);
-  }).catch(function (e) {
-    if (out) out.textContent = 'ошибка';
-    toast('Не удалось', e.message, 'bad');
-  });
-}
-
-function saveHttpTime() {
-  var btn = $('saveHttpTime');
-  if (btn) btn.disabled = true;
-  api('/api/settings/httptime', { url: $('setHttpTimeUrl').value.trim() }).then(function () {
-    toast('URL времени сохранён', 'HTTP-источник обновлён.', 'ok');
-  }).catch(function (e) {
-    toast('Не сохранено', e.message, 'bad');
-  }).then(function () { if (btn) btn.disabled = false; });
 }
 
 /* Ручная установка часов. Время вводится в местном поясе браузера, на плату
@@ -4769,9 +4696,6 @@ function renderTimeSource() {
     if (t.source === 1) {
       el.textContent = 'NTP';
       el.className = 'v ok';
-    } else if (t.source === 2) {
-      el.textContent = 'HTTP (модем)';
-      el.className = 'v';
     } else if (t.source === 3) {
       el.textContent = 'Ручной ввод';
       el.className = 'v';
@@ -4821,8 +4745,6 @@ var SIM = {
   smsSig: '',
   logSeq: null,
   apnLoaded: false,
-  speedLoaded: false,
-  gprsCheckLoaded: false,
   maskCalls: false,   /* скрыть номера в журнале вызовов звёздочками */
   maskSms: false,     /* скрыть номера отправителей SMS звёздочками */
   lastCalls: [],
@@ -4978,8 +4900,6 @@ function simEnter() {
   bindSimUI();
   simPoll();
   if (!SIM.apnLoaded) loadSimApn(false);
-  if (!SIM.speedLoaded) loadSimSpeed();
-  if (!SIM.gprsCheckLoaded) loadSimGprsCheck();
   if (!SIM.inputsLoaded) { SIM.inputsLoaded = true; loadSimInputs(); }
   if (!SIM.timer) SIM.timer = setInterval(simPoll, 1000);
 }
@@ -5166,17 +5086,6 @@ function renderSim(m) {
   simText('simGprsIp', g.ip);
   simText('simGprsAttached', g.attached ? 'да' : 'нет');
   simText('simGprsApnCurrent', g.apn);
-
-  var h = m.http || {};
-  var httpState = Number(h.state) || 0;
-  simPill('simHttpState', h.stateText || '—',
-    httpState === 2 ? 'ok' : (httpState === 3 ? 'bad' : (httpState === 1 ? 'warn' : '')));
-  var speedBig = $('simSpeedKbps');
-  if (speedBig) speedBig.textContent = fmtSpeed(Number(h.kbps) || 0);
-  var meta = $('simSpeedMeta');
-  if (meta) meta.textContent = (h.bytes && h.ms)
-    ? (fmtBytes(h.bytes) + ' за ' + h.ms + ' мс · код ' + (h.code || '—'))
-    : 'скачивается небольшой файл и замеряется время';
 
   /* Журнал AT */
   renderSimLog(m);
@@ -5498,34 +5407,6 @@ function loadSimApn(showError) {
   });
 }
 
-/* Ссылка проверки скорости хранится в NVS платы (settings_speed_url). */
-function loadSimSpeed() {
-  return fetchJSON('/api/settings/speedurl').then(function (s) {
-    if ($('simSpeedUrl')) $('simSpeedUrl').value = s.url || '';
-    SIM.speedLoaded = true;
-    return s;
-  }).catch(function () {});
-}
-
-/* Период проверки GPRS (AT+SAPBR=2,1) — в NVS платы, по умолчанию 5 мин. */
-function setGprsCheckNote() {
-  var note = $('simGprsCheckNote');
-  if (!note) return;
-  var el = $('simGprsCheck');
-  var min = el ? (parseInt(el.value, 10) || 5) : 5;
-  note.textContent = 'Проверка и переподключение GPRS выполняются автоматически раз в ' +
-    min + ' мин: обрыв не виден снаружи, пока не потребуется передача данных.';
-}
-
-function loadSimGprsCheck() {
-  return fetchJSON('/api/settings/gprs').then(function (g) {
-    if ($('simGprsCheck')) $('simGprsCheck').value = g.checkMin || 5;
-    setGprsCheckNote();
-    SIM.gprsCheckLoaded = true;
-    return g;
-  }).catch(function () {});
-}
-
 function bindSimUI() {
   if (SIM.bound) return;
   SIM.bound = true;
@@ -5670,28 +5551,6 @@ function bindSimUI() {
     simRun(this, function () { return api('/api/modem/gprs', { action: 'down' }); },
       'GPRS', 'Отключение поставлено в очередь');
   });
-
-  /* Проверка скорости: URL берётся из поля (по умолчанию example.com). */
-  on('simSpeedTest', function () {
-    simRun(this, function () {
-      var url = (($('simSpeedUrl') || {}).value || '').trim() || 'http://example.com/';
-      return api('/api/modem/http', { url: url, method: 'GET' });
-    }, 'Скорость', 'Замер через модем поставлен в очередь');
-  });
-  on('simSpeedSave', function () {
-    simRun(this, function () {
-      var el = $('simSpeedUrl');
-      return api('/api/settings/speedurl', { url: el ? el.value.trim() : '' });
-    }, 'Ссылка сохранена', 'Записана в NVS платы');
-  });
-  on('simGprsCheckSave', function () {
-    simRun(this, function () {
-      var el = $('simGprsCheck');
-      return api('/api/settings/gprs', { checkMin: el ? el.value.trim() : '' });
-    }, 'Период сохранён', 'Проверка GPRS применена');
-  });
-  var gchkEl = $('simGprsCheck');
-  if (gchkEl) gchkEl.addEventListener('input', setGprsCheckNote);
 
   /* журнал */
   on('simLogClear', simLogClear);
@@ -8796,8 +8655,6 @@ function bindUI() {
   if ($('resetWifi')) $('resetWifi').addEventListener('click', loadSettings);
   if ($('saveNtp')) $('saveNtp').addEventListener('click', saveNtp);
   if ($('syncNow')) $('syncNow').addEventListener('click', syncNow);
-  if ($('httpTimeCheck')) $('httpTimeCheck').addEventListener('click', httpTimeCheck);
-  if ($('saveHttpTime')) $('saveHttpTime').addEventListener('click', saveHttpTime);
   if ($('timeSetManual')) $('timeSetManual').addEventListener('click', setTimeManual);
   if ($('factoryReset')) $('factoryReset').addEventListener('click', factoryReset);
   if ($('chipPower')) {

@@ -47,8 +47,6 @@ function bindUI() {
   if ($('resetWifi')) $('resetWifi').addEventListener('click', loadSettings);
   if ($('saveNtp')) $('saveNtp').addEventListener('click', saveNtp);
   if ($('syncNow')) $('syncNow').addEventListener('click', syncNow);
-  if ($('httpTimeCheck')) $('httpTimeCheck').addEventListener('click', httpTimeCheck);
-  if ($('saveHttpTime')) $('saveHttpTime').addEventListener('click', saveHttpTime);
   if ($('timeSetManual')) $('timeSetManual').addEventListener('click', setTimeManual);
   if ($('factoryReset')) $('factoryReset').addEventListener('click', factoryReset);
   if ($('chipPower')) {

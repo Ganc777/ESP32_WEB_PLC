@@ -235,13 +235,7 @@ esp_err_t backup_get(httpd_req_t *req)
         }
 
         cJSON_AddNumberToObject(root, "gprsAuto", settings_gprs_auto());
-        cJSON_AddNumberToObject(root, "gprsCheckMin", settings_gprs_check_min());
         cJSON_AddNumberToObject(root, "timeSrc", settings_time_source());
-        char ht[144], sp[144];
-        settings_http_time(ht, sizeof(ht));
-        settings_speed_url(sp, sizeof(sp));
-        cJSON_AddStringToObject(root, "httpTime", ht);
-        cJSON_AddStringToObject(root, "speedUrl", sp);
         cJSON_AddNumberToObject(root, "loopR", settings_wire_loop_r());
         cJSON *ji = cJSON_AddObjectToObject(root, "inputs");
         cJSON_AddStringToObject(ji, "dial", in.dial);
@@ -510,21 +504,8 @@ esp_err_t backup_post(httpd_req_t *req)
         if (jhas(root, "gprsAuto")) {
             settings_set_gprs_auto((uint8_t)jint(root, "gprsAuto", 0));
         }
-        if (jhas(root, "gprsCheckMin")) {
-            settings_set_gprs_check_min((uint16_t)jint(root, "gprsCheckMin", 60));
-        }
         if (jhas(root, "timeSrc")) {
             settings_set_time_source((uint8_t)jint(root, "timeSrc", 0));
-        }
-        if (jhas(root, "httpTime")) {
-            char s[144] = "";
-            jstr(root, "httpTime", s, sizeof(s));
-            settings_set_http_time(s);
-        }
-        if (jhas(root, "speedUrl")) {
-            char s[144] = "";
-            jstr(root, "speedUrl", s, sizeof(s));
-            settings_set_speed_url(s);
         }
         if (jhas(root, "loopR")) {
             settings_set_wire_loop_r((uint16_t)jint(root, "loopR", 24));

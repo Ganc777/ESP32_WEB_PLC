@@ -60,10 +60,7 @@ void led_call_blink(bool on);
 
 static const char *TAG = "modem";
 
-static int64_t s_http_time_last_try;
-static char s_http_time_last[64];
 static int s_poll_fail;
-static int64_t s_last_gprs_check;
 static bool s_reg_ok;      /* регистрация в 2G была ОК в прошлой проверке */
 static bool s_reg_lost;    /* регистрация терялась — для текста «восстановлена» */
 
@@ -82,11 +79,6 @@ static esp_netif_dns_info_t s_ppp_dns_bak;
 static bool s_ppp_route_on_ppp;   /* default netif сейчас PPP (Wi-Fi нет) */
 static void ppp_link_stop(void);
 static bool ppp_hangup_at(void);
-
-const char *modem_http_time_last(void)
-{
-    return s_http_time_last;
-}
 
 #define MODEM_UART   ((uart_port_t)CFG_MODEM_UART)
 #define MODEM_TX_PIN CFG_MODEM_TX_GPIO
@@ -195,8 +187,6 @@ typedef enum {
     JOB_USSD,
     JOB_GPRS_UP,
     JOB_GPRS_DOWN,
-    JOB_HTTP,
-    JOB_HTTP_TIME,
 } modem_job_kind_t;
 
 typedef struct {
@@ -1808,7 +1798,7 @@ static bool wifi_has_ip(void)
  * Save WiFi DNS before dial, restore it after GOT_IP while WiFi is alive. */
 static void ppp_capture_wifi_dns(void)
 {
-    if (s_wifi_dns_valid || !wifi_has_ip()) {
+    if (!wifi_has_ip()) {
         return;
     }
     esp_netif_t *wn = wifi_netif_get();
@@ -1888,6 +1878,7 @@ static void ppp_event_service(void)
         }
         ppp_restore_wifi_dns();
         s_ppp_route_on_ppp = false;
+        (void)time_sync_now();
     }
     if (s_ppp_got_ip_pending) {
         s_ppp_got_ip_pending = false;
@@ -1937,6 +1928,7 @@ static void ppp_event_service(void)
             ESP_LOGI(TAG, "PPP: default netif=PPP (%s), DNS via PPP", esp_err_to_name(def_err));
             s_ppp_route_on_ppp = true;
         }
+        (void)time_sync_now();
     }
 }
 
@@ -2095,194 +2087,6 @@ static bool ppp_hangup_at(void)
 {
     char r[32];
     return at_cmd("ATH", r, sizeof(r), 2000) == 0;
-}
-
-static void http_set(modem_http_state_t st, const char *text)
-{
-    lock();
-    s_info.http_state = st;
-    copy_str(s_info.http_state_text, sizeof(s_info.http_state_text), text);
-    unlock();
-}
-
-/* Читает +HTTPREAD: <len> и затем ровно len байт тела. */
-static int http_read_body(char *out, size_t cap)
-{
-    char line[160];
-    int len = -1;
-    for (int i = 0; i < 8; i++) {
-        const int n = rx_line(line, sizeof(line), 10000);
-        if (n < 0) {
-            break;   /* таймаут */
-        }
-        if (n == 0) {
-            continue;   /* пропускаем пустую строку, которую модем шлёт первой */
-        }
-        at_log(1, line);
-        if (strncmp(line, "+HTTPREAD:", 10) == 0) {
-            len = atoi(line + 10);
-            break;
-        }
-    }
-    if (len < 0) {
-        return -1;
-    }
-    const size_t take = (size_t)len < cap - 1 ? (size_t)len : cap - 1;
-    const int got = rx_exact((uint8_t *)out, take, 10000);
-    out[got > 0 ? got : 0] = '\0';
-    /* Дочитываем остаток, чтобы следующая AT-команда началась с чистой строки. */
-    for (int i = 0; i < 8; i++) {
-        if (rx_line(line, sizeof(line), 3000) <= 0) {
-            break;
-        }
-        if (strcmp(line, "OK") == 0) {
-            break;
-        }
-    }
-    return got;
-}
-
-static void http_get(const char *url, bool post, const char *body, uint32_t timeout_ms)
-{
-    if (!url || !url[0]) {
-        http_set(MODEM_HTTP_ERROR, "URL не задан");
-        return;
-    }
-    if (!s_info.gprs_attached) {
-        http_set(MODEM_HTTP_ERROR, "сначала подключите GPRS (APN)");
-        return;
-    }
-    http_set(MODEM_HTTP_RUNNING, "выполняется…");
-    lock();
-    copy_str(s_info.http_url, sizeof(s_info.http_url), url);
-    copy_str(s_info.http_body, sizeof(s_info.http_body), "");
-    s_info.http_code = 0;
-    s_info.http_bytes = 0;
-    unlock();
-
-    char cmd[192];
-    at_ok("AT+HTTPTERM", 2000);            /* может быть простой: ошибку игнорируем */
-    if (!at_ok("AT+HTTPINIT", 5000)) {
-        http_set(MODEM_HTTP_ERROR, "модем не запустил HTTP-стек");
-        return;
-    }
-    at_ok("AT+HTTPPARA=\"CID\",1", AT_TIMEOUT_MS);
-    snprintf(cmd, sizeof(cmd), "AT+HTTPPARA=\"URL\",\"%s\"", url);
-    if (!at_ok(cmd, AT_TIMEOUT_MS)) {
-        at_ok("AT+HTTPTERM", 2000);
-        http_set(MODEM_HTTP_ERROR, "URL отклонён модемом");
-        return;
-    }
-
-    if (post) {
-        const int blen = (int)strlen(body ? body : "");
-        snprintf(cmd, sizeof(cmd), "AT+HTTPDATA=%d,10000", blen);
-        at_write(cmd);
-        at_write("\r\n");
-        if (!at_wait_prompt(10000)) {
-            at_ok("AT+HTTPTERM", 2000);
-            http_set(MODEM_HTTP_ERROR, "модем не запросил данные");
-            return;
-        }
-        at_write(body ? body : "");
-        vTaskDelay(pdMS_TO_TICKS(50));
-        if (!at_wait_ok(10000)) {
-            at_ok("AT+HTTPTERM", 2000);
-            http_set(MODEM_HTTP_ERROR, "модем не принял тело запроса");
-            return;
-        }
-    }
-
-    snprintf(cmd, sizeof(cmd), "AT+HTTPACTION=%d", post ? 1 : 0);
-    at_write(cmd);
-    at_write("\r\n");
-    at_log(0, cmd);
-
-    const int64_t t0 = esp_timer_get_time();
-    char urc[96];
-    if (!at_wait_urc("+HTTPACTION:", urc, sizeof(urc), timeout_ms)) {
-        at_ok("AT+HTTPTERM", 2000);
-        http_set(MODEM_HTTP_ERROR, "нет ответа сети (таймаут)");
-        return;
-    }
-    const int64_t dt_us = esp_timer_get_time() - t0;
-    /* +HTTPACTION: 0,200,1234 */
-    int method = 0, code = 0, nbytes = 0;
-    sscanf(urc + 12, "%d,%d,%d", &method, &code, &nbytes);
-    lock();
-    s_info.http_code = code;
-    s_info.http_bytes = (uint32_t)(nbytes > 0 ? nbytes : 0);
-    s_info.http_ms = (uint32_t)(dt_us / 1000);
-    s_info.http_kbps = (uint32_t)((int64_t)(nbytes > 0 ? nbytes : 0) * 8 / (dt_us / 1000 > 0 ? dt_us / 1000 : 1));
-    unlock();
-
-    if (code > 0) {
-        at_write("AT+HTTPREAD");
-        at_write("\r\n");
-        at_log(0, "AT+HTTPREAD");
-        static char bodybuf[512];
-        const int got = http_read_body(bodybuf, sizeof(bodybuf));
-        if (got > 0) {
-            lock();
-            copy_str(s_info.http_body, sizeof(s_info.http_body), bodybuf);
-            unlock();
-        }
-    }
-    at_ok("AT+HTTPTERM", 3000);
-    http_set(code > 0 ? MODEM_HTTP_DONE : MODEM_HTTP_ERROR,
-             code > 0 ? "ответ получен" : "сеть не ответила");
-}
-
-/* Берёт время по HTTP-стеку модема (запасной вариант, когда NTP недоступен).
- * Разбирает "unixtime" из JSON-тела. apply=true — применяет время к часам;
- * apply=false — только проверка механизма (кнопка «Проверить»), часы не меняет. */
-static void http_time_fetch(bool apply)
-{
-    if (!s_info.gprs_attached) {
-        copy_str(s_http_time_last, sizeof(s_http_time_last), "нет GPRS");
-        eventlog_add(EVT_ERROR, "время", "HTTP", "нет GPRS (HTTP)", -1);
-        return;
-    }
-    char url[128];
-    settings_http_time(url, sizeof(url));
-    copy_str(s_http_time_last, sizeof(s_http_time_last), "запрос…");
-    eventlog_add(EVT_ACTION, "время", "HTTP",
-                 apply ? "запрос времени (HTTP)" : "запрос времени (HTTP, проверка)", 0);
-    /* Таймаут 15 с: если узел недоступен, задача модема не должна заниматься
-     * полными 45 с теста скорости, иначе другим подсистемам не хватит времени. */
-    static char body[512];
-    long unix = 0;
-    for (int attempt = 0; attempt < 2 && unix <= 1600000000L; attempt++) {
-        http_get(url, false, "", 15000);
-        lock();
-        copy_str(body, sizeof(body), s_info.http_body);
-        unlock();
-        /* Akamai возвращает голое целое; некоторые JSON API оборачивают его в "unixtime". */
-        unix = strtol(body, NULL, 10);
-        const char *p = strstr(body, "\"unixtime\":");
-        if (p) {
-            unix = strtol(p + 11, NULL, 10);
-        }
-    }
-    if (unix > 1600000000L) {
-        if (apply) {
-            time_sync_apply_unix((uint32_t)unix);
-        }
-        /* Akamai возвращает UTC; показываем в настроенном местном часовом поясе. */
-        time_state_t ts;
-        time_get_state(&ts);
-        const time_t tt = (time_t)unix + (time_t)ts.tz_offset_min * 60;
-        struct tm tmv;
-        gmtime_r(&tt, &tmv);
-        snprintf(s_http_time_last, sizeof(s_http_time_last),
-                 "%s%02u:%02u:%02u", apply ? "получено " : "проверка: ",
-                 (unsigned)tmv.tm_hour, (unsigned)tmv.tm_min, (unsigned)tmv.tm_sec);
-        eventlog_add(EVT_CONNECT, "время", "HTTP",
-                     apply ? "ответ получен (HTTP)" : "ответ получен (HTTP, проверка)", 0);
-        return;
-    }
-    copy_str(s_http_time_last, sizeof(s_http_time_last), "нет времени в ответе");
-    eventlog_add(EVT_ERROR, "время", "HTTP", "нет времени в ответе (HTTP)", -1);
 }
 
 /* ------------------------------------------------------------ звонки/USSD */
@@ -2972,12 +2776,6 @@ static void handle_job(const modem_job_t *job)
     case JOB_GPRS_DOWN:
         gprs_down();
         break;
-    case JOB_HTTP:
-        http_get(job->url, job->post, job->body, 45000);
-        break;
-    case JOB_HTTP_TIME:
-        http_time_fetch(false);   /* кнопка «Проверить» — только проверка, часы не меняет */
-        break;
     }
 }
 
@@ -3229,9 +3027,12 @@ static void modem_task(void *arg)
                     }
                     s_ppp_route_on_ppp = true;
                     ESP_LOGI(TAG, "Wi-Fi down: default netif -> PPP");
+                    (void)time_sync_now();
                 } else if (wh && s_ppp_route_on_ppp) {
+                    ppp_capture_wifi_dns();
                     ppp_restore_wifi_dns();
                     s_ppp_route_on_ppp = false;
+                    (void)time_sync_now();
                 }
             }
             /* Автопереподключение GPRS, если пользователь оставил его включённым. */
@@ -3292,7 +3093,6 @@ void modem_init(void)
     s_info.sms_state = MODEM_SMS_IDLE;
     copy_str(s_info.sms_state_text, sizeof(s_info.sms_state_text), "не загружено");
     copy_str(s_info.ussd_text, sizeof(s_info.ussd_text), "");
-    copy_str(s_info.http_state_text, sizeof(s_info.http_state_text), "не выполнялся");
 
     gpio_init();
     uart_init();
@@ -3761,23 +3561,5 @@ esp_err_t modem_gprs_down(void)
 {
     settings_set_gprs_auto(0);
     modem_job_t job = job_new(JOB_GPRS_DOWN);
-    return enqueue(&job);
-}
-
-esp_err_t modem_http(const char *url, bool post, const char *body)
-{
-    if (!url || !url[0]) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    modem_job_t job = job_new(JOB_HTTP);
-    copy_str(job.url, sizeof(job.url), url);
-    copy_str(job.body, sizeof(job.body), body ? body : "");
-    job.post = post;
-    return enqueue(&job);
-}
-
-esp_err_t modem_http_time(void)
-{
-    modem_job_t job = job_new(JOB_HTTP_TIME);
     return enqueue(&job);
 }

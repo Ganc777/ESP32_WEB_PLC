@@ -45,7 +45,7 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.0.1</span>
+      <span class="pill ok">версия 3.1.0</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">© Ganc777</a>
     </div>
   </aside>
@@ -191,11 +191,9 @@
             <div class="row"><span class="k">Локальное время</span><span></span><span class="v" id="timeLocal">—</span></div>
             <div class="row"><span class="k">Часовой пояс</span><span></span><span class="v" id="timeTz">—</span></div>
             <div class="row"><span class="k">Сервер</span><span></span><span class="v" id="timeServer">—</span></div>
-            <div class="row"><span class="k">HTTP сервер (только HTTP)</span><span></span><span class="v" id="timeHttpServer">—</span></div>
             <div class="row"><span class="k">Синхронизация</span><span></span><span class="v" id="timeLast">—</span></div>
             <div class="row"><span class="k">Последняя от</span><span></span><span class="v" id="timeLastSource">—</span></div>
             <div class="row"><span class="k">Следующая</span><span></span><span class="v" id="timeNext">—</span></div>
-            <div class="row"><span class="k">HTTP (резерв)</span><span></span><span class="v" id="timeHttpNext">через 3 суток</span></div>
           </div>
         </div>
       </div>
@@ -231,14 +229,11 @@
         </div>
 
         <div class="card">
-          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Время (NTP/HTTP)</h2>
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Время (NTP)</h2>
           <div class="field"><label for="setNtpEnabled">Синхронизация</label>
             <select id="setNtpEnabled" title="Включить автоматическую синхронизацию часов по NTP"><option value="1">включена</option><option value="0">выключена</option></select>
           </div>
           <div class="field"><label for="setNtpServer">Сервер</label><input type="text" id="setNtpServer" maxlength="63" title="NTP-сервер, например pool.ntp.org"></div>
-          <div class="field"><label for="setHttpTimeUrl">HTTP сервер (только HTTP, не работает с HTTPS)</label>
-            <input type="text" id="setHttpTimeUrl" maxlength="127" title="HTTP-адрес, отдающий время (число unixtime или JSON с полем unixtime). Только простой HTTP — модем не умеет TLS/HTTPS.">
-          </div>
           <div class="row2">
             <div class="field"><label for="setTz">Часовой пояс</label><select id="setTz" title="Смещение часового пояса относительно UTC; применяется к отображению времени"></select></div>
             <div class="field"><label for="setSyncMin">Периодичность</label>
@@ -257,12 +252,6 @@
           <div class="form-actions">
             <button class="btn small primary" id="saveNtp" title="Сохранить настройки времени (NTP, часовой пояс, периодичность) в NVS платы">Сохранить</button>
             <button class="btn small" id="syncNow" title="Сразу запросить время у NTP-сервера, не дожидаясь периода">Синхронизировать сейчас</button>
-          </div>
-          <div class="sim-sub">Время через модем (HTTP, резерв)</div>
-          <div class="form-actions" style="margin-top:0">
-            <button class="btn small primary" id="saveHttpTime" title="Сохранить URL HTTP-источника времени">Сохранить</button>
-            <button class="btn small" id="httpTimeCheck" title="Проверить HTTP-источник времени через модем (только проверка, часы не устанавливает)">Проверить</button>
-            <span class="mono" id="httpTimeResult">—</span>
           </div>
           <div class="note" id="ntpStatus">—</div>
           <div class="sim-sub">Ручная установка времени</div>
@@ -702,30 +691,6 @@
             <div class="row"><span class="k">Attach</span><span></span><span class="v" id="simGprsAttached">—</span></div>
             <div class="row"><span class="k">Текущий APN</span><span></span><span class="v" id="simGprsApnCurrent">—</span></div>
           </div>
-          <div class="field" style="margin-top:8px"><label for="simGprsCheck">Период проверки GPRS, мин</label>
-            <div class="toolbar" style="margin:0">
-              <input type="text" id="simGprsCheck" class="mono" inputmode="numeric" maxlength="4" value="5" style="flex:1">
-              <button class="btn small" id="simGprsCheckSave" data-sim-action type="button" title="Сохранить период в NVS и применить">Применить</button>
-            </div>
-            <div class="help" id="simGprsCheckNote">Проверка и переподключение GPRS выполняются автоматически раз в 5 мин: обрыв не виден снаружи, пока не потребуется передача данных.</div>
-          </div>
-          <div class="sim-sub">Проверка скорости интернета</div>
-          <div class="field"><label for="simSpeedUrl">Ссылка для замера</label>
-            <div class="toolbar" style="margin:0">
-              <input type="text" id="simSpeedUrl" class="mono" maxlength="120" placeholder="http://example.com/" autocomplete="off" spellcheck="false" style="flex:1">
-              <button class="btn small" id="simSpeedSave" data-sim-action type="button" title="Сохранить ссылку в NVS платы">Сохранить</button>
-            </div>
-          </div>
-          <div class="form-actions" style="margin-top:0">
-            <button class="btn small primary" id="simSpeedTest" data-sim-action type="button" title="Скачать небольшой файл через модем и замерить скорость">Проверить скорость</button>
-            <span class="pill" id="simHttpState">—</span>
-          </div>
-          <div class="speed-result" id="simSpeedResult">
-            <span class="speed-big" id="simSpeedKbps">—</span>
-            <span class="speed-meta" id="simSpeedMeta">скачивается небольшой файл и замеряется время</span>
-          </div>
-        </div>
-
         <div class="card span2">
           <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>SMS<span class="spacer"></span>
             <span class="pill" id="simSmsUnread">—</span>

@@ -474,17 +474,16 @@ static esp_err_t settings_get(httpd_req_t *req)
         send_json_error(req, "500 Internal Server Error", "out of memory");
         return ESP_OK;
     }
-    char w1[640], w2[640], n1[256], n2[256], ht[144];
+    char w1[640], w2[640], n1[256], n2[256];
     render_wifi_cfg(w1, sizeof(w1), &wifi);
     render_wifi_cfg(w2, sizeof(w2), &wifi_def);
     render_ntp(n1, sizeof(n1), &ntp);
     render_ntp(n2, sizeof(n2), &ntp_def);
-    settings_http_time(ht, sizeof(ht));
     int n = snprintf(body, 2560,
-                     "{\"wifi\":%s,\"ntp\":%s,\"timeSource\":%u,\"httpTime\":\"%s\",\"defaults\":{\"wifi\":%s,\"ntp\":%s},"
+                     "{\"wifi\":%s,\"ntp\":%s,\"timeSource\":%u,\"defaults\":{\"wifi\":%s,\"ntp\":%s},"
                      "\"limits\":{\"tzMin\":-720,\"tzMax\":840,\"syncMinMin\":15,"
                      "\"syncMinMax\":1440}}",
-                     w1, n1, (unsigned)settings_time_source(), ht, w2, n2);
+                     w1, n1, (unsigned)settings_time_source(), w2, n2);
     send_json(req, body, (size_t)n);
     free(body);
     return ESP_OK;
@@ -574,60 +573,6 @@ static esp_err_t settings_timesrc_post(httpd_req_t *req)
     char src[8] = {0};
     query_param(query, "src", src, sizeof(src));
     settings_set_time_source((uint8_t)atoi(src));
-    send_ok(req);
-    return ESP_OK;
-}
-
-static esp_err_t settings_httptime_post(httpd_req_t *req)
-{
-    EXT_RAM_BSS_ATTR static char body[512];
-    request_params(req, body, sizeof(body));
-    char url[144] = {0};
-    form_str(body, "url", url, sizeof(url));
-    if (!url[0]) {
-        send_json_error(req, "400 Bad Request", "нет параметров запроса");
-        return ESP_OK;
-    }
-    if (settings_set_http_time(url) != ESP_OK) {
-        send_json_error(req, "500 Internal Server Error", "nvs write failed");
-        return ESP_OK;
-    }
-    send_ok(req);
-    return ESP_OK;
-}
-
-/* ---- /api/settings/speedurl --------------------------------------------- */
-static esp_err_t settings_speedurl_get(httpd_req_t *req)
-{
-    char url[144], esc[288];
-    settings_speed_url(url, sizeof(url));
-    json_escape_into(esc, sizeof(esc), url);
-    char body[384];
-    int n = snprintf(body, sizeof(body), "{\"url\":\"%s\",\"factory\":\"%s\"}",
-                     esc, CFG_SPEED_URL_DEFAULT);
-    send_json(req, body, (size_t)n);
-    return ESP_OK;
-}
-
-static esp_err_t settings_speedurl_post(httpd_req_t *req)
-{
-    EXT_RAM_BSS_ATTR static char body[512];
-    request_params(req, body, sizeof(body));
-    char url[144] = {0};
-    form_str(body, "url", url, sizeof(url));
-    if (url[0] && strncasecmp(url, "http://", 7) != 0) {
-        if (strncasecmp(url, "https://", 8) == 0) {
-            send_json_error(req, "400 Bad Request", "SIM800L не поддерживает https — нужен http://");
-            return ESP_OK;
-        }
-        char tmp[168];
-        snprintf(tmp, sizeof(tmp), "http://%s", url);
-        copy_str(url, sizeof(url), tmp);
-    }
-    if (settings_set_speed_url(url) != ESP_OK) {
-        send_json_error(req, "500 Internal Server Error", "nvs write failed");
-        return ESP_OK;
-    }
     send_ok(req);
     return ESP_OK;
 }
@@ -785,39 +730,6 @@ static esp_err_t notify_test_post(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* ---- /api/settings/gprs (период проверки GPRS) -------------------------- */
-static esp_err_t settings_gprs_get(httpd_req_t *req)
-{
-    char body[128];
-    int n = snprintf(body, sizeof(body), "{\"checkMin\":%u,\"min\":%u,\"max\":%u}",
-                     (unsigned)settings_gprs_check_min(), 1u, 1440u);
-    send_json(req, body, (size_t)n);
-    return ESP_OK;
-}
-
-static esp_err_t settings_gprs_post(httpd_req_t *req)
-{
-    EXT_RAM_BSS_ATTR static char body[256];
-    request_params(req, body, sizeof(body));
-    char v[16] = {0};
-    form_str(body, "checkMin", v, sizeof(v));
-    if (!v[0]) {
-        send_json_error(req, "400 Bad Request", "нет периода");
-        return ESP_OK;
-    }
-    const long min = strtol(v, NULL, 10);
-    if (min < 1 || min > 1440) {
-        send_json_error(req, "400 Bad Request", "период 1…1440 мин");
-        return ESP_OK;
-    }
-    if (settings_set_gprs_check_min((uint16_t)min) != ESP_OK) {
-        send_json_error(req, "500 Internal Server Error", "nvs write failed");
-        return ESP_OK;
-    }
-    send_ok(req);
-    return ESP_OK;
-}
-
 /* ---- /api/settings/ui (радиус петли разворота провода R) ---------------- */
 static esp_err_t settings_ui_get(httpd_req_t *req)
 {
@@ -961,18 +873,16 @@ static esp_err_t time_get(httpd_req_t *req)
     char server[96];
     json_escape_into(server, sizeof(server), t.server);
     char body[512];
-    char htl[64];
-    json_escape_into(htl, sizeof(htl), modem_http_time_last());
     int n = snprintf(body, sizeof(body),
                      "{\"valid\":%d,\"enabled\":%d,\"year\":%u,\"month\":%u,\"day\":%u,"
                      "\"hms\":%u,\"unix\":%u,\"tz\":%d,\"server\":\"%s\",\"syncMin\":%u,"
                      "\"lastSync\":%u,\"nextSync\":%u,\"syncs\":%u,\"source\":%u,"
-                     "\"stale\":%d,\"manual\":%d,\"httpTime\":\"%s\"}",
+                     "\"stale\":%d,\"manual\":%d}",
                      t.valid ? 1 : 0, t.enabled ? 1 : 0, (unsigned)t.year, (unsigned)t.month,
                      (unsigned)t.day, (unsigned)t.local_hms, (unsigned)t.unix_utc,
                      (int)t.tz_offset_min, server, (unsigned)t.sync_min,
                      (unsigned)t.last_sync_s, (unsigned)t.next_sync_s, (unsigned)t.syncs,
-                     (unsigned)t.source, t.stale ? 1 : 0, t.manual ? 1 : 0, htl);
+                     (unsigned)t.source, t.stale ? 1 : 0, t.manual ? 1 : 0);
     send_json(req, body, (size_t)n);
     return ESP_OK;
 }
@@ -1012,16 +922,6 @@ static esp_err_t time_sync_post(httpd_req_t *req)
     const esp_err_t err = time_sync_now();
     if (err != ESP_OK) {
         send_json_error(req, "409 Conflict", esp_err_to_name(err));
-        return ESP_OK;
-    }
-    send_ok(req);
-    return ESP_OK;
-}
-
-static esp_err_t time_http_post(httpd_req_t *req)
-{
-    if (modem_http_time() != ESP_OK) {
-        send_json_error(req, "409 Conflict", "модем занят");
         return ESP_OK;
     }
     send_ok(req);
@@ -1889,7 +1789,7 @@ static esp_err_t modem_status_get(httpd_req_t *req)
     char op[64], regtxt[64], lac[24], cid[24];
     char apn[96], apn_user[48], gprs_ip[32], gprs_text[96];
     char state_text[96], sms_text[128], call_text[64], call_num[32];
-    char ussd_text[256], http_url[160], http_text[64], http_body[600];
+    char ussd_text[256];
     char at_cmd[96], at_resp[200];
     json_escape_into(state_text, sizeof(state_text), info.state_text);
     json_escape_into(model, sizeof(model), info.model);
@@ -1910,9 +1810,6 @@ static esp_err_t modem_status_get(httpd_req_t *req)
     json_escape_into(call_text, sizeof(call_text), info.call_state_text);
     json_escape_into(call_num, sizeof(call_num), info.call_number);
     json_escape_into(ussd_text, sizeof(ussd_text), info.ussd_text);
-    json_escape_into(http_url, sizeof(http_url), info.http_url);
-    json_escape_into(http_text, sizeof(http_text), info.http_state_text);
-    json_escape_into(http_body, sizeof(http_body), info.http_body);
 
     /* Последний обмен — для строки "last AT" карточки диагностики. */
     at_cmd[0] = at_resp[0] = '\0';
@@ -2001,12 +1898,6 @@ static esp_err_t modem_status_get(httpd_req_t *req)
               "\"ussd\":{\"state\":%u,\"stateText\":\"%s\",\"text\":\"%s\",\"ts\":%u},",
               (unsigned)info.ussd_state, ussd_state_text((uint8_t)info.ussd_state),
               ussd_text, (unsigned)info.ussd_ts);
-    used = jf(buf, sizeof(buf), used,
-              "\"http\":{\"state\":%u,\"stateText\":\"%s\",\"code\":%d,\"bytes\":%u,"
-              "\"ms\":%u,\"kbps\":%u,\"url\":\"%s\",\"body\":\"%s\"},",
-              (unsigned)info.http_state, http_text, info.http_code,
-              (unsigned)info.http_bytes, (unsigned)info.http_ms, (unsigned)info.http_kbps,
-              http_url, http_body);
     used = jf(buf, sizeof(buf), used,
               "\"at\":{\"cmd\":\"%s\",\"resp\":\"%s\",\"ok\":%d,\"ms\":%u},"
               "\"counters\":{\"cmds\":%u,\"errors\":%u,\"timeouts\":%u,\"restarts\":%u},",
@@ -2416,29 +2307,6 @@ static esp_err_t modem_ussd_post(httpd_req_t *req)
         return ESP_OK;
     }
     const esp_err_t err = modem_ussd(code);
-    if (err != ESP_OK) {
-        send_queue_error(req, err);
-    } else {
-        send_queued(req);
-    }
-    return ESP_OK;
-}
-
-static esp_err_t modem_http_post(httpd_req_t *req)
-{
-    char query[640];
-    copy_query(req, query, sizeof(query));
-    char url[128] = {0};
-    char method[8] = "GET";
-    char body[128] = {0};
-    query_param(query, "url", url, sizeof(url));
-    query_param(query, "method", method, sizeof(method));
-    query_param(query, "body", body, sizeof(body));
-    if (!url[0]) {
-        send_json_error(req, "400 Bad Request", "не задан URL");
-        return ESP_OK;
-    }
-    const esp_err_t err = modem_http(url, strcasecmp(method, "POST") == 0, body);
     if (err != ESP_OK) {
         send_queue_error(req, err);
     } else {
@@ -3054,24 +2922,18 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/api/logic/trace", HTTP_GET, logic_trace_dump);
     add_method(s_server, "/api/settings/ntp", HTTP_POST, settings_ntp_post);
     add_method(s_server, "/api/settings/timesrc", HTTP_POST, settings_timesrc_post);
-    add_method(s_server, "/api/settings/httptime", HTTP_POST, settings_httptime_post);
-    add_method(s_server, "/api/settings/speedurl", HTTP_GET, settings_speedurl_get);
-    add_method(s_server, "/api/settings/speedurl", HTTP_POST, settings_speedurl_post);
     add_method(s_server, "/api/notify", HTTP_GET, notify_get);
     add_method(s_server, "/api/notify", HTTP_POST, notify_post);
     add_method(s_server, "/api/notify/test", HTTP_POST, notify_test_post);
     add_method(s_server, "/api/backup", HTTP_GET, backup_get);
     add_method(s_server, "/api/backup", HTTP_POST, backup_post);
     add_method(s_server, "/api/ota", HTTP_POST, ota_post);
-    add_method(s_server, "/api/settings/gprs", HTTP_GET, settings_gprs_get);
-    add_method(s_server, "/api/settings/gprs", HTTP_POST, settings_gprs_post);
     add_method(s_server, "/api/settings/ui", HTTP_GET, settings_ui_get);
     add_method(s_server, "/api/settings/ui", HTTP_POST, settings_ui_post);
     add_method(s_server, "/api/settings/wifi", HTTP_POST, settings_wifi_post);
     add_method(s_server, "/api/settings/reset", HTTP_POST, settings_reset_post);
     add_method(s_server, "/api/time", HTTP_GET, time_get);
     add_method(s_server, "/api/time/sync", HTTP_POST, time_sync_post);
-    add_method(s_server, "/api/time/http", HTTP_POST, time_http_post);
     add_method(s_server, "/api/time/set", HTTP_POST, time_set_post);
     add_method(s_server, "/api/bt/devices", HTTP_GET, bt_devices_get);
     add_method(s_server, "/api/bt/candidates", HTTP_GET, bt_candidates_get);
@@ -3125,7 +2987,6 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/api/modem/call", HTTP_POST, modem_call_post);
     add_method(s_server, "/api/modem/ussd", HTTP_POST, modem_ussd_post);
     add_method(s_server, "/api/modem/gprs", HTTP_POST, modem_action_post);
-    add_method(s_server, "/api/modem/http", HTTP_POST, modem_http_post);
     add_method(s_server, "/api/settings/apn", HTTP_GET, settings_apn_get);
     add_method(s_server, "/api/settings/apn", HTTP_POST, settings_apn_post);
     add_method(s_server, "/api/settings/inputs", HTTP_GET, settings_inputs_get);

@@ -83,7 +83,6 @@ function loadSettings() {
     if ($('setApIp')) $('setApIp').value = ap.ip || '192.168.4.1';
     $('setNtpEnabled').value = n.enabled ? '1' : '0';
     $('setNtpServer').value = n.server || 'pool.ntp.org';
-    if ($('setHttpTimeUrl')) $('setHttpTimeUrl').value = cfg.httpTime || '';
     fillTzSelect(n.tz || 0);
     fillSyncSelect(n.syncMin || 60);
     var def = (d.wifi ? 'Wi-Fi «' + d.wifi.ssid + '», ' +
@@ -150,10 +149,6 @@ function saveNtp() {
     tz: $('setTz').value,
     syncMin: $('setSyncMin').value
   }).then(function () {
-    if ($('setHttpTimeUrl')) {
-      return api('/api/settings/httptime', { url: $('setHttpTimeUrl').value.trim() });
-    }
-  }).then(function () {
     toast('Время сохранено', 'SNTP перезапущен с новыми параметрами.', 'ok');
     loadSettings();
     pollStatus();
@@ -169,37 +164,6 @@ function syncNow() {
   }).catch(function (e) {
     toast('Не удалось', e.message, 'bad');
   });
-}
-
-function httpTimeCheck() {
-  var out = $('httpTimeResult');
-  if (out) out.textContent = 'запрос…';
-  api('/api/time/http').then(function () {
-    toast('HTTP-время', 'Запрос поставлен в очередь модема.', 'ok');
-    var tries = 0;
-    var timer = setInterval(function () {
-      fetchJSON('/api/time').then(function (t) {
-        if (out) out.textContent = t.httpTime || '';
-        if (t.httpTime && t.httpTime !== 'запрос…') {
-          clearInterval(timer);
-        }
-      }).catch(function () {});
-      if (++tries >= 15) clearInterval(timer);
-    }, 2000);
-  }).catch(function (e) {
-    if (out) out.textContent = 'ошибка';
-    toast('Не удалось', e.message, 'bad');
-  });
-}
-
-function saveHttpTime() {
-  var btn = $('saveHttpTime');
-  if (btn) btn.disabled = true;
-  api('/api/settings/httptime', { url: $('setHttpTimeUrl').value.trim() }).then(function () {
-    toast('URL времени сохранён', 'HTTP-источник обновлён.', 'ok');
-  }).catch(function (e) {
-    toast('Не сохранено', e.message, 'bad');
-  }).then(function () { if (btn) btn.disabled = false; });
 }
 
 /* Ручная установка часов. Время вводится в местном поясе браузера, на плату
@@ -234,9 +198,6 @@ function renderTimeSource() {
     if (t.source === 1) {
       el.textContent = 'NTP';
       el.className = 'v ok';
-    } else if (t.source === 2) {
-      el.textContent = 'HTTP (модем)';
-      el.className = 'v';
     } else if (t.source === 3) {
       el.textContent = 'Ручной ввод';
       el.className = 'v';

@@ -73,7 +73,6 @@ function renderTimeCard(st) {
   }
   /* Один и тот же «источник последней синхронизации» в обеих карточках. */
   var srcTxt = t.source === 1 ? 'NTP'
-             : t.source === 2 ? 'HTTP (модем)'
              : t.source === 3 ? 'Ручной ввод'
              : '—';
   var srcCls = 'v' + (t.source === 1 ? ' ok' : '');
@@ -94,7 +93,6 @@ function renderTimeCard(st) {
   $('timeTz').textContent = fmtTz(t.tz || 0);
   $('timeServer').textContent = (S.timeInfo && S.timeInfo.server) ? S.timeInfo.server :
     ((S.settings && S.settings.ntp) ? S.settings.ntp.server : '—');
-  $('timeHttpServer').textContent = (S.settings && S.settings.httpTime) ? S.settings.httpTime : '—';
 }
 
 function renderSystem(st) {

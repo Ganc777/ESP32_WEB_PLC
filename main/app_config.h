@@ -129,7 +129,7 @@
 
 /* Версия прошивки (показывается в шапке и отдаётся в /api/status).
  * Правила нумерации А.Б.С — в README, раздел «Нумерация релизов». */
-#define CFG_FW_VERSION       "3.0.1"
+#define CFG_FW_VERSION       "3.1.0"
 
 /* Префикс имени BLE-устройства: полное имя = TCALL- + 6 hex цифр MAC. */
 #define CFG_BLE_NAME_PREFIX  "TCALL-"
@@ -291,10 +291,8 @@
 #define CFG_MODEM_APN_PASS_DEFAULT ""
 
 /* Ссылка для проверки скорости через модем (простой HTTP, без TLS). */
-#define CFG_SPEED_URL_DEFAULT   "http://example.com/"
 
 /* Период проверки живости GPRS-bearer'а (AT+SAPBR=2,1), минуты; 1…1440. */
-#define CFG_GPRS_CHECK_MIN_DEFAULT 5
 
 /*=====================================================================
  * 10. ЛОГИКА

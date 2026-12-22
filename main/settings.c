@@ -12,7 +12,7 @@
 // Важно:
 //   - пространство имён NVS — "settings".
 //   - settings_factory_reset() сбрасывает ВСЁ, включая новые настройки
-//     (gprs_auto, time_src, http_time, speed_url, gprs_chk, loop_r) — обновлять при
+//     (gprs_auto, time_src, loop_r) — обновлять при
 //     добавлении настроек.
 //==============================================================
 #include "settings.h"
@@ -291,114 +291,6 @@ esp_err_t settings_set_time_source(uint8_t src)
     return err;
 }
 
-static char s_http_time_url[128] = "http://time.akamai.com/";
-
-void settings_http_time(char *out, size_t cap)
-{
-    lock();
-    copy_str(out, cap, s_http_time_url);
-    unlock();
-}
-
-esp_err_t settings_set_http_time(const char *url)
-{
-    lock();
-    copy_str(s_http_time_url, sizeof(s_http_time_url), url ? url : "");
-    unlock();
-    nvs_handle_t h;
-    if (nvs_open(NVS_NS_SETTINGS, NVS_READWRITE, &h) != ESP_OK) {
-        return ESP_ERR_NOT_FOUND;
-    }
-    esp_err_t err = nvs_set_str(h, "http_time", s_http_time_url);
-    if (err == ESP_OK) {
-        nvs_commit(h);
-    }
-    nvs_close(h);
-    return err;
-}
-
-static char s_speed_url[128] = CFG_SPEED_URL_DEFAULT;
-
-void settings_speed_url(char *out, size_t cap)
-{
-    lock();
-    copy_str(out, cap, s_speed_url);
-    unlock();
-}
-
-esp_err_t settings_set_speed_url(const char *url)
-{
-    char clean[128];
-    copy_str(clean, sizeof(clean), url ? url : "");
-    /* Пробелы по краям отбрасываем; пустая строка = заводская ссылка. */
-    char *p = clean;
-    while (*p == ' ' || *p == '\t') {
-        p++;
-    }
-    size_t n = strlen(p);
-    while (n > 0 && (p[n - 1] == ' ' || p[n - 1] == '\t')) {
-        p[--n] = '\0';
-    }
-    if (!p[0]) {
-        copy_str(clean, sizeof(clean), CFG_SPEED_URL_DEFAULT);
-    } else {
-        copy_str(clean, sizeof(clean), p);
-    }
-    lock();
-    if (strcmp(s_speed_url, clean) == 0) {
-        unlock();
-        return ESP_OK;   /* без записи в NVS, если не изменилось */
-    }
-    copy_str(s_speed_url, sizeof(s_speed_url), clean);
-    unlock();
-    nvs_handle_t h;
-    if (nvs_open(NVS_NS_SETTINGS, NVS_READWRITE, &h) != ESP_OK) {
-        return ESP_ERR_NOT_FOUND;
-    }
-    esp_err_t err = nvs_set_str(h, "speed_url", s_speed_url);
-    if (err == ESP_OK) {
-        nvs_commit(h);
-    }
-    nvs_close(h);
-    return err;
-}
-
-static uint16_t s_gprs_check_min = CFG_GPRS_CHECK_MIN_DEFAULT;
-
-uint16_t settings_gprs_check_min(void)
-{
-    lock();
-    const uint16_t v = s_gprs_check_min;
-    unlock();
-    return v;
-}
-
-esp_err_t settings_set_gprs_check_min(uint16_t min)
-{
-    if (min < 1) {
-        min = 1;
-    } else if (min > 1440) {
-        min = 1440;
-    }
-    lock();
-    const bool same = (min == s_gprs_check_min);
-    s_gprs_check_min = min;
-    unlock();
-    if (same) {
-        return ESP_OK;   /* без записи в NVS, если не изменилось */
-    }
-    nvs_handle_t h;
-    if (nvs_open(NVS_NS_SETTINGS, NVS_READWRITE, &h) != ESP_OK) {
-        return ESP_ERR_NOT_FOUND;
-    }
-    esp_err_t err = nvs_set_u16(h, "gprs_chk", min);
-    if (err == ESP_OK) {
-        nvs_commit(h);
-    }
-    nvs_close(h);
-    return err;
-}
-
 /* Радиус петли разворота провода в редакторе логики (5…200 px). */
 static uint16_t s_wire_loop_r = CFG_WIRE_LOOP_R_DEFAULT;
 
@@ -531,24 +423,6 @@ esp_err_t settings_init(void)
         s_time_source = tsrc;
     } else {
         s_time_source = 0;
-    }
-
-    size_t urllen = sizeof(s_http_time_url);
-    if (nvs_get_str(h, "http_time", s_http_time_url, &urllen) != ESP_OK || urllen == 0) {
-        copy_str(s_http_time_url, sizeof(s_http_time_url),
-                 "http://time.akamai.com/");
-    }
-
-    size_t speedlen = sizeof(s_speed_url);
-    if (nvs_get_str(h, "speed_url", s_speed_url, &speedlen) != ESP_OK || speedlen == 0) {
-        copy_str(s_speed_url, sizeof(s_speed_url), CFG_SPEED_URL_DEFAULT);
-    }
-
-    uint16_t gchk = 0;
-    if (nvs_get_u16(h, "gprs_chk", &gchk) == ESP_OK && gchk >= 1 && gchk <= 1440) {
-        s_gprs_check_min = gchk;
-    } else {
-        s_gprs_check_min = CFG_GPRS_CHECK_MIN_DEFAULT;
     }
 
     uint16_t lr = 0;
@@ -858,9 +732,6 @@ esp_err_t settings_factory_reset(void)
     memset(s_devs, 0, sizeof(s_devs));
     s_gprs_auto = 0;
     s_time_source = 0;
-    copy_str(s_http_time_url, sizeof(s_http_time_url), "http://time.akamai.com/");
-    copy_str(s_speed_url, sizeof(s_speed_url), CFG_SPEED_URL_DEFAULT);
-    s_gprs_check_min = CFG_GPRS_CHECK_MIN_DEFAULT;
     s_wire_loop_r = CFG_WIRE_LOOP_R_DEFAULT;
     save_wifi();
     save_ntp();
@@ -873,9 +744,6 @@ esp_err_t settings_factory_reset(void)
     if (nvs_open(NVS_NS_SETTINGS, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u8(h, "gprs_auto", 0);
         nvs_set_u8(h, "time_src", 0);
-        nvs_set_str(h, "http_time", s_http_time_url);
-        nvs_set_str(h, "speed_url", s_speed_url);
-        nvs_set_u16(h, "gprs_chk", s_gprs_check_min);
         nvs_set_u16(h, "loop_r", s_wire_loop_r);
         nvs_commit(h);
         nvs_close(h);

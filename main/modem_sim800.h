@@ -57,13 +57,6 @@ typedef enum {
     MODEM_USSD_ERROR,
 } modem_ussd_state_t;
 
-typedef enum {
-    MODEM_HTTP_IDLE = 0,
-    MODEM_HTTP_RUNNING,
-    MODEM_HTTP_DONE,
-    MODEM_HTTP_ERROR,
-} modem_http_state_t;
-
 typedef struct {
     int index;
     char status[20];
@@ -143,15 +136,6 @@ typedef struct {
     char ussd_text[161];
     uint32_t ussd_ts;
 
-    modem_http_state_t http_state;
-    int http_code;
-    uint32_t http_bytes;
-    uint32_t http_ms;       /* затраченные мс последней HTTP-транзакции */
-    uint32_t http_kbps;     /* пропускная способность загрузки, кбит/с */
-    char http_url[128];
-    char http_body[512];
-    char http_state_text[48];
-
     char at_cmd[64];
     char at_resp[161];
     bool at_ok;
@@ -226,6 +210,3 @@ esp_err_t modem_ussd(const char *code);
 
 esp_err_t modem_gprs_up(const char *apn, const char *user, const char *pass);
 esp_err_t modem_gprs_down(void);
-esp_err_t modem_http(const char *url, bool post, const char *body);
-esp_err_t modem_http_time(void);
-const char *modem_http_time_last(void);
