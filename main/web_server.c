@@ -364,6 +364,34 @@ static esp_err_t status_get(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* /api/tasks — диагностика: счётчики времени выполнения задач (µs), стек и ядро.
+ * Полезно искать, какая задача грузит CPU. */
+static esp_err_t tasks_get(httpd_req_t *req)
+{
+    web_request_begin();
+    const UBaseType_t nt = uxTaskGetNumberOfTasks() + 4;
+    TaskStatus_t *arr = (TaskStatus_t *)calloc(nt, sizeof(TaskStatus_t));
+    if (!arr) {
+        send_json_error(req, "500 Internal Server Error", "out of memory");
+        return ESP_OK;
+    }
+    const UBaseType_t got = uxTaskGetSystemState(arr, nt, NULL);
+    EXT_RAM_BSS_ATTR static char buf[4096];
+    int used = snprintf(buf, sizeof(buf), "{\"now_us\":%lld,\"n\":%u,\"tasks\":[",
+                        (long long)esp_timer_get_time(), (unsigned)got);
+    for (UBaseType_t i = 0; i < got && used > 0 && used < (int)sizeof(buf) - 200; i++) {
+        used += snprintf(buf + used, sizeof(buf) - (size_t)used,
+                         "%s{\"name\":\"%s\",\"num\":%u,\"state\":%u,\"prio\":%u,"
+                         "\"runtime_us\":%lu,\"stack_free\":%u}",
+                         i ? "," : "", arr[i].pcTaskName, (unsigned)arr[i].xTaskNumber,
+                         (unsigned)arr[i].eCurrentState, (unsigned)arr[i].uxCurrentPriority, (unsigned long)arr[i].ulRunTimeCounter,
+                         (unsigned)arr[i].usStackHighWaterMark);
+    }
+    used += snprintf(buf + used, sizeof(buf) - (size_t)used, "]}");
+    free(arr);
+    send_json(req, buf, (size_t)used);
+    return ESP_OK;
+}
 /* Компактные, по одному замеру, числа для графиков. */
 static esp_err_t history_get(httpd_req_t *req)
 {
@@ -3011,6 +3039,7 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/", HTTP_GET, index_get);
     add_method(s_server, "/index.html", HTTP_GET, index_get);
     add_method(s_server, "/api/status", HTTP_GET, status_get);
+    add_method(s_server, "/api/tasks", HTTP_GET, tasks_get);
     add_method(s_server, "/api/history", HTTP_GET, history_get);
     add_method(s_server, "/api/wifi", HTTP_GET, wifi_get);
     add_method(s_server, "/api/settings", HTTP_GET, settings_get);

@@ -1,6 +1,6 @@
 # Спека: ESP32_WEB_PLC — веб-дашборд T-Call V1.4
 
-Прошивка **v2.54.1**, ESP-IDF v5.5.1, таргет `esp32`. Актуально на 20 декабря 2026.
+Прошивка **v2.54.2**, ESP-IDF v5.5.1, таргет `esp32`. Актуально на 20 декабря 2026.
 Полное описание — в [README](../README.md); здесь — краткая спецификация.
 
 ## Задача
@@ -147,7 +147,7 @@ NimBLE, только BLE (Classic выключен). Имя `TCALL-XXXXXX`, NUS
 
 ### API (кратко)
 
-* `/api/status`, `/api/history`, `/api/events` (+`/clear`, POST `/api/events/add` для toast-событий), `/api/logs`, `/api/time/*` (`/sync`, `/http`, `/set`), `/api/wifi`.
+* `/api/status`, `/api/tasks`, `/api/history`, `/api/events` (+`/clear`, POST `/api/events/add` для toast-событий), `/api/logs`, `/api/time/*` (`/sync`, `/http`, `/set`), `/api/wifi`.
 * `/api/settings/*`: `ntp`, `timesrc`, `httptime`, `speedurl`, `gprs`, `ui`, `wifi`, `apn`, `inputs`, `reset`.
 * `/api/notify` (GET/POST), `/api/notify/test`, `/api/backup` (GET/POST), `/api/ota` (POST).
 * `/api/logic` (GET/POST), `/live`, `/run`, `/stop`, `/reset`, `/clear`, `/calib`, `/trace`.
@@ -165,7 +165,7 @@ NimBLE, только BLE (Classic выключен). Имя `TCALL-XXXXXX`, NUS
 * GPRS‑резерв уведомлений не реализован (SIM800L: нет TLS/произвольного TCP).
 * Исходящие SMS — только латиница/цифры; входящие — и кириллица (UCS2).
 * Проверка скорости — только HTTP (SIM800L без TLS), 2G‑задержки велики.
-* Flash 4 МБ: два OTA‑слота по 1,5 МБ; бинарник v2.54.1 — 1 561 536 Б
+* Flash 4 МБ: два OTA‑слота по 1,5 МБ; бинарник v2.54.2 — 1 561 872 Б
   (в слоте 1 572 864 Б, запас ~21 КБ).
 * PSRAM: ESP32 адресует ~4 МБ из 8; ~1,6 МБ занято статикой, heap ~2,4 МБ
   (~2,2 МБ свободно). IRAM почти заполнен (Wi‑Fi + NimBLE + IRAM‑libc) —
@@ -175,7 +175,7 @@ NimBLE, только BLE (Classic выключен). Имя `TCALL-XXXXXX`, NUS
 * MQTT — без TLS, короткое соединение на сообщение.
 * Аппаратное: просадка питания при отключении USB (см. «Железо»).
 
-## Критерии готовности (v2.54.1)
+## Критерии готовности (v2.54.2)
 
 - [x] сборка на ESP-IDF v5.5.1, таргет `esp32`, без ошибок
 - [x] BLE: NUS‑сервис, сканирование, сопряжение, команды пультов, переподключение

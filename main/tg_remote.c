@@ -344,13 +344,13 @@ void tg_remote_poll(const notify_cfg_t *c)
         if (!tg_get_updates(c->tg_token, -1, 0, &code)) {
             s_online = false;
             tg_log_err_throttled("getUpdates(skip) failed", code);
-            s_next_ms = now + 3000;
+            s_next_ms = esp_timer_get_time() / 1000LL + 3000;
             return;
         }
         cJSON *root = cJSON_Parse(s_rxbuf);
         if (!root) {
             s_online = false;
-            s_next_ms = now + 3000;
+            s_next_ms = esp_timer_get_time() / 1000LL + 3000;
             return;
         }
         cJSON *ok = cJSON_GetObjectItem(root, "ok");
@@ -359,7 +359,7 @@ void tg_remote_poll(const notify_cfg_t *c)
             cJSON_Delete(root);
             s_online = false;
             tg_log_err_throttled("getUpdates(skip) bad reply", code);
-            s_next_ms = now + 3000;
+            s_next_ms = esp_timer_get_time() / 1000LL + 3000;
             return;
         }
         long long last = -1;
@@ -374,20 +374,20 @@ void tg_remote_poll(const notify_cfg_t *c)
         cJSON_Delete(root);
         s_skip = false;
         s_online = true;
-        s_next_ms = now + 300;
+        s_next_ms = esp_timer_get_time() / 1000LL + 300;
         return;
     }
 
     if (!tg_get_updates(c->tg_token, s_offset, 0, &code)) {
         s_online = false;
         tg_log_err_throttled("getUpdates failed", code);
-        s_next_ms = now + 3000;
+        s_next_ms = esp_timer_get_time() / 1000LL + 3000;
         return;
     }
     cJSON *root = cJSON_Parse(s_rxbuf);
     if (!root) {
         s_online = false;
-        s_next_ms = now + 3000;
+        s_next_ms = esp_timer_get_time() / 1000LL + 3000;
         return;
     }
     cJSON *ok = cJSON_GetObjectItem(root, "ok");
@@ -395,7 +395,7 @@ void tg_remote_poll(const notify_cfg_t *c)
         cJSON_Delete(root);
         s_online = false;
         tg_log_err_throttled("getUpdates not ok", code);
-        s_next_ms = now + 3000;
+        s_next_ms = esp_timer_get_time() / 1000LL + 3000;
         return;
     }
     s_online = true;
@@ -415,5 +415,5 @@ void tg_remote_poll(const notify_cfg_t *c)
         }
     }
     cJSON_Delete(root);
-    s_next_ms = now + 1500;
+    s_next_ms = esp_timer_get_time() / 1000LL + 1500;
 }
