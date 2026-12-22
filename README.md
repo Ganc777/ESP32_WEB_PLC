@@ -4,12 +4,12 @@
 > модем 2G, логика на 5 мс, уведомления Telegram/почта/MQTT, резервное
 > копирование и обновление по воздуху.
 
-**Релиз:** v3.1.0 (ветка cmux).
+**Релиз:** v3.1.1 (ветка cmux).
 
 > **Важно (3.1.0).** Разделы ниже, где упоминаются HTTP-время, проверка скорости через модем, AT-команды HTTP, SAPBR-bearer и период проверки GPRS, относятся к версиям до 3.1.0. В 3.1.0 всё это удалено (вариант A); актуальное состояние — в разделе новостей и в описании PPP/CMUX выше.
 
 [![Platform](https://img.shields.io/badge/platform-ESP32-blue)]()
-[![Release](https://img.shields.io/badge/release-v3.1.0-green)]()
+[![Release](https://img.shields.io/badge/release-v3.1.1-green)]()
 [![License](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 [![YouTube](https://img.shields.io/badge/YouTube-video-red?logo=youtube)](https://youtube.com/shorts/U77_jGZjEGo?feature=share)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Open_Dashboard-blueviolet?logo=github)](https://ganc777.github.io/ESP32_WEB_PLC/)
@@ -121,10 +121,10 @@
 распиновке): ESP32-WROVER-B (4 МБ flash, 8 МБ PSRAM) + GSM-модем **SIM800L**
 (2G), слот nano-SIM, boost-питание модема и делитель АКБ на GPIO35.
 
-Прошивка **v3.1.0**, **ESP-IDF v5.5.1**, таргет `esp32`. BLE — NimBLE, только
+Прошивка **v3.1.1**, **ESP-IDF v5.5.1**, таргет `esp32`. BLE — NimBLE, только
 BLE (Classic выключен). Интерфейс — светлая/тёмная тема, сворачиваемое меню.
 
-На 22 декабря 2026 в прошивке v3.1.0 работают: дашборд (Система, Пульты, SIM‑модуль, Пины, Логика), логическая программа с живой правкой и новыми блоками («Коммутатор», «Коммутатор дискр.», «Текст в TG/EML», компаратор с направлением нагрев/охлаждение), уведомления Telegram/почта/MQTT, резервное копирование и восстановление (9 разделов), OTA из файла, BLE‑пульты, журнал событий и диагностика сбросов.
+На 22 декабря 2026 в прошивке v3.1.1 работают: дашборд (Система, Пульты, SIM‑модуль, Пины, Логика), логическая программа с живой правкой и новыми блоками («Коммутатор», «Коммутатор дискр.», «Текст в TG/EML», компаратор с направлением нагрев/охлаждение), уведомления Telegram/почта/MQTT, резервное копирование и восстановление (9 разделов), OTA из файла, BLE‑пульты, журнал событий и диагностика сбросов.
 
 Модем **полностью работает**: SIM регистрируется в сети, читаются модель,
 прошивка, IMEI/IMSI/ICCID, CSQ, оператор (`MegaFon`), LAC/CID, GPRS. Работают
@@ -588,6 +588,7 @@ ABBA‑deadlock: модемная задача вызывала `logic_call_inco
 **3.0.0.** Полный переход SIM800L на CMUX (GSM 07.10, `AT+CMUX=0`). После `ATD*99***1#` DLCI1 (буфер 16 КБ) становится PPPoS-каналом, DLCI2 — AT-командами/URC; до дозвона AT идёт через DLCI1. Свой CMUX-диспетчер `cmux.c/.h` поверх UART1 (кадры F9/адрес/control/len/FCS, SABM→UA, stream buffer для AT, callback PPP, mutex TX). Включён lwIP PPPoS (`CONFIG_LWIP_PPP_SUPPORT=y`, PAP/CHAP); IP GPRS теперь получает ESP32, а не внутренний стек SIM800. Уведомления Telegram/EML в режимах «Wi‑Fi, иначе GPRS» и «Только GPRS» идут TLS-ом ESP32 через PPP-интерфейс (`if_name=pp3`, SO_BINDTODEVICE); почта по GPRS проверена — письмо ушло. После IPCP сохраняется и восстанавливается DNS Wi‑Fi (он общий в lwIP), при пропаже Wi‑Fi default netif переключается на PPP. При сбросе ESP32, когда SIM800 остаётся в CMUX, выполняется принудительный power-cycle модема. Таблица разделов: OTA-слоты увеличены до 0x1D0000 (1.8125 МБ), coredump 0x10000, spiffs 0x30000 (192 КБ). AT-HTTP (HTTP-время/скорость) больше не рабочий резерв. На этой SIM (MegaFon) TCP до `api.telegram.org` (149.154.166.110:443) не устанавливается (connect error/select timeout) — похоже на блокировку оператора; через Wi‑Fi Telegram работает. MQTT через GPRS-ветку не реализован.
 **3.0.1.** Исправлена паника `***ERROR*** A stack overflow in task sys_evt has been detected` при переподключении PPP (после `PPP: Connection lost` → повторный `ATD*99#`). Причина: обработчик `IP_EVENT_PPP_GOT_IP/LOST_IP` работал в задаче `sys_evt` и сам делал тяжёлые вызовы (`esp_netif`/DNS, лог, журнал событий, `AT+ATH` через CMUX). Теперь обработчик только выставляет флаги, а всю работу выполняет `ppp_event_service()` в задаче `modem`; стек `sys_evt` увеличен с 2304 до 6144 байт (`CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE`). Проверено: `gprs down → up` и переподключение PPP без паники, `sys_evt` stack_free ≈ 4050 Б.
 **3.1.0 (вариант A — чистка после PPP).** Удалён старый AT-HTTP-слой: `modem_http()`, HTTP-время (`http_time_fetch`, `modem_http_time`, `JOB_HTTP/JOB_HTTP_TIME`, `/api/time/http`, `/api/settings/httptime`), ссылка скорости `/api/settings/speedurl`, поля `http.*` в `/api/modem` и карточке SIM, а также мёртвый период проверки GPRS `/api/settings/gprs` (`gprs_chk`, `gprsCheckMin`). Кнопка «Проверить скорость GPRS» удалена: она выполняла `AT+HTTP…` при активном PPP и надолго блокировала/рвала соединение. Резерв времени теперь только сетевой: SNTP идёт через default netif (Wi‑Fi, а без него — PPP); после смены default netif вызывается `time_sync_now()`. В выборе канала `chan_send` проверяет, что Wi‑Fi действительно подключён: «Только Wi‑Fi» больше не уходит через PPP, когда default netif=PPP; MQTT-периодика не отправляется без Wi‑Fi. DNS Wi‑Fi сохраняется/восстанавливается после IPCP; если Wi‑Fi появился уже после PPP, DNS пересохраняется и default возвращается на Wi‑Fi. Старые поля `httpTime`, `speedUrl`, `gprsCheckMin` в бэкапах игнорируются.
+**3.1.1.** Исправлена вёрстка страницы SIM после чистки 3.1.0: был потерян закрывающий `</div>` карточки «Интернет (APN)», из-за чего карточка SMS перестала быть отдельным разделом. Карточка SMS снова самостоятельная, все её кнопки на месте. Увеличены лимиты сокетов: `CONFIG_LWIP_MAX_SOCKETS` 10→24, `CONFIG_LWIP_MAX_ACTIVE_TCP` 16→24, `httpd.max_open_sockets` 7→12. Причина: при 6 keep-alive соединениях браузера + SNTP/TLS свободных сокетов почти не оставалось; `accept()` получал ENFILE (23), и плата без перезагрузки становилась недоступной по HTTP (лог: `httpd_accept_conn: error in accept (23)`, `esp-tls: Failed to create socket`) до истечения TIME_WAIT. После увеличения лимитов веб-доступ и уведомления не конкурируют за 10 сокетов.
 ### API логики
 
 |Метод|Путь|Назначение|

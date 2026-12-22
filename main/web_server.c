@@ -2881,10 +2881,12 @@ esp_err_t web_server_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = CFG_HTTP_PORT;
     cfg.max_uri_handlers = 128;
-    /* 7 — при CONFIG_LWIP_MAX_SOCKETS=10: 1 слушающий TCP + 1 управляющий UDP
-     * + 7 сессий = 9, один сокет остаётся SNTP. Два клиента (ПК и телефон
-     * через точку доступа) иначе делят 5 сессий и мешают друг другу. */
-    cfg.max_open_sockets = 7;
+    /* CONFIG_LWIP_MAX_SOCKETS=24: httpd резервирует 3 служебных сокета,
+     * max_open_sockets=12 оставляет ещё 9 для SNTP, Telegram/SMTP и новых
+     * подключений. Раньше 7 при 10 не хватало: 6 keep-alive вкладок браузера
+     * плюс SNTP/TLS исчерпывали таблицу — accept получал ENFILE (23), а плата
+     * без перезагрузки становилась недоступной по HTTP до истечения TIME_WAIT. */
+    cfg.max_open_sockets = 12;
     cfg.lru_purge_enable = true;
     /* Обработчики рендерят JSON в этой задаче; большие структуры статичны, а
      * запас покрывает машинерию snprintf и цепочку вызовов httpd. */
