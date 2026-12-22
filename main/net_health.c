@@ -333,9 +333,10 @@ static void net_health_task(void *arg)
              * подтвердился снова (тогда сразу возвращаемся на Wi-Fi). */
             (s_active == NET_HEALTH_PPP && !(wifi_link && s_wifi_ok) && ppp_age_us >= ppp_due_us) ||
             /* Wi-Fi под вопросом, а годного свежего результата PPP ещё нет. */
-            ((!s_wifi_ok || s_wifi_fail > 0) && !s_ppp_ok) ||
-            /* Фоновая проверка резерва, пока работает Wi-Fi. */
-            (s_active == NET_HEALTH_WIFI && s_wifi_ok && ppp_age_us >= ppp_due_us));
+            ((!s_wifi_ok || s_wifi_fail > 0) && !s_ppp_ok));
+        /* Пока Wi-Fi исправен, PPP вообще не трогаем: даже один TCP-connect
+         * через 2G занимал секунды и совпадал с подвисаниями HTTP. Резерв
+         * проверяется только когда Wi-Fi действительно начал сбоить. */
         if (need_ppp) {
             s_last_ppp_probe_us = now_us();
             const bool ok = ppp_have_if && probe_ppp_tcp(ppp_if, NH_PPP_BUDGET_MS);

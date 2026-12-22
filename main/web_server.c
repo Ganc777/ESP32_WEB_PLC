@@ -196,10 +196,10 @@ static void send_json(httpd_req_t *req, const char *body, size_t len)
 {
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    /* Не закрываем соединение после каждого JSON: при пуле 32 сокета и
-     * httpd.max_open_sockets=20 браузер переиспользует keep-alive, не создавая
-     * лавину TIME_WAIT на каждый секундный /api/status. lru_purge освободит
-     * давно не используемые соединения, если вкладок много. */
+    /* Закрываем соединение после JSON-ответа, но httpd закрывает сокет через
+     * SO_LINGER=0 (RST, см. настройку ниже) — без TIME_WAIT. Keep-alive
+     * оставлял занятые сессии и постепенно снижал свободную RAM. */
+    httpd_resp_set_hdr(req, "Connection", "close");
     httpd_resp_send(req, body, (ssize_t)len);
     web_request_end();
 }
@@ -2942,14 +2942,17 @@ esp_err_t web_server_start(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = CFG_HTTP_PORT;
     cfg.max_uri_handlers = 128;
-    /* CONFIG_LWIP_MAX_SOCKETS=32: httpd резервирует 3 служебных сокета;
-     * max_open_sockets=20 оставляет 9 для net_health (PPP TCP), SNTP,
-     * Telegram/SMTP и новых подключений. Страница при старте открывает
-     * несколько запросов сразу, а при перезагрузке вкладки старые сокеты
-     * ещё какое-то время висят — прежних 12 не хватало, запросы вставали
-     * в очередь и браузер отменял их по таймауту. */
-    cfg.max_open_sockets = 20;
+    /* CONFIG_LWIP_MAX_SOCKETS=24 (больше не поднимаем: на 32 внутренняя RAM
+     * падала до ~25 КБ, Wi‑Fi начинал писать «m f null» и тормозить).
+     * max_open_sockets=14: httpd резервирует 3 служебных сокета, остаётся
+     * 7 для net_health (редкий TCP PPP), SNTP/TLS и новых подключений.
+     * lru_purge освобождает давно не используемые сессии. */
+    cfg.max_open_sockets = 14;
     cfg.lru_purge_enable = true;
+    /* Одноразовые JSON-соединения не должны копить TIME_WAIT: иначе после
+     * минуты поллинга новая загрузка страницы ждёт освобождения сокетов. */
+    cfg.enable_so_linger = true;
+    cfg.linger_timeout = 0;
     /* Обработчики рендерят JSON в этой задаче; большие структуры статичны, а
      * запас покрывает машинерию snprintf и цепочку вызовов httpd. */
     cfg.stack_size = 8192;
