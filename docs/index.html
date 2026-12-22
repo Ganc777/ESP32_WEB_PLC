@@ -685,13 +685,13 @@ canvas.chart { width: 100%; height: 132px; display: block; }
   box-shadow: none; padding: 0;
 }
 .lg-palette {
-  flex: 0 0 200px; width: 200px; max-height: none; overflow: hidden;
+  flex: 0 0 192px; width: 192px; max-height: none; overflow: hidden;
   border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
   box-shadow: var(--shadow);
-  padding: 8px; transition: flex-basis .18s ease, width .18s ease;
+  padding: 8px 0 8px 8px; transition: flex-basis .18s ease, width .18s ease;
   display: flex; flex-direction: column;
 }
-.lg-palette.collapsed { flex-basis: 46px; width: 46px; padding: 4px; }.lg-pal-toggle {
+.lg-palette.collapsed { flex-basis: 42px; width: 42px; padding: 4px 0 4px 4px; }.lg-pal-toggle {
   display: flex; align-items: center; gap: 10px; width: 100%;
   padding: 7px 9px; margin-bottom: 6px; border: 0; border-radius: var(--radius-sm);
   background: none; color: var(--text-2); font: 13px/1.45 var(--sans); font-weight: 500;
@@ -980,6 +980,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 
 /* Пять сегментов сигнала (net.bars), в отличие от четырёх в таблице пультов. */
 .sigbars { display: inline-flex; align-items: flex-end; gap: 3px; height: 14px; margin: 1px 0 2px; }
+.kpi .value.sim-signal-value { display: flex; align-items: center; gap: 8px; overflow: visible; }
+.kpi .value.sim-signal-value .sigbars { margin: 0; flex: 0 0 auto; }
 .sigbars i { display: block; width: 5px; border-radius: 2px; background: var(--line-strong); height: 20%; }
 .sigbars i:nth-child(2) { height: 40%; }
 .sigbars i:nth-child(3) { height: 60%; }
@@ -1233,7 +1235,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.3.1</span>
+      <span class="pill ok">версия 3.3.2</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -1725,8 +1727,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
         </div>
         <div class="card kpi">
           <div class="label">Сигнал</div>
-          <div class="value" id="kpiSimSignal">—</div>
-          <div class="sigbars" id="kpiSimBars" data-level="0"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="value sim-signal-value"><span class="sigbars" id="kpiSimBars" data-level="0"><i></i><i></i><i></i><i></i><i></i></span><span id="kpiSimSignal">—</span></div>
           <div class="hint" id="kpiSimSignalHint">—</div>
         </div>
         <div class="card kpi">
@@ -3119,7 +3120,11 @@ function pollStatus() {
 /* A board reboot can leave a request hanging without ever rejecting it, so the
  * promise alone cannot be trusted: a stale poll timestamp is the honest signal. */
 function watchConnection() {
-  if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 2500) {
+  /* fetchJSON сам прерывает зависший запрос через 6 с. Прежний порог 2.5 с
+   * был меньше этого таймаута: при одном медленном ответе статуса (нагрузка,
+   * BLE-скан, PPP) чип успевал стать красным до прихода данных, хотя плата
+   * была на связи. Сторож нужен только для совсем зависшего опроса. */
+  if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 9000) {
     setConnection(false);
   }
 }

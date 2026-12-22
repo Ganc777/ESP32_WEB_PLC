@@ -364,7 +364,11 @@ function pollStatus() {
 /* A board reboot can leave a request hanging without ever rejecting it, so the
  * promise alone cannot be trusted: a stale poll timestamp is the honest signal. */
 function watchConnection() {
-  if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 2500) {
+  /* fetchJSON сам прерывает зависший запрос через 6 с. Прежний порог 2.5 с
+   * был меньше этого таймаута: при одном медленном ответе статуса (нагрузка,
+   * BLE-скан, PPP) чип успевал стать красным до прихода данных, хотя плата
+   * была на связи. Сторож нужен только для совсем зависшего опроса. */
+  if (!document.hidden && S.lastPoll && Date.now() - S.lastPoll > 9000) {
     setConnection(false);
   }
 }
