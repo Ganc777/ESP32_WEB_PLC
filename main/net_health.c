@@ -133,6 +133,15 @@ static bool nh_connect(const char *ifname, const char *ip, uint16_t port, int ti
     }
     if (!ok) {
         snprintf(s_dbg_stage, sizeof(s_dbg_stage), "connect");
+    } else {
+        /* lwIP держит успешно закрытые TCP-соединения в TIME_WAIT (60 с).
+         * Проба раз в секунду исчерпывала пул из 24 сокетов, и httpd начинал
+         * получать accept ENOTSOCK/ENOBUFS: веб-страница перестаёт грузиться.
+         * Для одноразовой проверки закрываем соединение RST (SO_LINGER=0). */
+        struct linger lin;
+        lin.l_onoff = 1;
+        lin.l_linger = 0;
+        (void)setsockopt(fd, SOL_SOCKET, SO_LINGER, &lin, sizeof(lin));
     }
     close(fd);
     return ok;
