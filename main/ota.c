@@ -23,6 +23,7 @@
 #include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "bt_dash.h"
 
 static const char *TAG = "ota";
 
@@ -45,19 +46,27 @@ esp_err_t ota_post(httpd_req_t *req)
         ota_reply(req, "500 Internal Server Error", "{\"ok\":false,\"error\":\"нет OTA-раздела\"}");
         return ESP_OK;
     }
-    char *buf = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM);
-    if (!buf) {
-        buf = malloc(4096);
-    }
+    /* Буфер OTA — только внутренняя RAM: esp_ota_write пишет во flash,
+     * на время записи кэш отключается, и чтение буфера из PSRAM приводило
+     * к INT_WDT примерно на 14 % загрузки. */
+    char *buf = heap_caps_malloc(4096, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!buf) {
         ota_reply(req, "500 Internal Server Error", "{\"ok\":false,\"error\":\"нет памяти\"}");
         return ESP_OK;
     }
 
     esp_ota_handle_t h = 0;
+    /* BLE-сканирование/реклама отвлекает радио и прерывания во время
+     * длительной записи flash. На время OTA временно выключаем BLE и
+     * возвращаем прежнее состояние при ошибке/после ответа. */
+    const bool bt_was = bt_is_enabled();
+    if (bt_was) {
+        bt_set_enabled(false);
+    }
     esp_err_t err = esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h);
     if (err != ESP_OK) {
         free(buf);
+        if (bt_was) bt_set_enabled(true);
         ESP_LOGE(TAG, "ota_begin: %s", esp_err_to_name(err));
         char e[96];
         snprintf(e, sizeof(e), "{\"ok\":false,\"error\":\"%s\"}", esp_err_to_name(err));
@@ -67,6 +76,7 @@ esp_err_t ota_post(httpd_req_t *req)
 
     const int total = req->content_len;
     int remaining = total;
+    int logged_chunk = -1;
     while (remaining > 0) {
         const size_t want = (size_t)(remaining > 4096 ? 4096 : remaining);
         const int r = httpd_req_recv(req, buf, want);
@@ -82,6 +92,14 @@ esp_err_t ota_post(httpd_req_t *req)
             break;
         }
         remaining -= r;
+        const int chunk = (total - remaining) >> 15;   /* каждые 32 КБ */
+        if (chunk != logged_chunk) {
+            logged_chunk = chunk;
+            ESP_LOGI(TAG, "OTA progress %d/%d", total - remaining, total);
+        }
+        /* Даём планировщику/сторожевым задачам шанс выполниться между
+         * секторами flash — иначе длинный поток recv/write hog-ит CPU. */
+        vTaskDelay(1);
     }
     if (err == ESP_OK) {
         err = esp_ota_end(h);
@@ -93,6 +111,7 @@ esp_err_t ota_post(httpd_req_t *req)
     }
     free(buf);
     if (err != ESP_OK) {
+        if (bt_was) bt_set_enabled(true);
         ESP_LOGE(TAG, "OTA failed: %s (%d of %d bytes)", esp_err_to_name(err), total - remaining, total);
         char e[96];
         snprintf(e, sizeof(e), "{\"ok\":false,\"error\":\"%s\"}", esp_err_to_name(err));
@@ -101,6 +120,7 @@ esp_err_t ota_post(httpd_req_t *req)
     }
     ESP_LOGI(TAG, "OTA ok: %d bytes -> %s", total, part->label);
     ota_reply(req, "200 OK", "{\"ok\":true}");
+    if (bt_was) bt_set_enabled(true);
     vTaskDelay(pdMS_TO_TICKS(800));
     esp_restart();
     return ESP_OK;
