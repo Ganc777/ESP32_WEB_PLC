@@ -10,10 +10,10 @@ var LG = {
   ADC_IN: 19, COMP: 20, ANALOG_OUT: 21, DAC8: 22, ANALOG_CONST: 23, ANALOG_RAW: 24,
   ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40, REMOTE_EM: 41
 };
-var LG_NAMES = ['Вход', 'Выход', 'Значение бинарное', 'И', 'ИЛИ', 'НЕ', 'ИСКЛ-ИЛИ',
+var LG_NAMES = ['Дискр. вход', 'Дискр. выход', 'Значение бинарное', 'И', 'ИЛИ', 'НЕ', 'ИСКЛ-ИЛИ',
   'И-НЕ', 'ИЛИ-НЕ', 'Задержка', 'Защёлка', 'Счётчик', 'Генератор', 'Бегущий огонь',
-  'Пульт BT', 'Пульт СМС', 'Текст в СМС', 'Вызов вх.', 'Вызов исх.', 'Аналоговый вход',
-  'Компаратор', 'ЦАП 2 бит', 'ЦАП 8 бит', 'Значение аналоговое', 'Аналоговый выход',
+  'Пульт BT', 'Пульт СМС', 'Текст в СМС', 'Вызов вх.', 'Вызов исх.', 'Аналог. вход',
+  'Компаратор', 'Дискр. в ЦАП', 'ЦАП 8 бит', 'Значение аналоговое', 'Аналог. выход',
   'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML'];
 var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 1, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 1, 1, 2, 3, 0, 0];
 var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2];
@@ -59,7 +59,7 @@ var LG_DESC = [
   'Коммутатор: два аналоговых входа и один выход; выбор «большее/меньшее» — на выход идёт большее или меньшее из двух входных значений (мВ)',
   'Коммутатор дискр.: два аналоговых входа и третий дискретный; при 0 на дискретном входе на выход идёт вход 1, при 1 — вход 2',
   'Пульт TG: как «Пульт BT», но команды приходят от Telegram-бота: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)',
-  'Пульт EML: как «Пульт TG», но команда берётся из темы письма, полученного через IMAP (логин/пароль и SMTP/IMAP-сервер в карточке почты). ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям. Письма принимаются от своего адреса (Кому/От кого/логин). Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)'
+  'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)'
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
@@ -294,6 +294,10 @@ function logicParams(b) {
         { k: 'c', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса', min: 15, max: 3600000, step: 1 },
         { k: 'e', label: 'Сохранять при сбросе', kind: 'checkbox', tip: 'Сохранять состояние при сбросе (перезагрузке платы) — запись в NVS' }
       ];
+      if (eml) {
+        rtp.splice(1, 0, { k: 's1', label: 'От кого', kind: 'emailfrom',
+          tip: 'Адрес отправителя, от которого принимать команды. Пусто — принимать письма от всех. Заполнено — только с этого адреса.' });
+      }
       if (Number(b.a) === 3) {
         rtp.push({ k: 's2', label: 'Свой текст', kind: 'tgcmdtext', tip: eml
           ? 'Текст в теме письма; регистр и пробелы до/после не важны. Рекомендуется связка слов и спецсимволов, например ОТКРОЙ# — меньше случайных срабатываний от спама'
@@ -492,6 +496,8 @@ function paramControl(spec, val, block, idx) {
         (pOk ? '' : ' class="invalid"') +
         ' value="' + pv.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '"' +
         ' title="' + (pOk ? tip : PHONE_HINT) + '" placeholder="+7 900 123-45-67" maxlength="24">';
+  } else if (spec.kind === 'emailfrom') {
+    h = '<input type="text" data-k="' + spec.k + '" value="' + esc(v || '') + '" title="' + tip + '" placeholder="user@mail.ru" maxlength="31">';
   } else if (spec.kind === 'tgcmdtext') {
     h = '<input type="text" data-k="' + spec.k + '" value="' + esc(v || '') + '" title="' + tip + '" placeholder="например: ВОРОТА" maxlength="31">';  } else if (spec.kind === 'text') {
     h = '<input type="text" data-k="' + spec.k + '" value="' + (v || '') + '" title="' + tip + '">';
@@ -1804,27 +1810,22 @@ var LG_ICONS = {
 };
 
 var LG_PALETTE = [
-  { g: 'Сигналы и порты', ic: LG_ICONS.io, subs: [
-    { s: 'Дискретные входы и выходы', ic: LG_ICONS.io, types: [LG.INPUT, LG.OUTPUT] },
-    { s: 'Аналоговые измерения и выходы', ic: LG_ICONS.analog, types: [LG.ADC_IN, LG.ANALOG_OUT, LG.DAC8, LG.ANALOG_RAW] },
-    { s: 'Источники значений', ic: LG_ICONS.math, types: [LG.CONST, LG.ANALOG_CONST, LG.CONST_DEC] }
+  { g: 'Сигналы и порты', ic: LG_ICONS.io, types: [
+    LG.INPUT, LG.ADC_IN, LG.CONST, LG.ANALOG_CONST, LG.CONST_DEC,
+    LG.OUTPUT, LG.ANALOG_OUT, LG.ANALOG_RAW
   ] },
-  { g: 'Логика и вычисления', ic: LG_ICONS.math, subs: [
-    { s: 'Логические операции', ic: LG_ICONS.math, types: [LG.AND, LG.OR, LG.NOT, LG.XOR, LG.NAND, LG.NOR] },
-    { s: 'Сравнение и преобразование сигналов', ic: LG_ICONS.analog, types: [LG.COMP, LG.SWITCH, LG.SWITCH_D, LG.ANALOG_MATH, LG.GRAPH, LG.LPF] },
-    { s: 'Регуляторы', ic: LG_ICONS.func, types: [LG.PID, LG.PID_A] },
-    { s: 'Приборы и графики', ic: LG_ICONS.analog, types: [LG.SCOPE, LG.ANALYZER] }
+  { g: 'Логика и вычисления', ic: LG_ICONS.math, types: [
+    LG.AND, LG.OR, LG.NOT, LG.XOR, LG.NAND, LG.NOR,
+    LG.COMP, LG.ANALOG_MATH, LG.GRAPH, LG.LPF, LG.SWITCH, LG.SWITCH_D,
+    LG.PID, LG.PID_A, LG.SCOPE, LG.ANALYZER
   ] },
-  { g: 'Время и последовательности', ic: LG_ICONS.clock, subs: [
-    { s: 'Задержки и таймеры', ic: LG_ICONS.clock, types: [LG.DELAY, LG.DELAY_TIMER] },
-    { s: 'Память и счёт', ic: LG_ICONS.func, types: [LG.SR, LG.COUNTER] },
-    { s: 'Импульсы и шаги', ic: LG_ICONS.func, types: [LG.GENERATOR, LG.SEQUENCER] },
-    { s: 'Расписание и события', ic: LG_ICONS.clock, types: [LG.CALENDAR, LG.EVENT] }
+  { g: 'Время и последовательности', ic: LG_ICONS.clock, types: [
+    LG.DELAY, LG.DELAY_TIMER, LG.SR, LG.COUNTER,
+    LG.GENERATOR, LG.SEQUENCER, LG.CALENDAR, LG.EVENT
   ] },
-  { g: 'Связь и команды', ic: LG_ICONS.link, subs: [
-    { s: 'Пульты и приём команд', ic: LG_ICONS.link, types: [LG.REMOTE, LG.REMOTE_TG, LG.REMOTE_EM] },
-    { s: 'SMS и звонки', ic: LG_ICONS.digital, types: [LG.SMS_IN, LG.SMS_OUT, LG.CALL_IN, LG.CALL_OUT] },
-    { s: 'Текстовые сообщения', ic: LG_ICONS.link, types: [LG.TG_OUT, LG.EML_OUT] }
+  { g: 'Связь и команды', ic: LG_ICONS.link, types: [
+    LG.REMOTE, LG.REMOTE_TG, LG.REMOTE_EM, LG.SMS_IN, LG.CALL_IN,
+    LG.TG_OUT, LG.EML_OUT, LG.SMS_OUT, LG.CALL_OUT
   ] }
 ];
 
@@ -1843,12 +1844,9 @@ function renderPalette() {
   var h = '';
   LG_PALETTE.forEach(function (g) {
     h += '<details class="lg-group" open><summary class="lg-ghead"><span class="lg-gic">' + g.ic + '</span><span class="lg-gtxt">' + g.g + '</span></summary>';
-    g.subs.forEach(function (s) {
-      h += '<div class="lg-shead"><span class="lg-sic">' + s.ic + '</span><span class="lg-stxt">' + s.s + '</span></div>';
-      s.types.forEach(function (t) {
-        h += '<button class="lg-blk" data-t="' + t + '" title="Добавить: ' +
-          LG_NAMES[t] + (LG_DESC[t] ? ' — ' + LG_DESC[t] : '') + '">' + logicNameHtml(t) + '</button>';
-      });
+    g.types.forEach(function (t) {
+      h += '<button class="lg-blk" data-t="' + t + '" title="Добавить: ' +
+        LG_NAMES[t] + (LG_DESC[t] ? ' — ' + LG_DESC[t] : '') + '">' + logicNameHtml(t) + '</button>';
     });
     h += '</details>';
   });

@@ -45,7 +45,7 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.13</span>
+      <span class="pill ok">версия 3.4.14</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -342,7 +342,7 @@
           </div>
           <div class="field"><label for="emRx">Приём команд по почте</label><select id="emRx" title="Опросить входящие письма через IMAP для блоков «Пульт EML»"><option value="0">выкл.</option><option value="1">вкл.</option></select></div>
           <div class="field" style="max-width:300px"><label for="emImapPeriod">Период проверки почты</label><select id="emImapPeriod" title="Как часто опрашивать входящие письма через IMAP; по умолчанию 1 минута"><option value="1">1 минута</option><option value="2">2 минуты</option><option value="3">3 минуты</option><option value="5">5 минут</option><option value="10">10 минут</option><option value="30">30 минут</option><option value="60">60 минут</option></select><div class="help">По умолчанию — 1 минута</div></div>
-          <div class="help">Письмо принимается, если отправитель совпадает с адресом из «Кому», «От кого» или логином. Команда берётся из темы письма (тело не скачивается).</div>
+          <div class="help">Команда берётся из темы письма (тело не скачивается). Отправитель проверяется в каждом блоке «Пульт EML» полем «От кого»: пусто — принимать от всех, заполнено — только с этого адреса.</div>
           <div class="row2">
             <div class="field"><label for="emEnable">Отправка включена</label><select id="emEnable" title="Глобальный флаг отправки уведомлений по Email"><option value="0">нет</option><option value="1">да</option></select></div>
             <div class="field"><label for="emPeriod">Периодический отчёт</label><select id="emPeriod" title="Периодический отчёт: нет / каждый день / по понедельникам / 1-го числа, в 12:00"><option value="0">нет</option><option value="1">день</option><option value="2">неделя</option><option value="3">месяц</option></select></div>

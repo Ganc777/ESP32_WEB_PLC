@@ -188,8 +188,8 @@ void logic_telegram_event(uint8_t action);
 /* Применить «свой текст» (блоки LG_REMOTE_TG с Команда=3): сравнение без учёта регистра. */
 bool logic_telegram_custom(const char *text);
 /* EML-команда пульта: 0 открыть, 1 закрыть, 2 стоп (LG_REMOTE_EM). */
-void logic_email_event(uint8_t action);
-bool logic_email_custom(const char *text);
+bool logic_email_event(const char *sender, uint8_t action);
+bool logic_email_custom(const char *sender, const char *text);
 /* Список строк для IMAP SEARCH BODY: алиасы встроенных команд и свои тексты
  * блоков LG_REMOTE_EM. Возвращает количество строк. */
 int  logic_email_command_count(void);

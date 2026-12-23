@@ -392,18 +392,6 @@ static void from_address(const char *headers, char *out, size_t cap)
     }
 }
 
-static bool from_allowed(const notify_cfg_t *c, const char *headers)
-{
-    char from[96];
-    from_address(headers, from, sizeof(from));
-    if (!from[0]) {
-        return false;
-    }
-    return (c->em_to[0] && ci_eq(from, c->em_to)) ||
-           (c->em_from[0] && ci_eq(from, c->em_from)) ||
-           (c->em_user[0] && ci_eq(from, c->em_user));
-}
-
 static int action_from_term(const char *t)
 {
     if (ci_eq(t, "открыть") || ci_eq(t, "open")) return 0;
@@ -641,19 +629,20 @@ void em_remote_poll(const notify_cfg_t *c)
                         all_ok = false;
                         break;
                     }
-                    if (!from_allowed(c, s_hdr)) {
-                        continue;
-                    }
                     if (!subject_matches(s_hdr, s_terms[ti])) {
                         continue;   /* тема содержит лишний текст / не точное совпадение */
+                    }
+                    char sender[96];
+                    from_address(s_hdr, sender, sizeof(sender));
+                    if (!sender[0]) {
+                        continue;
                     }
                     const int action = action_from_term(s_terms[ti]);
                     bool applied = false;
                     if (action >= 0) {
-                        logic_email_event((uint8_t)action);
-                        applied = true;
+                        applied = logic_email_event(sender, (uint8_t)action);
                     }
-                    if (logic_email_custom(s_terms[ti])) {
+                    if (logic_email_custom(sender, s_terms[ti])) {
                         applied = true;
                     }
                     if (applied) {

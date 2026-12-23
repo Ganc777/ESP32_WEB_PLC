@@ -703,6 +703,8 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 .lg-group > summary.lg-ghead::after { content: "▾"; margin-left: auto; font-size: 10px; color: var(--text-2); }
 .lg-group:not([open]) > summary.lg-ghead::after { content: "▸"; }
 .lg-group > summary.lg-ghead:hover { border-color: var(--accent); }
+.lg-group { margin-bottom: 10px; }
+.lg-group > .lg-blk { width: 100%; margin-left: 0; }
 .lg-bt-rune { color: #1478ff; font-weight: 700; }
 .lg-pg:first-child, .lg-ghead:first-child { margin-top: 0; }
 .lg-gic { display: inline-flex; color: var(--accent); }

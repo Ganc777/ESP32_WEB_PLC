@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 #include "app_config.h"
@@ -428,11 +429,11 @@ int logic_block_outputs(uint8_t type)
 const char *logic_type_name(uint8_t type)
 {
     static const char *const names[] = {
-        "Вход", "Выход", "Значение бинарное", "И", "ИЛИ", "НЕ", "ИСКЛ-ИЛИ",
+        "Дискр. вход", "Дискр. выход", "Значение бинарное", "И", "ИЛИ", "НЕ", "ИСКЛ-ИЛИ",
         "И-НЕ", "ИЛИ-НЕ", "Задержка", "Защёлка", "Счётчик",
         "Генератор", "Бегущий огонь", "Пульт BT", "Пульт СМС", "Текст в СМС", "Вызов вх.",
-        "Вызов исх.", "Аналоговый вход", "Компаратор", "ЦАП 2 бит", "ЦАП 8 бит",
-        "Значение аналоговое", "Аналоговый выход", "Арифметика", "Значение десятичное",
+        "Вызов исх.", "Аналог. вход", "Компаратор", "Дискр. в ЦАП", "ЦАП 8 бит",
+        "Значение аналоговое", "Аналог. выход", "Арифметика", "Значение десятичное",
         "ПИ дискретный", "Календарь", "Задержка таймер", "Событие", "График", "Осциллограф", "ПИ аналоговый", "Фильтр инерц.", "Анализатор 4 канала",
         "Текст в TG", "Текст в EML", "Коммутатор", "Коммутатор дискр.", "Пульт TG",
         "Пульт EML"
@@ -2571,12 +2572,52 @@ bool logic_telegram_custom(const char *text)
     return hit;
 }
 
-void logic_email_event(uint8_t action)
+/* Адрес отправителя из письма уже выделен из заголовка From. Пустой str1
+ * («От кого» не заполнено) разрешает команду от любого отправителя;
+ * заполненное поле требует точного совпадения адреса без учёта регистра. */
+static bool email_sender_allowed(const logic_block_t *blk, const char *sender)
 {
-    remote_event_dispatch(LG_REMOTE_EM, action);
+    if (!blk || !blk->str1[0]) {
+        return true;
+    }
+    char rule[sizeof(blk->str1)];
+    size_t n = strlen(blk->str1);
+    if (n >= sizeof(rule)) n = sizeof(rule) - 1;
+    size_t a = 0;
+    while (n > 0 && (blk->str1[n - 1] == ' ' || blk->str1[n - 1] == '\t')) n--;
+    while (a < n && (blk->str1[a] == ' ' || blk->str1[a] == '\t')) a++;
+    const size_t len = n - a;
+    memcpy(rule, blk->str1 + a, len);
+    rule[len] = '\0';
+    if (!rule[0]) {
+        return true;
+    }
+    if (!sender || !sender[0]) {
+        return false;
+    }
+    return strcasecmp(rule, sender) == 0;
 }
 
-bool logic_email_custom(const char *text)
+bool logic_email_event(const char *sender, uint8_t action)
+{
+    if (action > 2) {
+        return false;
+    }
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    bool hit = false;
+    lock();
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type == LG_REMOTE_EM && s_b[i].blk.a == action &&
+            email_sender_allowed(&s_b[i].blk, sender)) {
+            remote_apply_behavior(i, now_ms);
+            hit = true;
+        }
+    }
+    unlock();
+    return hit;
+}
+
+bool logic_email_custom(const char *sender, const char *text)
 {
     if (!text || !text[0]) {
         return false;
@@ -2591,6 +2632,9 @@ bool logic_email_custom(const char *text)
     lock();
     for (int i = 0; i < s_nb; i++) {
         if (s_b[i].blk.type != LG_REMOTE_EM || s_b[i].blk.a != 3) {
+            continue;
+        }
+        if (!email_sender_allowed(&s_b[i].blk, sender)) {
             continue;
         }
         char own[96];
