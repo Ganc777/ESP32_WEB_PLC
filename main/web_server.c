@@ -1753,7 +1753,10 @@ static esp_err_t logs_get(httpd_req_t *req)
 /* ---- Обслуживание ------------------------------------------------------- */
 static void reboot_task(void *arg)
 {
-    (void)arg;
+    const bool keep_state = ((uintptr_t)arg) != 0;
+    /* Выполняется после отправки HTTP-ответа: парковка логики может ждать
+     * завершения текущей операции/NVS, поэтому не блокируем браузер. */
+    logic_reboot_prepare(keep_state);
     vTaskDelay(pdMS_TO_TICKS(400));
     esp_restart();
 }
@@ -1790,11 +1793,20 @@ static esp_err_t power_off_post(httpd_req_t *req)
 
 static esp_err_t reboot_post(httpd_req_t *req)
 {
+    char query[48];
+    copy_query(req, query, sizeof(query));
+    char keep[8] = {0};
+    query_param(query, "keep", keep, sizeof(keep));
+    const bool keep_state = keep[0] == '1';
     send_json(req, "{\"ok\":true,\"reboot\":true}", 26);
-    eventlog_add(EVT_ACTION, "система", "web", "команда перезагрузки", 0);
+    eventlog_add(EVT_ACTION, "система", "web",
+                 keep_state ? "команда перезагрузки (шаг сохранён)" :
+                              "команда перезагрузки (выходы в GND)", 0);
     /* esp_restart() разматывает завершение подсистем — 2 КиБ давало
      * stack overflow в задаче reboot (паника при перезагрузке). */
-    xTaskCreate(reboot_task, "reboot", 4096, NULL, 5, NULL);
+    /* Парковка логики/перевод выходов в GND и перезапуск — в задаче после
+     * отправки ответа; keep_state=true сохранит шаг в RTC для продолжения. */
+    xTaskCreate(reboot_task, "reboot", 4096, (void *)(uintptr_t)(keep_state ? 1 : 0), 5, NULL);
     return ESP_OK;
 }
 

@@ -160,6 +160,10 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
                      const logic_wire_t *wires, int nw, bool running);
 esp_err_t logic_clear(void);
 void logic_set_running(bool on);
+bool logic_is_running(void);
+/* Перезагрузка: припарковать логику, прижать выходы к GND и (keep_state=true)
+ * сохранить шаг в RTC для продолжения после старта. */
+esp_err_t logic_reboot_prepare(bool keep_state);
 /* OTA: временно полностью паркует задачу логики (PSRAM недоступна при записи flash). */
 void logic_ota_pause(bool on);
 bool logic_ota_wait_idle(uint32_t timeout_ms);

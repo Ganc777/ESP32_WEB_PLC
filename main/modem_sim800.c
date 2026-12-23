@@ -1358,7 +1358,7 @@ static bool power_on_sequence(bool allow_pulse)
 
     /* Быстрый путь: модуль часто уже работает (плата держит питание), поэтому
      * перед любым долгим перебором пробуется один AT на скорости по умолчанию. */
-    if (modem_quick_ping() || modem_handshake()) {
+    if (modem_quick_ping()) {
         if (!modem_cmux_enter()) {
             ESP_LOGE(TAG, "CMUX enter failed after quick ping");
             return false;
@@ -1371,34 +1371,14 @@ static bool power_on_sequence(bool allow_pulse)
         set_state(MODEM_OFF);
         return false;
     }
-    /* Модуль может быть уже включён, хотя UART не отвечает (неверная скорость,
-     * спящая линия или он ещё грузится). Импульс PWRKEY выключил бы его,
-     * поэтому сначала проверяем линию TXD и даём импульс, только если её никто не ведёт. */
+    /* Быстрый AT не прошёл. Обычный reboot ESP32 не снимает питание SIM800:
+     * модуль остаётся в CMUX-режиме и молчит на прямой AT. Раньше здесь
+     * запускались полный рукопожатный перебор (2 линии × 4 скорости × 3×1.5 с)
+     * и sweep скоростей — из-за этого плашка висела «включение» до двух минут,
+     * хотя модуль уже был готов. Сразу делаем один детерминированный цикл
+     * питания: ~8 с до повторного AT вместо 40–90 с. */
     if (rx_float_level() == 1) {
-        ESP_LOGW(TAG, "module already powered (RX=1), not pulsing PWRKEY");
-        vTaskDelay(pdMS_TO_TICKS(2500));
-        if (modem_handshake()) {
-            if (!modem_cmux_enter()) {
-                return false;
-            }
-            set_powered(true);
-            return true;
-        }
-        modem_listen_sweep();
-        if (modem_handshake()) {
-            if (!modem_cmux_enter()) {
-                return false;
-            }
-            set_powered(true);
-            return true;
-        }
-        lock();
-        s_info.uart_rx_idle = 1;
-        unlock();
-        /* Модуль «звенит» линией RX, но не отвечает на AT. Причина может быть
-         * прежний CMUX-режим после сброса ESP32 (сам SIM800 не сбрасывается):
-         * принудительный цикл питания ниже возвращает его в обычный AT. */
-        ESP_LOGW(TAG, "no AT while RX=1 (CMUX/sleep?): forcing power cycle");
+        ESP_LOGW(TAG, "no quick AT while RX=1 (CMUX after ESP32 reset?) -> power cycle");
     }
     /* Модуль сохраняет собственное питание при сбросе ESP32, а PWRKEY —
      * переключатель: импульс на работающем модуле выключает его. Поэтому ОДИН
@@ -1406,7 +1386,7 @@ static bool power_on_sequence(bool allow_pulse)
      * ведёт (RX float == 0, действительно мёртвый модуль) — и на этом мы
      * останавливаемся, вместо прежнего перебора из 4 комбинаций, который
      * дёргал ключ и оставлял модуль выключенным. */
-    ESP_LOGW(TAG, "module not powered (RX=0): one deterministic power cycle");
+    ESP_LOGW(TAG, "one deterministic power cycle before AT handshake");
     modem_rail(false);
     vTaskDelay(pdMS_TO_TICKS(1000));
     modem_rail(true);

@@ -1258,7 +1258,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.9</span>
+      <span class="pill ok">версия 3.4.10</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -1644,10 +1644,13 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           <div class="form-actions" style="margin-top:0">
             <button class="btn small primary" id="doReboot" title="Перезагрузить ESP32 (Wi-Fi/HTTP/модем перезапустятся)">Перезагрузить плату</button>
             <button class="btn small danger" id="factoryReset" title="Вернуть Wi-Fi, NTP, APN и устройства к заводским значениям (сотрёт сопряжённые пульты)">Сбросить к заводским</button>
+            <label class="chk" for="rebootKeepStep" title="С галочкой состояние шага/счётчиков сохраняется в RTC и программа продолжает с того же места. Без галочки логика останавливается, выходы прижимаются к GND, а после загрузки программа стартует с начала."><input type="checkbox" id="rebootKeepStep">При перезагрузке программа остаётся на том шаге, где была, и продолжается после загрузки</label>
           </div>
           <div class="note" style="border:0;margin:0;padding:0">
-            Перезагрузка нужна только после ручных правок. Заводской сброс возвращает Wi-Fi, NTP
-            и таблицу устройств к значениям прошивки; сопряжённые устройства удаляются.
+            Перед перезагрузкой задача логики паркуется, а все её цифровые выходы принудительно переводятся в 0 (GND, с подтяжкой вниз); аналоговые DAC-выходы — в 0 В.
+            С установленной галочкой сохраняются шаг/фаза секвенсора, состояние генератора, счётчики, защёлки, пульт и остаток импульса — после загрузки программа продолжает с того же места.
+            Без галочки снимок шага сбрасывается и запущенная программа после загрузки стартует с начала. Если логика была остановлена, она останется остановленной.
+            Заводской сброс возвращает Wi-Fi, NTP и таблицу устройств к значениям прошивки; сопряжённые устройства удаляются.
           </div>
         </div>
 
@@ -4928,14 +4931,28 @@ function factoryReset() {
 }
 
 function doReboot() {
-  if (!window.confirm('Перезагрузить плату?')) return;
-  api('/api/reboot').then(function () {
+  var keep = !!(document.getElementById('rebootKeepStep') && document.getElementById('rebootKeepStep').checked);
+  var msg = keep
+    ? 'Перезагрузить плату? Логика сохранит текущий шаг и продолжит после загрузки. Выходы перед перезагрузкой будут прижаты к GND.'
+    : 'Перезагрузить плату? Логика будет остановлена, все её выходы прижаты к GND (0), после загрузки программа запустится с начала.';
+  if (!window.confirm(msg)) return;
+  api('/api/reboot', keep ? { keep: 1 } : undefined).then(function () {
     toast('Перезагрузка', 'Плата уйдёт в перезагрузку.', '');
   }).catch(function () {
     /* The connection usually drops before the reply arrives. */
     toast('Перезагрузка', 'Связь с платой прервалась — это ожидаемо.', '');
   });
 }
+
+/* Состояние галочки «продолжить шаг после перезагрузки» запоминаем в браузере. */
+(function () {
+  var cb = document.getElementById('rebootKeepStep');
+  if (!cb) return;
+  try { cb.checked = localStorage.getItem('tcalldash-reboot-keep') === '1'; } catch (e) {}
+  cb.addEventListener('change', function () {
+    try { localStorage.setItem('tcalldash-reboot-keep', cb.checked ? '1' : '0'); } catch (e) {}
+  });
+})();
 
 /* Keep "последняя синхронизация от" fresh. */
 setInterval(function () {

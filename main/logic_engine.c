@@ -107,6 +107,42 @@ typedef struct {
     uint32_t pid_bal_ticks; /* ПИД: тиков подряд в балансе (для антиспама журнала) */
 } bstate_t;
 
+/* --- снимок шага для «мягкой» перезагрузки ---------------------------------
+ * RTC slow memory сохраняется при esp_restart()/кнопке RESET, пока есть питание.
+ * Полный bstate_t (до ~11 КБ на блок из-за истории таймера) в 8 КиБ RTC не влезет,
+ * поэтому храним компактное ядро исполнения: шаг/фазу/направление секвенсора,
+ * генератор, счётчик, защёлку, компаратор, состояние пульта и остаток импульса.
+ * Этого достаточно, чтобы после перезагрузки программа продолжила с того же шага. */
+#define LOGIC_RESUME_MAGIC   0x4C52534Du   /* 'LRSM' */
+#define LOGIC_RESUME_VERSION 1u
+typedef struct {
+    uint32_t counter;
+    uint32_t seq_phase;
+    uint32_t gen_phase;
+    uint32_t gen_count;
+    uint32_t rem_ms;
+    uint8_t  seq_running;
+    uint8_t  seq_step;
+    uint8_t  seq_dir;
+    uint8_t  gen_running;
+    uint8_t  sr_q;
+    uint8_t  comp_state;
+    uint8_t  rem_state;
+    uint8_t  prev_in;       /* битовая маска prev_in[0..LG_MAX_IN-1] */
+} logic_resume_block_t;
+typedef struct {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t nb;
+    uint32_t gen;
+    uint8_t  keep_state;
+    uint8_t  was_running;
+    uint8_t  reserved[2];
+    logic_resume_block_t b[LOGIC_MAX_BLOCKS];
+} logic_resume_t;
+static RTC_NOINIT_ATTR logic_resume_t s_resume;
+static void logic_resume_restore_locked(void);
+
 static EXT_RAM_BSS_ATTR bstate_t      s_b[LOGIC_MAX_BLOCKS];
 static EXT_RAM_BSS_ATTR logic_wire_t  s_w[LOGIC_MAX_WIRES];
 static EXT_RAM_BSS_ATTR uint32_t      s_persist[LOGIC_MAX_BLOCKS];
@@ -1937,6 +1973,21 @@ void logic_engine_init(void)
             s_nw = nw;
             s_running = run != 0;
             persist_load();
+            /* Снимок шага из RTC после нашей перезагрузки (кнопка REBOOT).
+             * Проверяем поколение конфигурации: после изменения схемы старый
+             * снимок не должен применяться к другому набору блоков. */
+            if (s_resume.magic == LOGIC_RESUME_MAGIC &&
+                s_resume.version == LOGIC_RESUME_VERSION &&
+                s_resume.nb == (uint16_t)nb && s_resume.gen == s_cfg_gen) {
+                s_running = s_resume.was_running != 0;
+                if (s_resume.keep_state) {
+                    logic_resume_restore_locked();
+                    ESP_LOGI(TAG, "reboot resume: step/state restored (%d blocks)", (int)nb);
+                } else {
+                    ESP_LOGI(TAG, "reboot: fresh start (was_running=%d)", (int)s_resume.was_running);
+                }
+            }
+            s_resume.magic = 0;   /* снимок одноразовый */
             trace_alloc();   /* буферы трассы для осциллографа/анализатора */
         } else {
             ESP_LOGW(TAG, "discard logic cfg (nb=%d nw=%d blk=%u wire=%u; blob_ok=%d wire_ok=%d all=%d gen=%u)",
@@ -2165,6 +2216,136 @@ bool logic_ota_wait_idle(uint32_t timeout_ms)
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     return s_ota_idle;
+}
+
+/* Перезагрузка: все цифровые выходы, задействованные в программе, принудительно
+ * прижимаем к GND (уровень 0 + pull-down). Аналоговые DAC-выходы — код 0.
+ * Вызывается под lock() и только когда задача логики уже припаркована. */
+static void reboot_outputs_low_locked(void)
+{
+    bool any_dac = false;
+    for (int i = 0; i < s_nb; i++) {
+        const logic_block_t *b = &s_b[i].blk;
+        if (b->type == LG_OUTPUT && logic_pin_valid((int)b->a, true)) {
+            const int pin = (int)b->a;
+            if (pin == CFG_LED_GPIO) {
+                led_set_base(false);
+                continue;
+            }
+            gpio_config_t io = { 0 };
+            io.pin_bit_mask = 1ULL << pin;
+            io.mode = GPIO_MODE_OUTPUT;
+            io.pull_up_en = GPIO_PULLUP_DISABLE;
+            io.pull_down_en = GPIO_PULLDOWN_ENABLE;
+            io.intr_type = GPIO_INTR_DISABLE;
+            gpio_config(&io);
+            gpio_set_level((gpio_num_t)pin, 0);
+        } else if (b->type == LG_ANALOG_OUT || b->type == LG_DAC8 ||
+                   b->type == LG_ANALOG_RAW) {
+            any_dac = true;
+        }
+    }
+    if (any_dac && s_dac) {
+        dac_oneshot_output_voltage(s_dac, 0);
+    }
+}
+
+static void logic_resume_capture_locked(bool was_running)
+{
+    memset(&s_resume, 0, sizeof(s_resume));
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    for (int i = 0; i < s_nb; i++) {
+        const bstate_t *b = &s_b[i];
+        logic_resume_block_t *r = &s_resume.b[i];
+        r->counter = b->counter;
+        r->seq_phase = b->seq_phase;
+        r->gen_phase = b->gen_phase;
+        r->gen_count = b->gen_count;
+        r->seq_running = b->seq_running;
+        r->seq_step = b->seq_step;
+        r->seq_dir = b->seq_dir;
+        r->gen_running = b->gen_running;
+        r->sr_q = b->sr_q;
+        r->comp_state = b->comp_state;
+        r->rem_state = b->rem_state;
+        if (b->rem_until_ms > now_ms) {
+            int64_t rem = b->rem_until_ms - now_ms;
+            r->rem_ms = rem > 0xFFFFFFFFLL ? 0xFFFFFFFFu : (uint32_t)rem;
+        }
+        for (int p = 0; p < LG_MAX_IN; p++) {
+            if (b->prev_in[p]) {
+                r->prev_in |= (uint8_t)(1u << p);
+            }
+        }
+        if (b->blk.type == LG_SEQUENCER && b->seq_running) {
+            ESP_LOGI(TAG, "resume capture: seq[%d] step=%u phase=%u dir=%u",
+                     i, (unsigned)b->seq_step, (unsigned)b->seq_phase, (unsigned)b->seq_dir);
+        }
+    }
+    s_resume.version = LOGIC_RESUME_VERSION;
+    s_resume.nb = (uint16_t)s_nb;
+    s_resume.gen = s_cfg_gen;
+    s_resume.keep_state = 1;
+    s_resume.was_running = was_running ? 1 : 0;
+    s_resume.magic = LOGIC_RESUME_MAGIC;   /* последним: признак валидности */
+}
+
+static void logic_resume_restore_locked(void)
+{
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    for (int i = 0; i < s_nb; i++) {
+        bstate_t *b = &s_b[i];
+        const logic_resume_block_t *r = &s_resume.b[i];
+        b->counter = r->counter;
+        b->seq_phase = r->seq_phase;
+        b->gen_phase = r->gen_phase;
+        b->gen_count = r->gen_count;
+        b->seq_running = r->seq_running;
+        b->seq_step = r->seq_step;
+        b->seq_dir = r->seq_dir;
+        b->gen_running = r->gen_running;
+        b->sr_q = r->sr_q;
+        b->comp_state = r->comp_state;
+        b->rem_state = r->rem_state;
+        b->rem_until_ms = r->rem_ms ? now_ms + (int64_t)r->rem_ms : 0;
+        for (int p = 0; p < LG_MAX_IN; p++) {
+            b->prev_in[p] = (r->prev_in & (1u << p)) ? 1 : 0;
+        }
+        if (b->blk.type == LG_SEQUENCER && b->seq_running) {
+            ESP_LOGI(TAG, "resume restore: seq[%d] step=%u phase=%u dir=%u",
+                     i, (unsigned)b->seq_step, (unsigned)b->seq_phase, (unsigned)b->seq_dir);
+        }
+    }
+}
+
+/* Вызывается из обработчика перезагрузки до esp_restart(). keep_state=true —
+ * сохранить шаг/состояние в RTC и продолжить после загрузки; false — сбросить
+ * снимок и запустить программу заново (если она была запущена). В обоих
+ * случаях задача паркуется, выходы переводятся в 0/GND. */
+esp_err_t logic_reboot_prepare(bool keep_state)
+{
+    logic_ota_pause(true);
+    if (!logic_ota_wait_idle(500)) {
+        ESP_LOGW(TAG, "reboot: logic task did not become idle");
+    }
+    lock();
+    const bool was_running = s_running;
+    if (keep_state) {
+        logic_resume_capture_locked(was_running);
+    } else {
+        s_resume.magic = 0;   /* обычный старт с исходного шага */
+    }
+    s_running = false;
+    reboot_outputs_low_locked();
+    unlock();
+    ESP_LOGI(TAG, "reboot prepare: keep_state=%d was_running=%d outputs=GND",
+             keep_state ? 1 : 0, was_running ? 1 : 0);
+    return ESP_OK;
+}
+
+bool logic_is_running(void)
+{
+    return s_running;
 }
 
 esp_err_t logic_live_check(int index, const logic_block_t *blk)

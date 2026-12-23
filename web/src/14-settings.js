@@ -220,14 +220,28 @@ function factoryReset() {
 }
 
 function doReboot() {
-  if (!window.confirm('Перезагрузить плату?')) return;
-  api('/api/reboot').then(function () {
+  var keep = !!(document.getElementById('rebootKeepStep') && document.getElementById('rebootKeepStep').checked);
+  var msg = keep
+    ? 'Перезагрузить плату? Логика сохранит текущий шаг и продолжит после загрузки. Выходы перед перезагрузкой будут прижаты к GND.'
+    : 'Перезагрузить плату? Логика будет остановлена, все её выходы прижаты к GND (0), после загрузки программа запустится с начала.';
+  if (!window.confirm(msg)) return;
+  api('/api/reboot', keep ? { keep: 1 } : undefined).then(function () {
     toast('Перезагрузка', 'Плата уйдёт в перезагрузку.', '');
   }).catch(function () {
     /* The connection usually drops before the reply arrives. */
     toast('Перезагрузка', 'Связь с платой прервалась — это ожидаемо.', '');
   });
 }
+
+/* Состояние галочки «продолжить шаг после перезагрузки» запоминаем в браузере. */
+(function () {
+  var cb = document.getElementById('rebootKeepStep');
+  if (!cb) return;
+  try { cb.checked = localStorage.getItem('tcalldash-reboot-keep') === '1'; } catch (e) {}
+  cb.addEventListener('change', function () {
+    try { localStorage.setItem('tcalldash-reboot-keep', cb.checked ? '1' : '0'); } catch (e) {}
+  });
+})();
 
 /* Keep "последняя синхронизация от" fresh. */
 setInterval(function () {

@@ -64,6 +64,12 @@ static SemaphoreHandle_t s_lock;
 static notify_status_t s_st[NOTIFY_CH_COUNT];
 static volatile bool s_em_online;   /* связь с почтовым сервером (TLS + приветствие 220) */
 static volatile bool s_em_checked;  /* уже был хотя бы один SMTP-зонд */
+/* Последняя реальная попытка MQTT (периодика, событие или тест). В отличие от
+ * Telegram/почты, раньше здесь не было проверки брокера: refresh_status ставил
+ * «Активен» при любом интернете и скрывал ошибку отправки. */
+static volatile bool s_mq_checked;
+static volatile bool s_mq_online;
+static char s_mq_text[96];
 static volatile bool s_proxy_test_pending;
 static QueueHandle_t s_q;
 
@@ -109,6 +115,18 @@ static void copy_s(char *dst, size_t cap, const char *src)
         memcpy(dst, src, n);
     }
     dst[n] = '\0';
+}
+
+static void mq_note_result(bool ok, const char *err)
+{
+    lock();
+    s_mq_checked = true;
+    s_mq_online = ok;
+    copy_s(s_mq_text, sizeof(s_mq_text), ok ? "Активен" :
+           ((err && err[0]) ? err : "Нет связи с брокером"));
+    s_st[NOTIFY_CH_MQ].state = ok ? 2 : 3;
+    copy_s(s_st[NOTIFY_CH_MQ].text, sizeof(s_st[NOTIFY_CH_MQ].text), s_mq_text);
+    unlock();
 }
 
 /* Заводские значения. Пароли и адреса пустые — их вводят в карточках. */
@@ -379,6 +397,19 @@ static void refresh_status(void)
         } else if (ch == NOTIFY_CH_EM) {
             if (s_em_checked && !s_em_online) {
                 set_status(ch, 3, "SMTP-сервер недоступен");
+            } else {
+                set_status(ch, 2, "Активен");
+            }
+        } else if (ch == NOTIFY_CH_MQ) {
+            bool checked, online;
+            char text[96];
+            lock();
+            checked = s_mq_checked;
+            online = s_mq_online;
+            copy_s(text, sizeof(text), s_mq_text);
+            unlock();
+            if (checked && !online) {
+                set_status(ch, 3, text[0] ? text : "Нет связи с брокером");
             } else {
                 set_status(ch, 2, "Активен");
             }
@@ -1190,7 +1221,12 @@ static bool chan_send(uint8_t ch, const notify_cfg_t *c, const char *subject, co
     if (ch == NOTIFY_CH_EM) {
         return em_smtp(c, subject, html, err, cap, ifr_p);
     }
-    return mq_tcp(c, c->mq_base[0] ? c->mq_base : "tcalldash", html, true, ifr_p, err, cap);
+    {
+        const bool ok = mq_tcp(c, c->mq_base[0] ? c->mq_base : "tcalldash",
+                               html, true, ifr_p, err, cap);
+        mq_note_result(ok, err);
+        return ok;
+    }
 }
 /* ------------------------------------------------------------- обработчик */
 static void notify_send_one(uint8_t ch, const char *subject, const char *html, bool test)
@@ -1703,14 +1739,15 @@ static void notify_task(void *arg)
                          CFG_FW_VERSION, (unsigned long)++mq_seq);
                 (void)body;
                 char err[96];
-                if (mq_tcp(&c, c.mq_base[0] ? c.mq_base : "tcalldash", json, true,
-                           mqifr_p, err, sizeof(err))) {
+                const bool mqok = mq_tcp(&c, c.mq_base[0] ? c.mq_base : "tcalldash",
+                                         json, true, mqifr_p, err, sizeof(err));
+                mq_note_result(mqok, err);
+                if (mqok) {
                     lock(); s_st[NOTIFY_CH_MQ].sent++; unlock();
                 } else {
-                    lock();
-                    s_st[NOTIFY_CH_MQ].state = 3;
-                    copy_s(s_st[NOTIFY_CH_MQ].text, sizeof(s_st[NOTIFY_CH_MQ].text), err);
-                    unlock();
+                    /* Быстрее восстанавливаем зелёную плашку после возврата
+                     * сети/брокера: повтор через 15 с, затем обычный период. */
+                    next_mq_status = now + 15000;
                 }
             }
         } else {
