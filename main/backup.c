@@ -282,6 +282,7 @@ esp_err_t backup_get(httpd_req_t *req)
             cJSON_AddNumberToObject(em, "rx", nc.em_rx);
             cJSON_AddStringToObject(em, "imap_host", nc.em_imap_host);
             cJSON_AddNumberToObject(em, "imap_port", nc.em_imap_port);
+            cJSON_AddNumberToObject(em, "imap_period", nc.em_imap_period);
             if (f.secrets) {
                 cJSON_AddStringToObject(em, "user", nc.em_user);
                 cJSON_AddStringToObject(em, "from", nc.em_from);
@@ -585,6 +586,7 @@ esp_err_t backup_post(httpd_req_t *req)
             jstr(o, "host", nc.em_host, sizeof(nc.em_host));
             nc.em_rx = (uint8_t)jint(o, "rx", nc.em_rx);
             nc.em_imap_port = (uint16_t)jint(o, "imap_port", nc.em_imap_port);
+            nc.em_imap_period = (uint8_t)jint(o, "imap_period", nc.em_imap_period);
             jstr(o, "imap_host", nc.em_imap_host, sizeof(nc.em_imap_host));
             if (f.secrets) {
                 /* Логин, от кого, кому и пароль — в разделе «секреты». */

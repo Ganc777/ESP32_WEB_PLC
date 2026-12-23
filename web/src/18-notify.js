@@ -128,6 +128,7 @@ function notifyFill(d) {
   if ($('emRx')) $('emRx').value = em.rx ? '1' : '0';
   if ($('emImapHost')) $('emImapHost').value = em.imap_host || (em.host === 'smtp.mail.ru' ? 'imap.mail.ru' : '');
   if ($('emImapPort')) $('emImapPort').value = em.imap_port || 993;
+  if ($('emImapPeriod')) $('emImapPeriod').value = String(em.imap_period || 1);
   $('emPeriod').value = String(em.period || 0);
   $('emEvents').innerHTML = ntEventsHtml('em', em.events || 0);
 
@@ -221,7 +222,8 @@ function notifySave() {
       from: $('emFrom').value.trim(), to: $('emTo').value.trim(),
       rx: $('emRx') ? ($('emRx').value === '1' ? 1 : 0) : 0,
       imap_host: $('emImapHost') ? $('emImapHost').value.trim() : '',
-      imap_port: $('emImapPort') ? (Number($('emImapPort').value) || 993) : 993
+      imap_port: $('emImapPort') ? (Number($('emImapPort').value) || 993) : 993,
+      imap_period: $('emImapPeriod') ? (Number($('emImapPeriod').value) || 1) : 1
     },
     mq: {
       enable: Number($('mqEnable').value),

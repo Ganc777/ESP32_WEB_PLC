@@ -82,6 +82,7 @@ typedef struct {
     uint8_t  em_rx;
     char     em_imap_host[64];
     uint16_t em_imap_port;
+    uint8_t  em_imap_period;   /* период проверки почты, минуты (1,2,3,5,10,30,60) */
 
     /* ---- MQTT ---- */
     uint8_t  mq_enable;

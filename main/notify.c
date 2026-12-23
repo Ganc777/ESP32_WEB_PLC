@@ -143,6 +143,7 @@ static void cfg_defaults(notify_cfg_t *c)
     c->em_events = NOTE_EVENTS_ALL;
     c->em_port = 465;                    /* SSL (implicit TLS), как в примере */
     c->em_imap_port = 993;               /* IMAP over TLS */
+    c->em_imap_period = 1;               /* проверка почты раз в минуту */
     c->mq_link = NOTE_LINK_WIFI;
     c->mq_events = NOTE_EVENTS_ALL;
     c->mq_port = 1883;
@@ -183,6 +184,7 @@ static void cfg_load(void)
         nvs_get_u16(h, "em_port", &c.em_port);
         nvs_get_u8(h, "em_rx", &c.em_rx);
         nvs_get_u16(h, "em_iport", &c.em_imap_port);
+        nvs_get_u8(h, "em_iper", &c.em_imap_period);
         nvs_get_u8(h, "mq_en", &c.mq_enable);
         nvs_get_u8(h, "mq_link", &c.mq_link);
         nvs_get_u16(h, "mq_ev", &c.mq_events);
@@ -232,6 +234,11 @@ static void cfg_load(void)
     if (c.temp_low >= c.temp_high) c.temp_low = c.temp_high - 1;
     if (c.em_port == 0) c.em_port = 465;
     if (c.em_imap_port == 0) c.em_imap_port = 993;
+    if (c.em_imap_period == 0) c.em_imap_period = 1;
+    if (c.em_imap_period > 60) c.em_imap_period = 60;
+    if (c.em_imap_port == 0) c.em_imap_port = 993;
+    if (c.em_imap_period == 0) c.em_imap_period = 1;
+    if (c.em_imap_period > 60) c.em_imap_period = 60;
     if (c.mq_port == 0) c.mq_port = 1883;
     if (!c.mq_client[0]) copy_s(c.mq_client, sizeof(c.mq_client), "tcalldash");
     if (!c.mq_base[0]) copy_s(c.mq_base, sizeof(c.mq_base), "tcalldash");
@@ -269,6 +276,7 @@ static esp_err_t cfg_save(const notify_cfg_t *c)
     nvs_set_u16(h, "em_port", c->em_port);
     nvs_set_u8(h, "em_rx", c->em_rx);
     nvs_set_u16(h, "em_iport", c->em_imap_port);
+    nvs_set_u8(h, "em_iper", c->em_imap_period);
     nvs_set_u8(h, "mq_en", c->mq_enable);
     nvs_set_u8(h, "mq_link", c->mq_link);
     nvs_set_u16(h, "mq_ev", c->mq_events);

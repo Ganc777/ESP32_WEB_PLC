@@ -45,6 +45,7 @@ static volatile bool s_online;
 static volatile bool s_checked;
 static bool s_cfg_init;
 static uint8_t s_rx;
+static uint8_t s_period;
 static char s_host[64];
 static uint16_t s_port;
 static char s_user[64];
@@ -486,12 +487,14 @@ void em_remote_poll(const notify_cfg_t *c)
     if (!c) {
         return;
     }
-    const bool cfg_changed = !s_cfg_init || s_rx != c->em_rx || s_port != c->em_imap_port ||
+    const bool cfg_changed = !s_cfg_init || s_rx != c->em_rx || s_period != c->em_imap_period ||
+                             s_port != c->em_imap_port ||
                              strcmp(s_host, c->em_imap_host) != 0 ||
                              strcmp(s_user, c->em_user) != 0 || strcmp(s_pass, c->em_pass) != 0;
     if (cfg_changed) {
         s_cfg_init = true;
         s_rx = c->em_rx;
+        s_period = c->em_imap_period;
         s_port = c->em_imap_port;
         snprintf(s_host, sizeof(s_host), "%s", c->em_imap_host);
         snprintf(s_user, sizeof(s_user), "%s", c->em_user);
@@ -680,7 +683,10 @@ out:
     if (ok) {
         imap_cmd(tls, "A999 LOGOUT");
         s_online = true;
-        s_next_ms = now + EM_POLL_MS;
+        int64_t period = (int64_t)(c->em_imap_period ? c->em_imap_period : 1) * 60000LL;
+        if (period < 60000LL) period = 60000LL;
+        if (period > 3600000LL) period = 3600000LL;
+        s_next_ms = now + period;
     } else {
         s_online = false;
         s_next_ms = now + EM_RETRY_MS;
