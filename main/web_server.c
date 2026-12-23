@@ -1535,8 +1535,9 @@ static esp_err_t bt_scan_post(httpd_req_t *req)
 static esp_err_t bt_seen_get(httpd_req_t *req)
 {
     web_request_begin();
-    static bt_seen_t seen[32];
-    static bt_bond_t bonds[8];
+    /* Только HTTP-обработчики => безопасно во внешней PSRAM. */
+    EXT_RAM_BSS_ATTR static bt_seen_t seen[32];
+    EXT_RAM_BSS_ATTR static bt_bond_t bonds[8];
     EXT_RAM_BSS_ATTR static char body[4096];
     const size_t n = bt_dump_seen(seen, 32);
     const size_t nb = bt_dump_bonds(bonds, 8);
@@ -1590,7 +1591,7 @@ static esp_err_t bt_diag_get(httpd_req_t *req)
  * RAM. */
 static esp_err_t bt_last_get(httpd_req_t *req)
 {
-    static last_payload_t items[16];
+    EXT_RAM_BSS_ATTR static last_payload_t items[16];
     EXT_RAM_BSS_ATTR static char body[3584];
     const size_t cap = sizeof(body);
     const size_t n = bt_last_payloads(items, sizeof(items) / sizeof(items[0]));
@@ -1847,6 +1848,36 @@ static esp_err_t modem_status_get(httpd_req_t *req)
     }
     xSemaphoreTake(s_modem_lock, portMAX_DELAY);
     modem_get_info(&info);
+
+    /* Компактный ответ для чипа SIM в шапке. Полный /api/modem весит ~5.6 КБ
+     * (лог AT, SMS, журнал звонков), а чипу нужны только состояние, SIM, сеть
+     * и признак звонка. Это в ~20 раз меньше трафика при том же интервале. */
+    if (strstr(req->uri, "brief=1")) {
+        char st_text[128], sim_pin[48], op_name[96], call_num[48];
+        json_escape_into(st_text, sizeof(st_text), info.state_text);
+        json_escape_into(sim_pin, sizeof(sim_pin), info.sim_pin);
+        json_escape_into(op_name, sizeof(op_name), info.operator_name);
+        json_escape_into(call_num, sizeof(call_num), info.call_number);
+        char small[640];
+        const int n = snprintf(small, sizeof(small),
+            "{\"state\":%u,\"stateText\":\"%s\",\"powered\":%d,"
+            "\"pins\":{\"power\":%d,\"level\":{\"power\":%d}},"
+            "\"sim\":{\"ready\":%d,\"pin\":\"%s\"},"
+            "\"net\":{\"reg\":%d,\"csq\":%d,\"dbm\":%d,\"operator\":\"%s\"},"
+            "\"call\":{\"state\":%u,\"number\":\"%s\"}}",
+            (unsigned)info.state, st_text, info.powered ? 1 : 0,
+            info.pin_rail, info.pin_rail,
+            info.sim_ready ? 1 : 0, sim_pin,
+            info.reg, info.csq, info.dbm, op_name,
+            (unsigned)info.call_state, call_num);
+        xSemaphoreGive(s_modem_lock);
+        if (n > 0 && (size_t)n < sizeof(small)) {
+            send_json(req, small, (size_t)n);
+        } else {
+            send_json_error(req, "500 Internal Server Error", "compact modem json overflow");
+        }
+        return ESP_OK;
+    }
 
     char model[64], fw[96], imei[32], pin[32], iccid[48], imsi[32];
     char op[64], regtxt[64], lac[24], cid[24];

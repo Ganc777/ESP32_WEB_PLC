@@ -158,7 +158,8 @@ typedef struct {
     uint8_t *dig;           /* анализатор: 4 бита на канал, PSRAM */
 } trace_t;
 
-static trace_t s_trace[LOGIC_MAX_BLOCKS];
+/* Заголовки трасс (сами буферы каналов уже в PSRAM) не используются из ISR. */
+static EXT_RAM_BSS_ATTR trace_t s_trace[LOGIC_MAX_BLOCKS];
 static uint32_t s_trace_tick;   /* делитель: пишем каждые LG_TRACE_MS/LOGIC_TICK_MS тиков */
 
 static void trace_free(void)

@@ -219,7 +219,7 @@ function setView(name) {
     if (sec) sec.classList.toggle('active', VIEWS[v] === name);
   }
   try { location.hash = '#' + name; } catch (e) {}
-  if (name === 'system') { drawCharts(); loadSettings(); loadNotify(); }
+  if (name === 'system') { drawCharts(); loadSettings(); loadNotify(); pollWifi(); pollTime(); }
   if (name === 'bluetooth') pollDevices();
   if (name === 'sim') simEnter(); else simLeave();
   if (name === 'gpio') gpioEnter(); else gpioLeave();
@@ -413,7 +413,7 @@ function applyInternetMarker() {
 }
 
 function pollWifi() {
-  if (document.hidden || S.wifiBusy) return;
+  if (document.hidden || S.wifiBusy || S.view !== 'system') return;
   S.wifiBusy = true;
   fetchJSON('/api/wifi').then(function (w) {
     S.wifi = w;
@@ -422,7 +422,7 @@ function pollWifi() {
 }
 
 function pollDevices() {
-  if (document.hidden || S.devicesBusy) return;
+  if (document.hidden || S.devicesBusy || S.view !== 'bluetooth') return;
   S.devicesBusy = true;
   fetchJSON('/api/bt/devices').then(function (r) {
     S.btStatus = r;
@@ -433,7 +433,7 @@ function pollDevices() {
 }
 
 function pollTime() {
-  if (document.hidden || S.timeBusy) return;
+  if (document.hidden || S.timeBusy || S.view !== 'system') return;
   S.timeBusy = true;
   fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {})
     .then(function () { S.timeBusy = false; });

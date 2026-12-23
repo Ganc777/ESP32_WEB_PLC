@@ -228,7 +228,8 @@ int eventlog_render_since(uint32_t since, char *dst, size_t dst_size)
     /* Копирует несколько событий; само кольцо при отрисовке не удерживается, чтобы
      * медленный клиент не мог заблокировать источники событий. Static, а не стек:
      * у HTTP-задачи, отрисовывающей это, маленький стек. */
-    static sysdash_event_t events[EVT_RENDER_MAX];
+    /* Только HTTP-обработчик: большой буфер снапшота держим в PSRAM. */
+    EXT_RAM_BSS_ATTR static sysdash_event_t events[EVT_RENDER_MAX];
     const size_t cnt = eventlog_snapshot(events, EVT_RENDER_MAX);
 
     size_t used = 0;

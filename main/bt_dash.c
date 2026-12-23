@@ -318,7 +318,8 @@ typedef struct {
     ble_addr_t id_addr;         /* bonded-идентичность (стабильна при ротации RPA) */
     char id_text[18];
 } link_t;
-static link_t s_links[MAX_LINKS];
+/* Контекст задач BLE/HTTP, не ISR и не DMA => можно держать в PSRAM. */
+static EXT_RAM_BSS_ATTR link_t s_links[MAX_LINKS];
 
 /* Слот связи переиспользуется, как только пир засыпает, и вместе с ним
  * пропадают счётчик "events" и время последнего отчёта — ровно тогда, когда они
@@ -330,7 +331,7 @@ typedef struct {
     uint32_t events;
     uint32_t last_s;
 } linkhist_t;
-static linkhist_t s_hist[SYS_MAX_BT_DEVICES];
+static EXT_RAM_BSS_ATTR linkhist_t s_hist[SYS_MAX_BT_DEVICES];
 
 static linkhist_t *hist_find(const char *id)
 {
@@ -385,14 +386,14 @@ typedef struct {
     bool hid;
     int64_t seen_us;
 } seen_t;
-static seen_t s_seen[MAX_SEEN];
+static EXT_RAM_BSS_ATTR seen_t s_seen[MAX_SEEN];
 
 static ble_addr_t s_bonds[MAX_BONDS];
 
 /* Рекламные имена, сохранённые после того, как пир перестал рекламироваться
  * (bonded-устройство больше не рекламируется, но дашборд должен показывать
  * его имя). */
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     char addr[18];
     char name[24];
 } s_names[MAX_SEEN];
@@ -430,7 +431,7 @@ static struct {
 /* Каждая сырая нотификация, чтобы пользователь мог нажать кнопку и прочитать
  * payload потом, без гонки с окном захвата. */
 #define LAST_PAYLOADS 16
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     last_payload_t item[LAST_PAYLOADS];
     int count;
     int next;

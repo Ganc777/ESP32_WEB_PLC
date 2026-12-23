@@ -159,7 +159,11 @@ function boot() {
   pollAll();
   setInterval(pollStatus, 1000);
   setInterval(watchConnection, 500);
-  setInterval(pollWifi, 8000);
+  /* Wi-Fi-карточка нужна только на «Системе»; на других вкладках
+   * pollWifi() сразу выходит. Интервал 12 с вместо 8 с — за ночь это
+   * заметно меньше запросов, а при входе на «Систему» данные обновляются
+   * сразу через setView(). */
+  setInterval(pollWifi, 12000);
   setInterval(pollDevices, 5000);
   pollSimChip();
   setInterval(pollSimChip, 15000);
@@ -172,6 +176,8 @@ function boot() {
       pollStatus();
       pollWifi();
       pollDevices();
+      pollTime();
+      pollSimChip();
     }
   });
   /* Если пропал сам Wi‑Fi ПК (роутер выключил радио), браузер узнаёт об этом

@@ -1235,7 +1235,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.6</span>
+      <span class="pill ok">версия 3.4.7</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -2975,7 +2975,7 @@ function setView(name) {
     if (sec) sec.classList.toggle('active', VIEWS[v] === name);
   }
   try { location.hash = '#' + name; } catch (e) {}
-  if (name === 'system') { drawCharts(); loadSettings(); loadNotify(); }
+  if (name === 'system') { drawCharts(); loadSettings(); loadNotify(); pollWifi(); pollTime(); }
   if (name === 'bluetooth') pollDevices();
   if (name === 'sim') simEnter(); else simLeave();
   if (name === 'gpio') gpioEnter(); else gpioLeave();
@@ -3169,7 +3169,7 @@ function applyInternetMarker() {
 }
 
 function pollWifi() {
-  if (document.hidden || S.wifiBusy) return;
+  if (document.hidden || S.wifiBusy || S.view !== 'system') return;
   S.wifiBusy = true;
   fetchJSON('/api/wifi').then(function (w) {
     S.wifi = w;
@@ -3178,7 +3178,7 @@ function pollWifi() {
 }
 
 function pollDevices() {
-  if (document.hidden || S.devicesBusy) return;
+  if (document.hidden || S.devicesBusy || S.view !== 'bluetooth') return;
   S.devicesBusy = true;
   fetchJSON('/api/bt/devices').then(function (r) {
     S.btStatus = r;
@@ -3189,7 +3189,7 @@ function pollDevices() {
 }
 
 function pollTime() {
-  if (document.hidden || S.timeBusy) return;
+  if (document.hidden || S.timeBusy || S.view !== 'system') return;
   S.timeBusy = true;
   fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {})
     .then(function () { S.timeBusy = false; });
@@ -5017,7 +5017,9 @@ function pollSimChip() {
   /* On the SIM page its own 1 s poll already updates the chip. */
   if (S.view === 'sim' || document.hidden || S.simChipBusy) return;
   S.simChipBusy = true;
-  fetchJSON('/api/modem').then(function (m) {
+  /* Только поля чипа в шапке: полный /api/modem (~5.6 КБ с логом AT/SMS)
+   * здесь не нужен. Компактный ответ ~0.3 КБ. */
+  fetchJSON('/api/modem?brief=1').then(function (m) {
     updateSimChip(m);
   }).catch(function () {
     var chip = $('chipSim');
@@ -5061,7 +5063,7 @@ function simEnter() {
   simPoll();
   if (!SIM.apnLoaded) loadSimApn(false);
   if (!SIM.inputsLoaded) { SIM.inputsLoaded = true; loadSimInputs(); }
-  if (!SIM.timer) SIM.timer = setInterval(simPoll, 1000);
+  if (!SIM.timer) SIM.timer = setInterval(simPoll, 2000);
 }
 
 function simLeave() {
@@ -5087,7 +5089,7 @@ function simRenderOffline() {
   var box = $('simBanner');
   if (box) box.className = 'sim-banner bad';
   simText('simBannerTitle', 'Нет связи с платой');
-  simText('simBannerHint', 'Ответ /api/modem не получен. Проверьте Wi-Fi и питание — опрос повторяется каждую секунду.');
+  simText('simBannerHint', 'Ответ /api/modem не получен. Проверьте Wi-Fi и питание — опрос повторяется каждые 2 секунды.');
   simPill('simBannerPill', 'нет связи', 'bad');
 }
 
@@ -9065,7 +9067,11 @@ function boot() {
   pollAll();
   setInterval(pollStatus, 1000);
   setInterval(watchConnection, 500);
-  setInterval(pollWifi, 8000);
+  /* Wi-Fi-карточка нужна только на «Системе»; на других вкладках
+   * pollWifi() сразу выходит. Интервал 12 с вместо 8 с — за ночь это
+   * заметно меньше запросов, а при входе на «Систему» данные обновляются
+   * сразу через setView(). */
+  setInterval(pollWifi, 12000);
   setInterval(pollDevices, 5000);
   pollSimChip();
   setInterval(pollSimChip, 15000);
@@ -9078,6 +9084,8 @@ function boot() {
       pollStatus();
       pollWifi();
       pollDevices();
+      pollTime();
+      pollSimChip();
     }
   });
   /* Если пропал сам Wi‑Fi ПК (роутер выключил радио), браузер узнаёт об этом
