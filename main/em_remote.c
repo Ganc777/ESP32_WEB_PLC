@@ -2,10 +2,12 @@
 // tcalldash — «Пульт EML»: команды из тела входящих писем.
 //
 // Один короткий IMAP-сеанс на опрос: TLS → LOGIN → SELECT INBOX →
-// UID SEARCH SUBJECT для команд активных блоков LG_REMOTE_EM. Тело письма
-// не скачивается вообще; для каждого кандидата берётся только заголовок
-// FROM + SUBJECT. Тема декодируется из RFC 2047 (base64/Q) и сравнивается
-// целиком без учёта регистра и пробелов по краям.
+// UID SEARCH UID перечисляет все новые письма; тело письма не скачивается.
+// Для каждого нового UID берётся только заголовок FROM + SUBJECT. Тема
+// декодируется из RFC 2047 (base64/Q) и сравнивается локально с командами
+// активных блоков LG_REMOTE_EM целиком, без учёта регистра и краёв.
+// Серверный SEARCH SUBJECT не используется: его индекс может не успеть
+// проиндексировать только что доставленное письмо, а last_uid уже сдвинется.
 //
 // Первый запрос после старта/смены настроек только запоминает UIDNEXT и
 // пропускает старую почту — как tg_remote после смены настроек.
@@ -425,18 +427,20 @@ static int collect_terms(void)
     return n;
 }
 
-static bool imap_search(esp_tls_t *tls, uint32_t from_uid, uint32_t to_uid,
-                        const char *term, uint32_t *hits, int *nhit)
+/* Перечислить все новые UID в диапазоне без серверного SEARCH по теме.
+ * Mail.ru может отставать с поисковым индексом только что доставленного
+ * письма; если верить такому SEARCH и сразу двигать last_uid, команда
+ * теряется. Поэтому забираем все новые UID и проверяем их заголовки сами. */
+static bool imap_new_uids(esp_tls_t *tls, uint32_t from_uid, uint32_t to_uid,
+                          uint32_t *uids, int cap, int *nout)
 {
-    char q[EM_TERM_LEN * 2 + 8];
-    imap_quote(term, q, sizeof(q));
-    char cmd[400];
-    snprintf(cmd, sizeof(cmd), "A003 UID SEARCH CHARSET UTF-8 UID %lu:%lu SUBJECT %s",
-             (unsigned long)from_uid, (unsigned long)to_uid, q);
+    char cmd[96];
+    snprintf(cmd, sizeof(cmd), "A003 UID SEARCH UID %lu:%lu",
+             (unsigned long)from_uid, (unsigned long)to_uid);
     if (!imap_cmd(tls, cmd)) {
         return false;
     }
-    *nhit = 0;
+    *nout = 0;
     for (;;) {
         if (!imap_read_line(tls, s_line, sizeof(s_line))) {
             return false;
@@ -446,7 +450,7 @@ static bool imap_search(esp_tls_t *tls, uint32_t from_uid, uint32_t to_uid,
                 snprintf(s_err, sizeof(s_err), "%.150s", s_line);
                 return false;
             }
-            return true;
+            break;
         }
         if (strncmp(s_line, "* SEARCH", 8) == 0) {
             char *p = s_line + 8;
@@ -458,17 +462,29 @@ static bool imap_search(esp_tls_t *tls, uint32_t from_uid, uint32_t to_uid,
                 if (end == p) break;
                 if (v > from_uid && v <= to_uid) {
                     bool dup = false;
-                    for (int i = 0; i < *nhit; i++) {
-                        if (hits[i] == (uint32_t)v) { dup = true; break; }
+                    for (int i = 0; i < *nout; i++) {
+                        if (uids[i] == (uint32_t)v) { dup = true; break; }
                     }
-                    if (!dup && *nhit < 32) {
-                        hits[(*nhit)++] = (uint32_t)v;
+                    if (!dup && *nout < cap) {
+                        uids[(*nout)++] = (uint32_t)v;
                     }
                 }
                 p = end;
             }
         }
     }
+    /* UID должны обрабатываться по возрастанию, иначе last_uid может
+     * перепрыгнуть ещё не проверенные письма. */
+    for (int i = 1; i < *nout; i++) {
+        const uint32_t v = uids[i];
+        int j = i - 1;
+        while (j >= 0 && uids[j] > v) {
+            uids[j + 1] = uids[j];
+            j--;
+        }
+        uids[j + 1] = v;
+    }
+    return true;
 }
 
 void em_remote_poll(const notify_cfg_t *c)
@@ -614,29 +630,36 @@ void em_remote_poll(const notify_cfg_t *c)
             s_last_uid = new_max;
         }
         if (new_max > s_last_uid) {
+            uint32_t uids[64];
+            int nu = 0;
+            if (!imap_new_uids(tls, s_last_uid + 1, new_max, uids, 64, &nu)) {
+                em_note_error("IMAP SEARCH не выполнен", s_err);
+                goto out;
+            }
+            if (nu > 0) {
+                ESP_LOGI(TAG, "новых писем: %d (UID %lu..%lu, last=%lu)", nu,
+                         (unsigned long)uids[0], (unsigned long)uids[nu - 1],
+                         (unsigned long)s_last_uid);
+            }
             const int nterms = collect_terms();
             bool all_ok = true;
-            for (int ti = 0; ti < nterms && all_ok; ti++) {
-                uint32_t hits[32];
-                int nhit = 0;
-                if (!imap_search(tls, s_last_uid + 1, new_max, s_terms[ti], hits, &nhit)) {
-                    em_note_error("IMAP SEARCH не выполнен", s_err);
+            for (int ui = 0; ui < nu && all_ok; ui++) {
+                if (!imap_fetch_from(tls, uids[ui], s_hdr, sizeof(s_hdr))) {
+                    em_note_error("IMAP: не удалось прочитать заголовок письма", "");
                     all_ok = false;
                     break;
                 }
-                for (int hi = 0; hi < nhit; hi++) {
-                    if (!imap_fetch_from(tls, hits[hi], s_hdr, sizeof(s_hdr))) {
-                        em_note_error("IMAP: не удалось прочитать заголовок письма", "");
-                        all_ok = false;
-                        break;
-                    }
+                if (nterms == 0) {
+                    continue;
+                }
+                char sender[96];
+                from_address(s_hdr, sender, sizeof(sender));
+                for (int ti = 0; ti < nterms; ti++) {
                     if (!subject_matches(s_hdr, s_terms[ti])) {
-                        continue;   /* тема содержит лишний текст / не точное совпадение */
-                    }
-                    char sender[96];
-                    from_address(s_hdr, sender, sizeof(sender));
-                    if (!sender[0]) {
                         continue;
+                    }
+                    if (!sender[0]) {
+                        break;
                     }
                     const int action = action_from_term(s_terms[ti]);
                     bool applied = false;
@@ -651,20 +674,23 @@ void em_remote_poll(const notify_cfg_t *c)
                         if (action >= 0) {
                             static const char *const nm[3] = { "ОТКРЫТЬ", "ЗАКРЫТЬ", "СТОП" };
                             snprintf(msg, sizeof(msg), "команда %s (UID %lu)", nm[action],
-                                     (unsigned long)hits[hi]);
+                                     (unsigned long)uids[ui]);
                         } else {
                             snprintf(msg, sizeof(msg), "команда (свой текст, UID %lu)",
-                                     (unsigned long)hits[hi]);
+                                     (unsigned long)uids[ui]);
                         }
                         eventlog_add(EVT_ACTION, "E-mail", "IMAP", msg,
                                      (int16_t)(action >= 0 ? action : 3));
                     }
+                    break;   /* тема совпадает с одной командой целиком */
                 }
             }
             if (!all_ok) {
                 goto out;
             }
-            s_last_uid = new_max;
+            /* Только реально проверенные UID. Если их больше 64, остаток
+             * выберется следующим опросом из того же диапазона. */
+            s_last_uid = nu > 0 ? uids[nu - 1] : new_max;
         }
         ok = true;
     }
