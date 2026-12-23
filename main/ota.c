@@ -63,10 +63,17 @@ esp_err_t ota_post(httpd_req_t *req)
     const bool bt_was = bt_is_enabled();
     if (bt_was) {
         bt_set_enabled(false);
-        /* Отмена scan/connect приходит событиями NimBLE асинхронно; даём им
-         * завершиться до первого стирания flash, иначе колбэки BLE ещё
-         * несколько секунд трогают свои PSRAM/внутренние структуры. */
-        vTaskDelay(pdMS_TO_TICKS(400));
+        /* Не фиксированный таймер: ждём, пока отмена scan/connect и разрыв
+         * связей реально завершатся в колбэках NimBLE. */
+        if (!bt_wait_quiescent(2500)) {
+            ESP_LOGE(TAG, "BLE still active; OTA refused");
+            logic_ota_pause(false);
+            free(buf);
+            if (bt_was) bt_set_enabled(true);
+            ota_reply(req, "503 Service Unavailable",
+                      "{\"ok\":false,\"error\":\"BLE не остановился — повторите обновление\"}");
+            return ESP_OK;
+        }
     }
     /* Логика работает каждые ~100 мс и пишет состояния/трассы в PSRAM.
      * На время записи flash полностью паркуем её (without release pins/NVS). */

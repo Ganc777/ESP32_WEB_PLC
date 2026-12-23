@@ -103,6 +103,8 @@ void bt_scan_hold(bool on);
 /* Whole radio on/off from the page: off releases the air for Wi-Fi. */
 void      bt_set_enabled(bool on);
 bool      bt_is_enabled(void);
+/* OTA: дождаться фактической остановки BLE (scan/connect/links закрыты). */
+bool      bt_wait_quiescent(uint32_t timeout_ms);
 /* Peer answered nothing during SC key exchange: legacy-only remote. */
 bool      bt_is_legacy_only(const char *addr);
 bool      bt_is_scanning(void);

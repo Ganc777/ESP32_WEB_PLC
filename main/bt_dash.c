@@ -318,11 +318,11 @@ typedef struct {
     ble_addr_t id_addr;         /* bonded-идентичность (стабильна при ротации RPA) */
     char id_text[18];
 } link_t;
-/* ВАЖНО: эти BT-структуры остаются во внутренней RAM. Во время OTA
- * стек BLE ещё обслуживает попытки подключения (лог «bt: connecting now»),
- * а запись flash временно отключает кэш PSRAM — обращения к ним из BLE
- * задачи приводили к INT_WDT. В PSRAM держим только HTTP-снимки. */
-static link_t s_links[MAX_LINKS];
+/* Контекст задач BLE/HTTP, не ISR и не DMA => в PSRAM (освобождает ~8 КБ
+ * внутренней RAM и не тормозит BLE). На время OTA BLE полностью останавливается
+ * через bt_set_enabled(false)+bt_wait_quiescent(), поэтому его колбэки больше
+ * не обращаются к этим PSRAM-данным при отключённом кэше flash. */
+static EXT_RAM_BSS_ATTR link_t s_links[MAX_LINKS];
 
 /* Слот связи переиспользуется, как только пир засыпает, и вместе с ним
  * пропадают счётчик "events" и время последнего отчёта — ровно тогда, когда они
@@ -334,7 +334,7 @@ typedef struct {
     uint32_t events;
     uint32_t last_s;
 } linkhist_t;
-static linkhist_t s_hist[SYS_MAX_BT_DEVICES];
+static EXT_RAM_BSS_ATTR linkhist_t s_hist[SYS_MAX_BT_DEVICES];
 
 static linkhist_t *hist_find(const char *id)
 {
@@ -389,14 +389,14 @@ typedef struct {
     bool hid;
     int64_t seen_us;
 } seen_t;
-static seen_t s_seen[MAX_SEEN];
+static EXT_RAM_BSS_ATTR seen_t s_seen[MAX_SEEN];
 
 static ble_addr_t s_bonds[MAX_BONDS];
 
 /* Рекламные имена, сохранённые после того, как пир перестал рекламироваться
  * (bonded-устройство больше не рекламируется, но дашборд должен показывать
  * его имя). */
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     char addr[18];
     char name[24];
 } s_names[MAX_SEEN];
@@ -434,7 +434,7 @@ static struct {
 /* Каждая сырая нотификация, чтобы пользователь мог нажать кнопку и прочитать
  * payload потом, без гонки с окном захвата. */
 #define LAST_PAYLOADS 16
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     last_payload_t item[LAST_PAYLOADS];
     int count;
     int next;
@@ -1708,6 +1708,12 @@ void bt_capture_get(const char *addr, bt_capture_t *out)
 /* ---- GAP ---------------------------------------------------------------- */
 static void adv_restart(void)
 {
+    /* bt_set_enabled(false) уже остановил рекламу. Отложенные disconnect/scan
+     * события не должны запускать её заново, иначе BLE продолжает работать
+     * во время OTA и трогает PSRAM при отключённом кэше flash. */
+    if (!s_bt_enabled) {
+        return;
+    }
 #if CONFIG_BT_NIMBLE_EXT_ADV
     /* Extended advertising с LEGACY PDU: телефоны видят ровно ту же рекламу, что
      * и раньше, а сам стек умеет BLE 5, и его сканер принимает расширенные PDU
@@ -2366,6 +2372,19 @@ static void status_task(void *arg)
         }
         unlock();
 
+        /* Полностью выключенный BLE: никаких новых connect/scan и обращений к
+         * PSRAM-кэшам (s_links/s_seen/s_last/...). Это состояние используется
+         * и при OTA: пока flash пишет при отключённом кэше PSRAM, стек BLE
+         * должен быть неподвижен. */
+        if (!s_bt_enabled) {
+            if (s_wake) {
+                xSemaphoreTake(s_wake, pdMS_TO_TICKS(50));
+            } else {
+                vTaskDelay(pdMS_TO_TICKS(50));
+            }
+            continue;
+        }
+
         /* Заводской сброс требует чистого листа: удаляем все сохранённые bond'ы. */
         if (s_wipe_bonds) {
             s_wipe_bonds = false;
@@ -2796,6 +2815,35 @@ bool bt_is_enabled(void)
 {
     return s_bt_enabled;
 }
+
+/* OTA: дождаться, пока отмена scan/connect и разрыв связей действительно
+ * завершатся в колбэках NimBLE. Только после этого можно писать flash, не
+ * рискуя обращением к PSRAM из BLE при отключённом кэше. */
+bool bt_wait_quiescent(uint32_t timeout_ms)
+{
+    const int64_t deadline = esp_timer_get_time() + (int64_t)timeout_ms * 1000LL;
+    for (;;) {
+        lock();
+        bool busy = s_scanning || s_conn_inflight || s_connecting || s_pending_connect.pending;
+        for (int i = 0; i < MAX_LINKS; i++) {
+            if (s_links[i].used || s_links[i].live) {
+                busy = true;
+            }
+        }
+        const int qn = s_conn_q.count;
+        if (qn > 0) {
+            s_conn_q.count = 0;   /* сбросить недоставленные попытки на время OTA */
+        }
+        unlock();
+        if (!busy) {
+            return true;
+        }
+        if (esp_timer_get_time() >= deadline) {
+            return false;
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
 void bt_scan_hold(bool on)
 {
     s_scan_hold = on;
@@ -2809,6 +2857,9 @@ void bt_scan_hold(bool on)
  * работает почти непрерывно, чтобы пир подключился в пределах секунды. */
 void bt_scan_kick(void)
 {
+    if (!s_bt_enabled) {
+        return;
+    }
     const int64_t now = esp_timer_get_time();
     /* Не сканируем, пока реально идёт попытка подключения или сопряжение:
      * активный scan заставляет NimBLE откладывать connect (EBUSY), и попытка
