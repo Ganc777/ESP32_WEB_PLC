@@ -24,6 +24,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "bt_dash.h"
+#include "logic_engine.h"
 
 static const char *TAG = "ota";
 
@@ -62,9 +63,20 @@ esp_err_t ota_post(httpd_req_t *req)
     const bool bt_was = bt_is_enabled();
     if (bt_was) {
         bt_set_enabled(false);
+        /* Отмена scan/connect приходит событиями NimBLE асинхронно; даём им
+         * завершиться до первого стирания flash, иначе колбэки BLE ещё
+         * несколько секунд трогают свои PSRAM/внутренние структуры. */
+        vTaskDelay(pdMS_TO_TICKS(400));
+    }
+    /* Логика работает каждые ~100 мс и пишет состояния/трассы в PSRAM.
+     * На время записи flash полностью паркуем её (without release pins/NVS). */
+    logic_ota_pause(true);
+    if (!logic_ota_wait_idle(600)) {
+        ESP_LOGW(TAG, "logic task did not report idle before OTA");
     }
     esp_err_t err = esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h);
     if (err != ESP_OK) {
+        logic_ota_pause(false);
         free(buf);
         if (bt_was) bt_set_enabled(true);
         ESP_LOGE(TAG, "ota_begin: %s", esp_err_to_name(err));
@@ -111,6 +123,7 @@ esp_err_t ota_post(httpd_req_t *req)
     }
     free(buf);
     if (err != ESP_OK) {
+        logic_ota_pause(false);
         if (bt_was) bt_set_enabled(true);
         ESP_LOGE(TAG, "OTA failed: %s (%d of %d bytes)", esp_err_to_name(err), total - remaining, total);
         char e[96];

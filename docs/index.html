@@ -1186,6 +1186,29 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   justify-content: center; color: var(--accent);
 }
 .chip .dot.has-globe .net-globe svg { width: 14px; height: 14px; display: block; }
+
+/* ---------- OTA: модальное окно прогресса и статуса ---------- */
+.ota-modal { width: min(640px, 100%); }
+.ota-file { overflow-wrap: anywhere; }
+.ota-progress {
+  height: 16px; border-radius: 999px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--surface-2);
+}
+.ota-progress > div {
+  height: 100%; width: 0; border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), #51b7ff);
+  transition: width .16s ease;
+}
+.ota-progress.busy > div {
+  background: repeating-linear-gradient(115deg, var(--accent) 0 16px, #51b7ff 16px 32px);
+  background-size: 60px 100%; animation: otaStripe 1s linear infinite;
+}
+@keyframes otaStripe { from { background-position: 0 0; } to { background-position: 60px 0; } }
+.ota-metrics { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; color: var(--text-2); font-size: 12.5px; }
+.ota-percent { font-size: 24px; line-height: 1.1; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.ota-metrics #otaBytes { font-variant-numeric: tabular-nums; }
+.ota-metrics #otaSpeed { color: var(--text-2); margin-left: auto; }
+#otaStatus { font-weight: 500; color: var(--text); }
 </style>
 </head>
 <body>
@@ -1235,7 +1258,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.7</span>
+      <span class="pill ok">версия 3.4.8</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -2084,6 +2107,35 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span style="flex:1"></span>
       <button class="btn" id="mCancel">Отмена</button>
       <button class="btn primary" id="mSave" disabled>Сохранить устройство</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ======================= OTA: прогресс/статус прошивки ======================= -->
+<div class="modal-backdrop" id="otaModal">
+  <div class="modal ota-modal" role="dialog" aria-modal="true" aria-labelledby="otaTitle">
+    <header>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+      <div style="min-width:0">
+        <h3 id="otaTitle">Обновление прошивки</h3>
+        <div class="addr mono ota-file" id="otaFileMeta">файл не выбран</div>
+      </div>
+    </header>
+    <div class="body">
+      <div class="status-line" aria-live="polite"><span class="spinner hidden" id="otaSpin"></span><span id="otaStatus">Файл выбран</span></div>
+      <div class="ota-progress" id="otaProgress" role="progressbar" aria-label="Ход обновления" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="otaBar"></div></div>
+      <div class="ota-metrics">
+        <span class="ota-percent" id="otaPercent">0%</span>
+        <span id="otaBytes">—</span>
+        <span id="otaSpeed"></span>
+      </div>
+      <div class="note" id="otaHint">Файл выбран. Нажмите «Прошить»: плата запишет образ в резервный раздел и перезагрузится. Не выключайте питание.</div>
+      <div class="alert bad hidden" id="otaError" role="alert"></div>
+      <div class="alert ok hidden" id="otaDone"></div>
+    </div>
+    <footer>
+      <button class="btn" id="otaCancel" type="button">Отмена</button>
+      <button class="btn primary" id="otaStart" type="button">Прошить</button>
     </footer>
   </div>
 </div>
@@ -3072,7 +3124,7 @@ function setConnection(ok, st) {
 
 /* ---------- polling ---------- */
 function pollStatus() {
-  if (document.hidden || S.statusBusy) return;
+  if (document.hidden || S.statusBusy || S.otaBusy) return;
   S.statusBusy = true;
   S.lastPollAttempt = Date.now();
   var url = '/api/status' + (S.lastEventId ? '?since=' + S.lastEventId : '');
@@ -3131,7 +3183,7 @@ function pollStatus() {
  * иначе медленный (но нормальный) ответ успевал бы покрасить чип в красный
  * ещё до завершения запроса. */
 function watchConnection() {
-  if (!document.hidden && S.statusBusy && S.lastPollAttempt &&
+  if (!document.hidden && !S.otaBusy && S.statusBusy && S.lastPollAttempt &&
       Date.now() - S.lastPollAttempt > 9000) {
     setConnection(false);
   }
@@ -3169,7 +3221,7 @@ function applyInternetMarker() {
 }
 
 function pollWifi() {
-  if (document.hidden || S.wifiBusy || S.view !== 'system') return;
+  if (document.hidden || S.wifiBusy || S.otaBusy || S.view !== 'system') return;
   S.wifiBusy = true;
   fetchJSON('/api/wifi').then(function (w) {
     S.wifi = w;
@@ -3178,7 +3230,7 @@ function pollWifi() {
 }
 
 function pollDevices() {
-  if (document.hidden || S.devicesBusy || S.view !== 'bluetooth') return;
+  if (document.hidden || S.devicesBusy || S.otaBusy || S.view !== 'bluetooth') return;
   S.devicesBusy = true;
   fetchJSON('/api/bt/devices').then(function (r) {
     S.btStatus = r;
@@ -3189,7 +3241,7 @@ function pollDevices() {
 }
 
 function pollTime() {
-  if (document.hidden || S.timeBusy || S.view !== 'system') return;
+  if (document.hidden || S.timeBusy || S.otaBusy || S.view !== 'system') return;
   S.timeBusy = true;
   fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {})
     .then(function () { S.timeBusy = false; });
@@ -5015,7 +5067,7 @@ function updateSimChip(m) {
 
 function pollSimChip() {
   /* On the SIM page its own 1 s poll already updates the chip. */
-  if (S.view === 'sim' || document.hidden || S.simChipBusy) return;
+  if (S.view === 'sim' || document.hidden || S.simChipBusy || S.otaBusy) return;
   S.simChipBusy = true;
   /* Только поля чипа в шапке: полный /api/modem (~5.6 КБ с логом AT/SMS)
    * здесь не нужен. Компактный ответ ~0.3 КБ. */
@@ -8863,12 +8915,205 @@ function bindBackup() {
   if ($('bkFile')) $('bkFile').addEventListener('change', bkRestore);
   if ($('otaBtn')) $('otaBtn').addEventListener('click', function () { if ($('otaFile')) $('otaFile').click(); });
   if ($('otaFile')) $('otaFile').addEventListener('change', otaUpload);
+  if ($('otaStart')) $('otaStart').addEventListener('click', otaBegin);
+  if ($('otaCancel')) $('otaCancel').addEventListener('click', otaCancelClick);
+  if ($('otaModal')) $('otaModal').addEventListener('click', function (e) {
+    if (e.target === this) otaCloseModal();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && $('otaModal') && $('otaModal').classList.contains('open')) otaCancelClick();
+  });
 }
 
 /* --- Обновление прошивки по воздуху (OTA) --------------------------------
  * Файл .bin отправляется на POST /api/ota телом (application/octet-stream).
  * Сервер пишет его в резервный OTA-раздел, проверяет образ и перезагружается.
  * При ошибке (не тот файл, обрыв) старая прошивка остаётся рабочей. */
+var OTAUI = {
+  phase: 'idle', file: null, xhr: null, rebootTimer: null, pollTimer: null,
+  uptimeBefore: 0, startedAt: 0, lastLoaded: 0, lastTs: 0, lastPct: -1, aborted: false
+};
+
+function otaKB(n) { return Math.round(Number(n) / 1024) + ' КБ'; }
+
+function otaSetBar(pct, busy) {
+  var v = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  $('otaBar').style.width = v + '%';
+  $('otaPercent').textContent = v + '%';
+  $('otaProgress').setAttribute('aria-valuenow', String(v));
+  $('otaProgress').classList.toggle('busy', !!busy);
+}
+
+function otaShow(status, hint, pct, busy, spin) {
+  $('otaStatus').textContent = status;
+  if (hint !== undefined) $('otaHint').textContent = hint;
+  if (pct !== undefined) otaSetBar(pct, busy);
+  $('otaSpin').classList.toggle('hidden', !spin);
+}
+
+function otaCloseModal() {
+  if (!OTAUI || OTAUI.phase === 'uploading' || OTAUI.phase === 'finalizing' ||
+      OTAUI.phase === 'rebooting' || OTAUI.phase === 'done') return;
+  $('otaModal').classList.remove('open');
+  OTAUI.phase = 'idle';
+}
+
+function otaFail(msg) {
+  if (OTAUI.rebootTimer) { clearTimeout(OTAUI.rebootTimer); OTAUI.rebootTimer = null; }
+  if (OTAUI.pollTimer) { clearTimeout(OTAUI.pollTimer); OTAUI.pollTimer = null; }
+  OTAUI.phase = 'error';
+  S.otaBusy = false;
+  $('otaSpin').classList.add('hidden');
+  $('otaProgress').classList.remove('busy');
+  $('otaStatus').textContent = 'Обновление не завершено';
+  $('otaHint').textContent = 'Плата не перешла на новый образ. Если она перезагрузилась — обновите страницу вручную; при необходимости повторите попытку.';
+  $('otaError').textContent = msg;
+  $('otaError').classList.remove('hidden');
+  $('otaStart').classList.remove('hidden');
+  $('otaStart').textContent = 'Повторить';
+  $('otaStart').disabled = !OTAUI || !OTAUI.file;
+  $('otaCancel').textContent = 'Закрыть';
+  $('otaCancel').disabled = false;
+}
+
+function otaWaitReboot() {
+  var started = Date.now();
+  function schedule() {
+    if (OTAUI.rebootTimer) clearTimeout(OTAUI.rebootTimer);
+    OTAUI.rebootTimer = setTimeout(probe, 1500);
+  }
+  function probe() {
+    if (OTAUI.phase !== 'rebooting') return;
+    var ctrl = null;
+    var timer = null;
+    if (typeof AbortController !== 'undefined') {
+      ctrl = new AbortController();
+      timer = setTimeout(function () { ctrl.abort(); }, 2500);
+    }
+    fetch('/api/status?ota=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (st) {
+        if (timer) clearTimeout(timer);
+        if (OTAUI.phase !== 'rebooting') return;
+        var up = Number(st.uptime) || 0;
+        if (OTAUI.uptimeBefore < 3 || up < OTAUI.uptimeBefore - 2 || up < 50) {
+          OTAUI.phase = 'done';
+          otaShow('Обновление завершено', 'Плата перезапустилась. Открываем страницу заново…', 100, false, false);
+          $('otaDone').classList.remove('hidden');
+          $('otaDone').textContent = 'Плата перезапустилась успешно. Интерфейс обновится автоматически…';
+          $('otaBytes').textContent = 'Готово';
+          $('otaSpeed').textContent = '';
+          $('otaStart').classList.add('hidden');
+          $('otaCancel').classList.add('hidden');
+          OTAUI.pollTimer = setTimeout(function () { location.reload(); }, 1200);
+          return;
+        }
+        otaShow('Плата перезагружается…', 'Ожидаем перезапуск. Не выключайте питание.', 100, false, true);
+        schedule();
+      })
+      .catch(function () {
+        if (timer) clearTimeout(timer);
+        if (OTAUI.phase !== 'rebooting') return;
+        if (Date.now() - started > 90000) {
+          otaFail('Плата не ответила за 90 с. Проверьте питание и обновите страницу вручную.');
+        } else {
+          otaShow('Ждём перезапуск платы…', 'Связь временно отсутствует — это нормально во время перезагрузки.', 100, false, true);
+          schedule();
+        }
+      });
+  }
+  probe();
+}
+
+function otaBegin() {
+  if (!OTAUI || !OTAUI.file) return;
+  if (OTAUI.xhr && (OTAUI.phase === 'uploading' || OTAUI.phase === 'finalizing')) return;
+  var f = OTAUI.file;
+  OTAUI.phase = 'uploading';
+  OTAUI.aborted = false;
+  S.otaBusy = true;
+  $('otaError').classList.add('hidden');
+  $('otaDone').classList.add('hidden');
+  $('otaStart').classList.add('hidden');
+  $('otaCancel').classList.remove('hidden');
+  $('otaCancel').textContent = 'Прервать загрузку';
+  $('otaCancel').disabled = false;
+  $('otaBytes').textContent = '0 из ' + otaKB(f.size);
+  $('otaSpeed').textContent = '';
+  OTAUI.uptimeBefore = (S.status && Number(S.status.uptime)) || 0;
+  OTAUI.startedAt = Date.now();
+  OTAUI.lastLoaded = 0;
+  OTAUI.lastTs = OTAUI.startedAt;
+  OTAUI.lastPct = -1;
+  otaShow('Передача файла…', 'Идёт передача по Wi‑Fi. Не выключайте питание и не закрывайте окно.', 0, false, true);
+
+  var xhr = new XMLHttpRequest();
+  OTAUI.xhr = xhr;
+  xhr.open('POST', '/api/ota');
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+  xhr.upload.onprogress = function (ev) {
+    if (!ev.lengthComputable || !ev.total) return;
+    var now = Date.now();
+    var pct = Math.min(99, Math.floor(ev.loaded * 100 / ev.total));
+    if (pct === OTAUI.lastPct && now - OTAUI.lastTs < 120) return;
+    OTAUI.lastPct = pct;
+    OTAUI.lastTs = now;
+    otaSetBar(pct, false);
+    $('otaBytes').textContent = otaKB(ev.loaded) + ' из ' + otaKB(ev.total);
+    var sec = (now - OTAUI.startedAt) / 1000;
+    if (sec > 0.4) $('otaSpeed').textContent = '≈ ' + otaKB(ev.loaded / sec) + '/с';
+  };
+  xhr.upload.onload = function () {
+    if (OTAUI.phase !== 'uploading') return;
+    OTAUI.phase = 'finalizing';
+    $('otaCancel').disabled = true;
+    $('otaCancel').textContent = 'Запись…';
+    otaShow('Все байты переданы. Плата пишет flash и проверяет образ…',
+            'Обычно это занимает несколько десятков секунд. Не выключайте питание.', 99, true, true);
+  };
+  xhr.onload = function () {
+    var ok = false;
+    var body = null;
+    try { body = JSON.parse(xhr.responseText); ok = xhr.status === 200 && body && body.ok === true; } catch (e) {}
+    if (ok) {
+      OTAUI.phase = 'rebooting';
+      OTAUI.doneTimer = null;
+      $('otaCancel').classList.add('hidden');
+      $('otaStart').classList.add('hidden');
+      $('otaDone').classList.remove('hidden');
+      $('otaDone').textContent = 'Прошивка записана. Плата перезагружается…';
+      otaShow('Прошивка записана', 'Плата перезагружается. Ждём восстановления связи…', 100, false, true);
+      $('otaSpeed').textContent = '';
+      otaWaitReboot();
+    } else {
+      var msg = xhr.responseText || ('HTTP ' + xhr.status);
+      try { var j = JSON.parse(msg); msg = j.error || msg; } catch (e) {}
+      otaFail('Плата отклонила обновление: ' + msg);
+    }
+  };
+  xhr.onerror = function () {
+    if (OTAUI.phase === 'error') return;
+    otaFail('Связь с платой прервалась во время обновления. Возможно, плата перезагрузилась из‑за ошибки прошивки — после восстановления связи обновите страницу.');
+  };
+  xhr.onabort = function () {
+    if (OTAUI.phase === 'error') return;
+    otaFail('Загрузка прервана. Плата остаётся на текущей прошивке, если образ не успел записаться полностью.');
+  };
+  try { xhr.send(f); } catch (e) { otaFail('Не удалось начать загрузку: ' + e.message); }
+}
+
+function otaCancelClick() {
+  if (OTAUI && OTAUI.phase === 'uploading') {
+    if (!confirm('Прервать загрузку прошивки? Плата останется на текущей прошивке, если образ не успел записаться.')) return;
+    OTAUI.aborted = true;
+    try { OTAUI.xhr.abort(); } catch (e) {}
+    return;
+  }
+  if (OTAUI && (OTAUI.phase === 'finalizing' || OTAUI.phase === 'finalizing' ||
+      OTAUI.phase === 'rebooting' || OTAUI.phase === 'done')) return;
+  otaCloseModal();
+}
+
 function otaUpload() {
   var inp = $('otaFile');
   var f = inp && inp.files && inp.files[0];
@@ -8878,32 +9123,25 @@ function otaUpload() {
     if (inp) inp.value = '';
     return;
   }
-  if (!confirm('Обновить прошивку файлом «' + f.name + '» (' + Math.round(f.size / 1024) + ' КБ)? Плата перезагрузится. Не выключайте питание.')) {
-    if (inp) inp.value = '';
-    return;
-  }
-  var xhr = new XMLHttpRequest();
-  xhr.open('POST', '/api/ota');
-  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-  xhr.upload.onprogress = function (ev) {
-    if (ev.lengthComputable) {
-      toast('Обновление прошивки', 'Загрузка: ' + Math.round(ev.loaded * 100 / ev.total) + '%', 'ok');
-    }
-  };
-  xhr.onload = function () {
-    var ok = false;
-    try { ok = JSON.parse(xhr.responseText).ok === true; } catch (e) {}
-    if (xhr.status === 200 && ok) {
-      toast('Обновление прошивки', 'Прошивка загружена, плата перезагружается...', 'ok');
-      setTimeout(function () { location.reload(); }, 6000);
-    } else {
-      var msg = xhr.responseText || ('HTTP ' + xhr.status);
-      try { msg = JSON.parse(msg).error || msg; } catch (e) {}
-      toast('Обновление не удалось', msg, 'bad');
-    }
-  };
-  xhr.onerror = function () { toast('Обновление не удалось', 'ошибка сети', 'bad'); };
-  xhr.send(f);
+  OTAUI.file = f;
+  OTAUI.phase = 'ready';
+  OTAUI.xhr = null;
+  OTAUI.uptimeBefore = (S.status && Number(S.status.uptime)) || 0;
+  $('otaFileMeta').textContent = f.name + ' · ' + otaKB(f.size);
+  $('otaError').classList.add('hidden');
+  $('otaError').textContent = '';
+  $('otaDone').classList.add('hidden');
+  $('otaDone').textContent = '';
+  $('otaStart').classList.remove('hidden');
+  $('otaStart').textContent = 'Прошить';
+  $('otaStart').disabled = false;
+  $('otaCancel').classList.remove('hidden');
+  $('otaCancel').textContent = 'Отмена';
+  $('otaCancel').disabled = false;
+  $('otaBytes').textContent = '0 из ' + otaKB(f.size);
+  $('otaSpeed').textContent = '';
+  otaShow('Файл выбран', 'Файл выбран. Нажмите «Прошить»: плата запишет образ в резервный раздел и перезагрузится. Не выключайте питание.', 0, false, false);
+  $('otaModal').classList.add('open');
   if (inp) inp.value = '';
 }
 /* sysdash — wiring and the boot sequence. */

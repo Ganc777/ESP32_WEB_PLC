@@ -160,6 +160,9 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
                      const logic_wire_t *wires, int nw, bool running);
 esp_err_t logic_clear(void);
 void logic_set_running(bool on);
+/* OTA: временно полностью паркует задачу логики (PSRAM недоступна при записи flash). */
+void logic_ota_pause(bool on);
+bool logic_ota_wait_idle(uint32_t timeout_ms);
 /* ADC calibration: measure the raw ADC, set coeff = measured/raw (permille). */
 esp_err_t logic_calibrate(int index, uint32_t measured_mv);
 /* Живая правка блока на запущенной программе: параметры/имя/позиция меняются на

@@ -1176,5 +1176,28 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   justify-content: center; color: var(--accent);
 }
 .chip .dot.has-globe .net-globe svg { width: 14px; height: 14px; display: block; }
+
+/* ---------- OTA: модальное окно прогресса и статуса ---------- */
+.ota-modal { width: min(640px, 100%); }
+.ota-file { overflow-wrap: anywhere; }
+.ota-progress {
+  height: 16px; border-radius: 999px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--surface-2);
+}
+.ota-progress > div {
+  height: 100%; width: 0; border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), #51b7ff);
+  transition: width .16s ease;
+}
+.ota-progress.busy > div {
+  background: repeating-linear-gradient(115deg, var(--accent) 0 16px, #51b7ff 16px 32px);
+  background-size: 60px 100%; animation: otaStripe 1s linear infinite;
+}
+@keyframes otaStripe { from { background-position: 0 0; } to { background-position: 60px 0; } }
+.ota-metrics { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; color: var(--text-2); font-size: 12.5px; }
+.ota-percent { font-size: 24px; line-height: 1.1; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.ota-metrics #otaBytes { font-variant-numeric: tabular-nums; }
+.ota-metrics #otaSpeed { color: var(--text-2); margin-left: auto; }
+#otaStatus { font-weight: 500; color: var(--text); }
 </style>
 </head>

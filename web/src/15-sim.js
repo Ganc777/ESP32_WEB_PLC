@@ -124,7 +124,7 @@ function updateSimChip(m) {
 
 function pollSimChip() {
   /* On the SIM page its own 1 s poll already updates the chip. */
-  if (S.view === 'sim' || document.hidden || S.simChipBusy) return;
+  if (S.view === 'sim' || document.hidden || S.simChipBusy || S.otaBusy) return;
   S.simChipBusy = true;
   /* Только поля чипа в шапке: полный /api/modem (~5.6 КБ с логом AT/SMS)
    * здесь не нужен. Компактный ответ ~0.3 КБ. */

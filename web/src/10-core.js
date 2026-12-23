@@ -316,7 +316,7 @@ function setConnection(ok, st) {
 
 /* ---------- polling ---------- */
 function pollStatus() {
-  if (document.hidden || S.statusBusy) return;
+  if (document.hidden || S.statusBusy || S.otaBusy) return;
   S.statusBusy = true;
   S.lastPollAttempt = Date.now();
   var url = '/api/status' + (S.lastEventId ? '?since=' + S.lastEventId : '');
@@ -375,7 +375,7 @@ function pollStatus() {
  * иначе медленный (но нормальный) ответ успевал бы покрасить чип в красный
  * ещё до завершения запроса. */
 function watchConnection() {
-  if (!document.hidden && S.statusBusy && S.lastPollAttempt &&
+  if (!document.hidden && !S.otaBusy && S.statusBusy && S.lastPollAttempt &&
       Date.now() - S.lastPollAttempt > 9000) {
     setConnection(false);
   }
@@ -413,7 +413,7 @@ function applyInternetMarker() {
 }
 
 function pollWifi() {
-  if (document.hidden || S.wifiBusy || S.view !== 'system') return;
+  if (document.hidden || S.wifiBusy || S.otaBusy || S.view !== 'system') return;
   S.wifiBusy = true;
   fetchJSON('/api/wifi').then(function (w) {
     S.wifi = w;
@@ -422,7 +422,7 @@ function pollWifi() {
 }
 
 function pollDevices() {
-  if (document.hidden || S.devicesBusy || S.view !== 'bluetooth') return;
+  if (document.hidden || S.devicesBusy || S.otaBusy || S.view !== 'bluetooth') return;
   S.devicesBusy = true;
   fetchJSON('/api/bt/devices').then(function (r) {
     S.btStatus = r;
@@ -433,7 +433,7 @@ function pollDevices() {
 }
 
 function pollTime() {
-  if (document.hidden || S.timeBusy || S.view !== 'system') return;
+  if (document.hidden || S.timeBusy || S.otaBusy || S.view !== 'system') return;
   S.timeBusy = true;
   fetchJSON('/api/time').then(function (t) { S.timeInfo = t; }).catch(function () {})
     .then(function () { S.timeBusy = false; });

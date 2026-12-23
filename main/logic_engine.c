@@ -137,6 +137,11 @@ static bool s_boot_flag = true;       /* устанавливается один
 static int s_nb;
 static int s_nw;
 static volatile bool s_running;
+/* На время OTA задача логики полностью паркуется (без оценок, GPIO, трасс и
+ * записи NVS): во время стирания flash кэш PSRAM недоступен, а s_b/s_trace
+ * лежат в PSRAM. */
+static volatile bool s_ota_paused;
+static volatile bool s_ota_idle;
 static SemaphoreHandle_t s_lock;
 static logic_sms_sender_t s_sms_sender;
 static logic_call_sender_t s_call_sender;
@@ -1765,6 +1770,11 @@ static void logic_task(void *arg)
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(LOGIC_TICK_MS));
+        if (s_ota_paused) {
+            s_ota_idle = true;
+            continue;
+        }
+        s_ota_idle = false;
         lock();
         if (s_running && s_nb > 0) {
             const int64_t t0 = esp_timer_get_time();
@@ -2135,6 +2145,26 @@ void logic_set_running(bool on)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "running flag not persisted: %s", esp_err_to_name(err));
     }
+}
+
+/* OTA: приостановить оценку/трассы/запись NVS, не меняя s_running и не трогая
+ * выходы. После успешной прошивки плата перезагрузится с прежним running;
+ * после ошибки вызвать logic_ota_pause(false). */
+void logic_ota_pause(bool on)
+{
+    s_ota_paused = on;
+    if (!on) {
+        s_ota_idle = false;
+    }
+}
+
+bool logic_ota_wait_idle(uint32_t timeout_ms)
+{
+    const int64_t deadline = esp_timer_get_time() + (int64_t)timeout_ms * 1000LL;
+    while (!s_ota_idle && esp_timer_get_time() < deadline) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return s_ota_idle;
 }
 
 esp_err_t logic_live_check(int index, const logic_block_t *blk)

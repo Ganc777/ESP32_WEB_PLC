@@ -45,7 +45,7 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.7</span>
+      <span class="pill ok">версия 3.4.8</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -894,6 +894,35 @@
       <span style="flex:1"></span>
       <button class="btn" id="mCancel">Отмена</button>
       <button class="btn primary" id="mSave" disabled>Сохранить устройство</button>
+    </footer>
+  </div>
+</div>
+
+<!-- ======================= OTA: прогресс/статус прошивки ======================= -->
+<div class="modal-backdrop" id="otaModal">
+  <div class="modal ota-modal" role="dialog" aria-modal="true" aria-labelledby="otaTitle">
+    <header>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+      <div style="min-width:0">
+        <h3 id="otaTitle">Обновление прошивки</h3>
+        <div class="addr mono ota-file" id="otaFileMeta">файл не выбран</div>
+      </div>
+    </header>
+    <div class="body">
+      <div class="status-line" aria-live="polite"><span class="spinner hidden" id="otaSpin"></span><span id="otaStatus">Файл выбран</span></div>
+      <div class="ota-progress" id="otaProgress" role="progressbar" aria-label="Ход обновления" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="otaBar"></div></div>
+      <div class="ota-metrics">
+        <span class="ota-percent" id="otaPercent">0%</span>
+        <span id="otaBytes">—</span>
+        <span id="otaSpeed"></span>
+      </div>
+      <div class="note" id="otaHint">Файл выбран. Нажмите «Прошить»: плата запишет образ в резервный раздел и перезагрузится. Не выключайте питание.</div>
+      <div class="alert bad hidden" id="otaError" role="alert"></div>
+      <div class="alert ok hidden" id="otaDone"></div>
+    </div>
+    <footer>
+      <button class="btn" id="otaCancel" type="button">Отмена</button>
+      <button class="btn primary" id="otaStart" type="button">Прошить</button>
     </footer>
   </div>
 </div>
