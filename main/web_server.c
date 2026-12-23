@@ -196,16 +196,12 @@ static void send_json(httpd_req_t *req, const char *body, size_t len)
 {
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    /* /api/status опрашивается раз в секунду. Держим для него одно
-     * переиспользуемое браузером keep-alive соединение — иначе каждый опрос
-     * оставлял TIME_WAIT и за минуту выедал ~15 КБ внутренней RAM (Wi‑Fi
-     * начинал писать «m f null», ответы висли). Остальные редкие запросы
-     * по-прежнему закрывают соединение, чтобы не копить сессии httpd. */
-    if (strncmp(req->uri, "/api/status", 11) == 0) {
-        httpd_resp_set_hdr(req, "Connection", "keep-alive");
-    } else {
-        httpd_resp_set_hdr(req, "Connection", "close");
-    }
+    /* ВСЕ JSON-ответы — keep-alive. Страница опрашивает не только status,
+     * но и wifi/devices/time/sim; закрытие каждого такого запроса оставляло
+     * TIME_WAIT, за минуты заполняло таблицу lwIP и отбирало ~15–20 КБ
+     * внутренней RAM (Wi‑Fi писал «m f null», UI переставал открываться
+     * после многочасовой работы). Браузер переиспользует 1–6 соединений. */
+    httpd_resp_set_hdr(req, "Connection", "keep-alive");
     httpd_resp_send(req, body, (ssize_t)len);
     web_request_end();
 }
