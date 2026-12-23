@@ -466,16 +466,45 @@ void notify_status_json(char *out, size_t cap)
     tg_proxy_get_state(&px);
     char pxt[240];
     json_esc(px.text, pxt, sizeof(pxt));
+    notify_cfg_t nc;
+    lock();
+    nc = s_cfg;
+    unlock();
+    unsigned imap_state = 0;
+    const char *imap_text = "Отключён";
+    if (nc.em_rx) {
+        if (!nc.em_imap_host[0] || !nc.em_user[0] || !nc.em_pass[0]) {
+            imap_state = 1;
+            imap_text = "Не настроен";
+        } else if (net_health_active() == NET_HEALTH_NONE) {
+            imap_state = 3;
+            imap_text = "Нет доступа в интернет";
+        } else if (!em_remote_checked()) {
+            imap_state = 1;
+            imap_text = "Ожидание проверки";
+        } else if (em_remote_online()) {
+            imap_state = 2;
+            imap_text = "Активен";
+        } else {
+            imap_state = 3;
+            const char *e = em_remote_error();
+            imap_text = (e && e[0]) ? e : "Нет связи с IMAP";
+        }
+    }
+    char imt[320];
+    json_esc(imap_text, imt, sizeof(imt));
     snprintf(out, cap,
              "\"tg\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
              "\"em\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
              "\"mq\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
-             "\"proxy\":{\"state\":%u,\"text\":\"%s\",\"ok\":%lu,\"fail\":%lu,\"ms\":%lu}",
+             "\"proxy\":{\"state\":%u,\"text\":\"%s\",\"ok\":%lu,\"fail\":%lu,\"ms\":%lu},"
+             "\"imap\":{\"enabled\":%u,\"state\":%u,\"text\":\"%s\"}",
              (unsigned)st[0].state, st[0].text, (unsigned long)st[0].sent,
              (unsigned)st[1].state, st[1].text, (unsigned long)st[1].sent,
              (unsigned)st[2].state, st[2].text, (unsigned long)st[2].sent,
              (unsigned)px.state, pxt, (unsigned long)px.ok,
-             (unsigned long)px.fail, (unsigned long)px.ms);
+             (unsigned long)px.fail, (unsigned long)px.ms,
+             (unsigned)(nc.em_rx ? 1 : 0), imap_state, imt);
 }
 
 /* ------------------------------------------------------- состояния событий */

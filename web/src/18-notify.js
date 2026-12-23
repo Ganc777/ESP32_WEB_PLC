@@ -326,6 +326,23 @@ function notifyChips(st) {
     chip.title = a[2] + ': ' + (s.text || '—') +
                  (s.sent ? ' · отправлено: ' + s.sent : '');
   });
+  /* Плашка IMAP появляется только при включённом «Приём команд по почте». */
+  var imapChip = $('chipImap');
+  if (imapChip) {
+    var im = n.imap || {};
+    if (!im.enabled) {
+      imapChip.style.display = 'none';
+    } else {
+      imapChip.style.display = '';
+      var ist = Number(im.state) || 0;
+      var icls = ist === 2 ? 'ok' : (ist === 3 ? 'bad' : (ist === 1 ? 'warn' : ''));
+      imapChip.className = 'chip' + (icls ? ' ' + icls : '');
+      var idot = $('chipImapDot'), itxt = $('chipImapText');
+      if (idot) idot.className = 'dot' + (icls ? ' ' + icls : '');
+      if (itxt) itxt.textContent = 'IMAP';
+      imapChip.title = 'Почта (IMAP): ' + (im.text || '—');
+    }
+  }
   /* Текст в карточках обновляем на каждом /api/status, иначе чип уже
    * красный, а строка «Статус:» под ним остаётся старой до перезагрузки. */
   ['tg', 'em', 'mq'].forEach(function (ch) {

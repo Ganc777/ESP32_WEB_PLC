@@ -59,6 +59,7 @@ static int64_t s_last_err_log_ms;
 
 bool em_remote_online(void) { return s_online; }
 bool em_remote_checked(void) { return s_checked; }
+const char *em_remote_error(void) { return s_err; }
 
 void em_remote_network_changed(void)
 {
@@ -294,7 +295,7 @@ static void imap_quote(const char *src, char *dst, size_t cap)
 static bool imap_fetch_from(esp_tls_t *tls, uint32_t uid, char *out, size_t cap)
 {
     char cmd[96];
-    snprintf(cmd, sizeof(cmd), "A004 UID FETCH %lu BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)]",
+    snprintf(cmd, sizeof(cmd), "A004 UID FETCH %lu (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])",
              (unsigned long)uid);
     if (!imap_cmd(tls, cmd)) {
         return false;

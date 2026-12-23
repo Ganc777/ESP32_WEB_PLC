@@ -13,4 +13,5 @@
 void em_remote_poll(const notify_cfg_t *c);
 bool em_remote_online(void);
 bool em_remote_checked(void);
+const char *em_remote_error(void);
 void em_remote_network_changed(void);

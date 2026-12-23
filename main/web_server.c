@@ -353,7 +353,7 @@ static esp_err_t status_get(httpd_req_t *req)
     char ipbuf[160];
     ip5306_json(ipbuf, sizeof(ipbuf));
     /* Статусы уведомлений (SMTP/Telegram/MQTT) — для плашек в шапке. */
-    EXT_RAM_BSS_ATTR static char nst[640];
+    EXT_RAM_BSS_ATTR static char nst[1024];
     notify_status_json(nst, sizeof(nst));
     const char *primary = primary_net_name();
     const int m = snprintf(body + used, 11264 - used,
