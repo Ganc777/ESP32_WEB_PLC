@@ -1819,7 +1819,7 @@ var LG_PALETTE = [
     LG.COMP, LG.ANALOG_MATH, LG.GRAPH, LG.LPF, LG.SWITCH, LG.SWITCH_D,
     LG.PID, LG.PID_A, LG.SCOPE, LG.ANALYZER
   ] },
-  { g: 'Время и последовательности', ic: LG_ICONS.clock, types: [
+  { g: 'Время таймеры и генераторы', ic: LG_ICONS.clock, types: [
     LG.DELAY, LG.DELAY_TIMER, LG.SR, LG.COUNTER,
     LG.GENERATOR, LG.SEQUENCER, LG.CALENDAR, LG.EVENT
   ] },
