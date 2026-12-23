@@ -30,6 +30,7 @@
 #include "time_sync.h"
 #include "wifi_net.h"
 #include "tg_remote.h"
+#include "em_remote.h"
 #include "notify.h"
 
 /* Контроллер синего светодиода находится в main.c; блоки OUTPUT на GPIO13 управляют им. */
@@ -415,7 +416,7 @@ int logic_block_outputs(uint8_t type)
     if (type == LG_TG_OUT || type == LG_EML_OUT) {
         return 3;   /* отправлено, ошибка, сервис не настроен */
     }
-    if (type == LG_REMOTE_TG) {
+    if (type == LG_REMOTE_TG || type == LG_REMOTE_EM) {
         return 2;   /* сигнал пульта, связь с Telegram-ботом */
     }
     if (type == LG_SCOPE || type == LG_ANALYZER) {
@@ -429,11 +430,12 @@ const char *logic_type_name(uint8_t type)
     static const char *const names[] = {
         "Вход", "Выход", "Значение бинарное", "И", "ИЛИ", "НЕ", "ИСКЛ-ИЛИ",
         "И-НЕ", "ИЛИ-НЕ", "Задержка", "Защёлка", "Счётчик",
-        "Генератор", "Бегущий огонь", "Пульт", "СМС вход", "СМС выход", "Вызов вх.",
+        "Генератор", "Бегущий огонь", "Пульт BT", "Пульт СМС", "Текст в СМС", "Вызов вх.",
         "Вызов исх.", "Аналоговый вход", "Компаратор", "ЦАП 2 бит", "ЦАП 8 бит",
         "Значение аналоговое", "Аналоговый выход", "Арифметика", "Значение десятичное",
         "ПИ дискретный", "Календарь", "Задержка таймер", "Событие", "График", "Осциллограф", "ПИ аналоговый", "Фильтр инерц.", "Анализатор 4 канала",
-        "Текст в TG", "Текст в EML", "Коммутатор", "Коммутатор дискр.", "Пульт TG"
+        "Текст в TG", "Текст в EML", "Коммутатор", "Коммутатор дискр.", "Пульт TG",
+        "Пульт EML"
     };
     if (type >= LG_TYPE_MAX) {
         return "?";
@@ -547,7 +549,7 @@ static uint32_t persist_value_of(int i)
         return 0u;   /* чекбокс «Сохранять» снят — состояние в NVS не пишем */
     }
     switch (b->blk.type) {
-    case LG_REMOTE: case LG_REMOTE_TG: return b->rem_state ? 1u : 0u;
+    case LG_REMOTE: case LG_REMOTE_TG: case LG_REMOTE_EM: return b->rem_state ? 1u : 0u;
     case LG_SR:       return b->sr_q ? 1u : 0u;
     case LG_CALENDAR: return (uint32_t)(b->rem_state ? 1u : 0u) | (b->smooth_mv << 1);
     default:          return 0u;
@@ -569,7 +571,7 @@ static void persist_restore(void)
         }
         const uint32_t v = s_persist[i];
         switch (s_b[i].blk.type) {
-        case LG_REMOTE: case LG_REMOTE_TG: s_b[i].rem_state = (uint8_t)(v & 1u); break;
+        case LG_REMOTE: case LG_REMOTE_TG: case LG_REMOTE_EM: s_b[i].rem_state = (uint8_t)(v & 1u); break;
         case LG_SR:       s_b[i].sr_q = (uint8_t)(v & 1u); break;
         case LG_CALENDAR:
             s_b[i].rem_state = (uint8_t)(v & 1u);
@@ -948,7 +950,8 @@ static void evaluate_tick(void)
             break;
         }
         case LG_REMOTE:
-        case LG_REMOTE_TG: {
+        case LG_REMOTE_TG:
+        case LG_REMOTE_EM: {
             if (blk->b == LG_REM_PULSE) {
                 b->out[0] = (now_us < (int64_t)b->rem_until_ms * 1000) ? 1 : 0;
             } else {
@@ -956,6 +959,9 @@ static void evaluate_tick(void)
             }
             if (blk->type == LG_REMOTE_TG) {
                 b->out[1] = tg_remote_online() ? 1 : 0;   /* выход 2: связь с ботом */
+            }
+            if (blk->type == LG_REMOTE_EM) {
+                b->out[1] = em_remote_online() ? 1 : 0;   /* выход 2: связь с IMAP */
             }
             break;
         }
@@ -2564,6 +2570,95 @@ bool logic_telegram_custom(const char *text)
     unlock();
     return hit;
 }
+
+void logic_email_event(uint8_t action)
+{
+    remote_event_dispatch(LG_REMOTE_EM, action);
+}
+
+bool logic_email_custom(const char *text)
+{
+    if (!text || !text[0]) {
+        return false;
+    }
+    char low[96];
+    tg_text_normalize(text, low, sizeof(low));
+    if (!low[0]) {
+        return false;
+    }
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    bool hit = false;
+    lock();
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type != LG_REMOTE_EM || s_b[i].blk.a != 3) {
+            continue;
+        }
+        char own[96];
+        tg_text_normalize(s_b[i].blk.str2, own, sizeof(own));
+        if (own[0] && strcmp(own, low) == 0) {
+            remote_apply_behavior(i, now_ms);
+            hit = true;
+        }
+    }
+    unlock();
+    return hit;
+}
+
+int logic_email_command_count(void)
+{
+    int n = 0;
+    lock();
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type != LG_REMOTE_EM) {
+            continue;
+        }
+        if (s_b[i].blk.a <= 2) {
+            n += 2;   /* русский + английский алиас встроенной команды */
+        } else if (s_b[i].blk.str2[0]) {
+            n++;
+        }
+    }
+    unlock();
+    return n;
+}
+
+bool logic_email_command_get(int idx, char *out, size_t cap)
+{
+    if (!out || cap == 0 || idx < 0) {
+        return false;
+    }
+    out[0] = '\0';
+    int n = 0;
+    bool found = false;
+    lock();
+    for (int i = 0; i < s_nb && !found; i++) {
+        const logic_block_t *blk = &s_b[i].blk;
+        if (blk->type != LG_REMOTE_EM) {
+            continue;
+        }
+        if (blk->a <= 2) {
+            static const char *const ru[3] = { "открыть", "закрыть", "стоп" };
+            static const char *const en[3] = { "open", "close", "stop" };
+            for (int k = 0; k < 2; k++) {
+                if (n == idx) {
+                    snprintf(out, cap, "%s", k ? en[blk->a] : ru[blk->a]);
+                    found = true;
+                    break;
+                }
+                n++;
+            }
+        } else if (blk->str2[0]) {
+            if (n == idx) {
+                snprintf(out, cap, "%s", blk->str2);
+                found = true;
+            }
+            n++;
+        }
+    }
+    unlock();
+    return found;
+}
+
 void logic_sms_incoming(const char *from, const char *text)
 {
     if (!from) {

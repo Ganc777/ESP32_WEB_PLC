@@ -612,7 +612,8 @@ static esp_err_t notify_get(httpd_req_t *req)
         "\"proxy\":{\"mode\":%u,\"type\":%u,\"tls\":%u,\"host\":\"%s\",\"port\":%u,"
         "\"user\":\"%s\",\"pass\":\"%s\"},"
         "\"em\":{\"enable\":%u,\"link\":%u,\"period\":%u,\"events\":%u,\"host\":\"%s\",\"port\":%u,"
-        "\"user\":\"%s\",\"pass\":\"%s\",\"from\":\"%s\",\"to\":\"%s\"},"
+        "\"user\":\"%s\",\"pass\":\"%s\",\"from\":\"%s\",\"to\":\"%s\","
+        "\"rx\":%u,\"imap_host\":\"%s\",\"imap_port\":%u},"
         "\"mq\":{\"enable\":%u,\"link\":%u,\"events\":%u,\"period_s\":%u,\"host\":\"%s\",\"port\":%u,"
         "\"user\":\"%s\",\"pass\":\"%s\",\"client\":\"%s\",\"base\":\"%s\"},"
         "\"temp\":{\"high\":%u,\"low\":%u},",
@@ -622,6 +623,7 @@ static esp_err_t notify_get(httpd_req_t *req)
         pxhost, (unsigned)c.tg_proxy.port, pxuser, pxpass,
         (unsigned)c.em_enable, (unsigned)c.em_link, (unsigned)c.em_period, (unsigned)c.em_events,
         c.em_host, (unsigned)c.em_port, c.em_user, c.em_pass, c.em_from, c.em_to,
+        (unsigned)c.em_rx, c.em_imap_host, (unsigned)c.em_imap_port,
         (unsigned)c.mq_enable, (unsigned)c.mq_link, (unsigned)c.mq_events, (unsigned)c.mq_period_s,
         c.mq_host, (unsigned)c.mq_port, c.mq_user, c.mq_pass, c.mq_client, c.mq_base,
         (unsigned)c.temp_high, (unsigned)c.temp_low);
@@ -701,6 +703,8 @@ static esp_err_t notify_post(httpd_req_t *req)
         c.em_period = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "period"));
         c.em_events = (uint16_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "events"));
         c.em_port = (uint16_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "port"));
+        c.em_rx = (uint8_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "rx"));
+        c.em_imap_port = (uint16_t)cJSON_GetNumberValue(cJSON_GetObjectItem(o, "imap_port"));
         cJSON *s = cJSON_GetObjectItem(o, "host");
         if (cJSON_IsString(s)) {
             copy_str(c.em_host, sizeof(c.em_host), s->valuestring);
@@ -720,6 +724,10 @@ static esp_err_t notify_post(httpd_req_t *req)
         s = cJSON_GetObjectItem(o, "to");
         if (cJSON_IsString(s)) {
             copy_str(c.em_to, sizeof(c.em_to), s->valuestring);
+        }
+        s = cJSON_GetObjectItem(o, "imap_host");
+        if (cJSON_IsString(s)) {
+            copy_str(c.em_imap_host, sizeof(c.em_imap_host), s->valuestring);
         }
     }
     if ((o = cJSON_GetObjectItem(root, "mq"))) {

@@ -45,7 +45,7 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.10</span>
+      <span class="pill ok">версия 3.4.11</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -320,10 +320,10 @@
           <div class="note" style="border:0;margin:6px 0 0;padding:0">Тест ставится в очередь; результат и ошибка видны в строке статуса после следующего обновления.</div>
         </div>
 
-        <!-- ---------- Почта (SMTP) ---------- -->
+        <!-- ---------- Почта (SMTP + IMAP) ---------- -->
         <div class="card" id="cardEm">
-          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Почтовый клиент (SMTP)</h2>
-          <div class="note">Письма отправляются напрямую через SMTP-сервер по SSL (implicit TLS, обычно порт 465). Провайдер по умолчанию — Mail.ru (smtp.mail.ru:465); для Mail.ru нужен «пароль для внешнего приложения», обычный пароль не подойдёт. Все поля хранятся в NVS.</div>
+          <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Почтовый клиент (SMTP + IMAP)</h2>
+          <div class="note">Письма отправляются через SMTP по SSL (обычно порт 465). Для блока «Пульт EML» входящая почта читается через IMAP по SSL (обычно порт 993) с тем же логином и паролем. Провайдер по умолчанию — Mail.ru: smtp.mail.ru:465 / imap.mail.ru:993. Для Mail.ru нужен «пароль для внешнего приложения» с доступом к почте (IMAP и SMTP); обычный пароль не подойдёт. Все поля хранятся в NVS.</div>
           <div class="row2">
             <div class="field"><label for="emHost">SMTP-сервер</label><input type="text" id="emHost" maxlength="63" class="mono" placeholder="smtp.mail.ru" title="SMTP-сервер, например smtp.mail.ru"></div>
             <div class="field"><label for="emPort">Порт (465 — SSL)</label><input type="text" inputmode="numeric" id="emPort" maxlength="6" placeholder="465" title="Порт SMTP; для Mail.ru — 465 (SSL, implicit TLS)"></div>
@@ -335,6 +335,14 @@
           <div class="row2">
             <div class="field"><label for="emFrom">От кого (From)</label><input type="password" id="emFrom" maxlength="63" autocomplete="off" placeholder="user@mail.ru" title="Адрес отправителя (обычно совпадает с логином)"></div>
             <div class="field"><label for="emTo">Кому (To)</label><input type="password" id="emTo" maxlength="63" autocomplete="off" placeholder="user@mail.ru" title="Адрес получателя"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="emImapHost">IMAP-сервер (для «Пульт EML»)</label><input type="text" id="emImapHost" maxlength="63" class="mono" placeholder="imap.mail.ru" title="IMAP-сервер входящей почты; Mail.ru — imap.mail.ru"></div>
+            <div class="field"><label for="emImapPort">Порт IMAP (993 — SSL)</label><input type="text" inputmode="numeric" id="emImapPort" maxlength="6" placeholder="993" title="Порт IMAP over TLS; Mail.ru — 993"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="emRx">Приём команд по почте</label><select id="emRx" title="Опросить входящие письма через IMAP для блоков «Пульт EML»"><option value="0">выкл.</option><option value="1">вкл.</option></select></div>
+            <div class="field"><label>Кто может управлять</label><div class="help" style="margin-top:6px">Письмо принимается, если отправитель совпадает с адресом из «Кому», «От кого» или логином. Команда ищется в теле письма.</div></div>
           </div>
           <div class="row2">
             <div class="field"><label for="emEnable">Отправка включена</label><select id="emEnable" title="Глобальный флаг отправки уведомлений по Email"><option value="0">нет</option><option value="1">да</option></select></div>

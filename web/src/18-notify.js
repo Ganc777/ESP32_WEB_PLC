@@ -125,6 +125,9 @@ function notifyFill(d) {
   $('emFrom').value = em.from || '';
   $('emTo').value = em.to || '';
   $('emEnable').value = em.enable ? '1' : '0';
+  if ($('emRx')) $('emRx').value = em.rx ? '1' : '0';
+  if ($('emImapHost')) $('emImapHost').value = em.imap_host || (em.host === 'smtp.mail.ru' ? 'imap.mail.ru' : '');
+  if ($('emImapPort')) $('emImapPort').value = em.imap_port || 993;
   $('emPeriod').value = String(em.period || 0);
   $('emEvents').innerHTML = ntEventsHtml('em', em.events || 0);
 
@@ -215,7 +218,10 @@ function notifySave() {
       period: Number($('emPeriod').value), events: ntMask('em'),
       host: $('emHost').value.trim(), port: Number($('emPort').value) || 465,
       user: $('emUser').value.trim(), pass: $('emPass').value,
-      from: $('emFrom').value.trim(), to: $('emTo').value.trim()
+      from: $('emFrom').value.trim(), to: $('emTo').value.trim(),
+      rx: $('emRx') ? ($('emRx').value === '1' ? 1 : 0) : 0,
+      imap_host: $('emImapHost') ? $('emImapHost').value.trim() : '',
+      imap_port: $('emImapPort') ? (Number($('emImapPort').value) || 993) : 993
     },
     mq: {
       enable: Number($('mqEnable').value),

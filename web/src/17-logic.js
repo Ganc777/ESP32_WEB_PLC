@@ -8,15 +8,15 @@ var LG = {
   DELAY: 9, SR: 10, COUNTER: 11, GENERATOR: 12, SEQUENCER: 13, REMOTE: 14,
   SMS_IN: 15, SMS_OUT: 16, CALL_IN: 17, CALL_OUT: 18,
   ADC_IN: 19, COMP: 20, ANALOG_OUT: 21, DAC8: 22, ANALOG_CONST: 23, ANALOG_RAW: 24,
-  ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40
+  ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40, REMOTE_EM: 41
 };
 var LG_NAMES = ['Вход', 'Выход', 'Значение бинарное', 'И', 'ИЛИ', 'НЕ', 'ИСКЛ-ИЛИ',
   'И-НЕ', 'ИЛИ-НЕ', 'Задержка', 'Защёлка', 'Счётчик', 'Генератор', 'Бегущий огонь',
-  'Пульт', 'СМС вх.', 'СМС исх.', 'Вызов вх.', 'Вызов исх.', 'Аналоговый вход',
+  'Пульт BT', 'Пульт СМС', 'Текст в СМС', 'Вызов вх.', 'Вызов исх.', 'Аналоговый вход',
   'Компаратор', 'ЦАП 2 бит', 'ЦАП 8 бит', 'Значение аналоговое', 'Аналоговый выход',
-  'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG'];
-var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 1, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 1, 1, 2, 3, 0];
-var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2];
+  'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML'];
+var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 1, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 1, 1, 2, 3, 0, 0];
+var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2];
 var LG_DESC = [
   'Цифровой вход: читает GPIO (подтяжка, инверсия); выход — «уровень»',
   'Цифровой выход: пишет уровень на GPIO (в т.ч. GPIO13 LED) или «Виртуальный» — сквозная передача по схеме; вход — «уровень»',
@@ -32,9 +32,9 @@ var LG_DESC = [
   'Счётчик импульсов до N: вход «счёт» (по фронту), вход «сброс»; выход 1 при достижении N',
   'Генератор: меандр (период/импульс, мс) непрерывно или пачкой; входы «вкл (гейт)» и «старт пачки»',
   'Бегущий огонь: 1–4 выхода по шагам (длительность «Шаг, мс»), режимы цикла и пуска; вход «запуск»',
-  'Пульт: реагирует на BLE-команду; действие — включить/отключить/переключить/импульс («Импульс, мс»); выход «сигнал»',
-  'СМС вх.: импульс 500 мс при входящей SMS; фильтры по номеру и тексту (пусто = любой)',
-  'СМС исх.: отправка SMS по фронту входа «запуск отправки»; перед отправкой проверка готовности модема (включает и ждёт); выходы: «СМС отправлена», «ошибка», «SIM зарегистрирована»; количество попыток',
+  'Пульт BT: реагирует на BLE-команду; действие — включить/отключить/переключить/импульс («Импульс, мс»); выход «сигнал»',
+  'Пульт СМС: импульс 500 мс при входящей SMS; фильтры по номеру и тексту (пусто = любой)',
+  'Текст в СМС: отправка SMS по фронту входа «запуск отправки»; перед отправкой проверка готовности модема (включает и ждёт); выходы: «СМС отправлена», «ошибка», «SIM зарегистрирована»; количество попыток',
   'Вызов вх.: реакция на входящий звонок (фильтр по номеру); действие «отбить»/«принять», «До отбоя, с» и ожидаемый код DTMF; выходы: «звонок», «код совпал»; вход «отбой»',
   'Вызов исх.: звонок на номер по фронту входа «запуск набора»; проверка готовности модема (включает и ждёт); выходы: «вызов состоялся», «ошибка вызова», «вызов отклонен», «SIM зарегистрирована»; длительность (с) и количество попыток',
   'Аналоговый вход: АЦП + делитель + калибровка + сглаживание; выход «напряжение, мВ» (при включённом делителе — до делителя)',
@@ -58,7 +58,8 @@ var LG_DESC = [
   'Текст в EML: отправка текста на почту (SMTP) по фронту входа «запуск» (даже если «Отправка включена» в карточке снята); выходы: «отправлено», «ошибка отправки», «связь с почтовым сервером (1/0)»',
   'Коммутатор: два аналоговых входа и один выход; выбор «большее/меньшее» — на выход идёт большее или меньшее из двух входных значений (мВ)',
   'Коммутатор дискр.: два аналоговых входа и третий дискретный; при 0 на дискретном входе на выход идёт вход 1, при 1 — вход 2',
-  'Пульт TG: как «Пульт», но команды приходят от Telegram-бота (Wi-Fi): ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)'
+  'Пульт TG: как «Пульт BT», но команды приходят от Telegram-бота: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)',
+  'Пульт EML: как «Пульт TG», но команда ищется в теле письма, полученного через IMAP (логин/пароль и SMTP/IMAP-сервер в карточке почты). ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Письма принимаются от своего адреса (Кому/От кого/логин). Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)'
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
@@ -282,9 +283,10 @@ function logicParams(b) {
       { k: 'c', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса', min: 15, max: 3600000, step: 1 },
       { k: 'e', label: 'Сохранять при сбросе', kind: 'checkbox', tip: 'Сохранять состояние при сбросе (перезагрузке платы) — запись в NVS' }
     ];
-    case LG.REMOTE_TG: {
+    case LG.REMOTE_TG:
+    case LG.REMOTE_EM: {
       var rtp = [
-        { k: 'a', label: 'Команда', kind: 'remote_tg', tip: 'какая команда Telegram-пульта; «свой текст» — произвольная команда' },
+        { k: 'a', label: 'Команда', kind: 'remote_tg', tip: 'какая команда пульта (ОТКРЫТЬ/ЗАКРЫТЬ/СТОП); «свой текст» — произвольная команда' },
         { k: 'b', label: 'Действие', kind: 'remact', tip: 'включить/отключить/переключить/импульс' },
         { k: 'c', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса', min: 15, max: 3600000, step: 1 },
         { k: 'e', label: 'Сохранять при сбросе', kind: 'checkbox', tip: 'Сохранять состояние при сбросе (перезагрузке платы) — запись в NVS' }
@@ -710,7 +712,10 @@ function outputPortTitle(type, port) {
     case LG.GENERATOR: return 'сигнал (период «Период, мс», импульс «Импульс, мс»)';
     case LG.REMOTE: return 'сигнал (уровень или импульс «Импульс, мс»)';
     case LG.REMOTE_TG:
-      return port === 0 ? 'сигнал (уровень или импульс «Импульс, мс»)' : 'связь с Telegram-ботом (1 — есть, 0 — нет)';
+    case LG.REMOTE_EM:
+      return port === 0 ? 'сигнал (уровень или импульс «Импульс, мс»)' :
+        (type === LG.REMOTE_TG ? 'связь с Telegram-ботом (1 — есть, 0 — нет)' :
+                                 'связь с IMAP-сервером (1 — есть, 0 — нет)');
     case LG.ADC_IN: return 'напряжение, мВ';
     case LG.COMP: return 'сигнал (по порогу)';
     case LG.ANALOG_CONST: return 'значение, мВ';
@@ -997,7 +1002,7 @@ function renderBlocks() {
         '</div>';
     }
     el.innerHTML =
-      '<div class="head"><span class="tname">' + LG_NAMES[b.type] + '</span>' +
+      '<div class="head"><span class="tname">' + logicNameHtml(b.type) + '</span>' +
       '<input class="lg-name" data-bi="' + i + '" value="' + esc(b.name || '') + '" placeholder="№' + i + '" title="Имя блока (необязательно)">' +
       '<span class="del" data-del="' + i + '" title="Удалить блок и его связи">✕</span></div>' +
       '<div class="lg-params">' + (params || '') + '</div>' + scopeChart;
@@ -1767,7 +1772,7 @@ function addBlock(t, px, py) {
   if (t === LG.CALL_IN) { a = 1; b = 5; }                /* default: принять, отбой через 5 с после ответа */
   if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* default: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '';
-  if (t === LG.REMOTE || t === LG.REMOTE_TG) c = 15;   /* импульс, мс */
+  if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 15;   /* импульс, мс */
   if (t === LG.GENERATOR) b = 15;           /* импульс, мс */
   if (t === LG.EVENT || t === LG.CALENDAR) d = 15;   /* импульс, мс */
   if (t === LG.CALENDAR) a = 2;                      /* default: импульс */
@@ -1789,35 +1794,58 @@ var LG_ICONS = {
   io: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h14M13 4l4 4-4 4M21 16H7M11 12l-4 4 4 4"/></svg>',
   func: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>',
   math: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h10M16 5l-7 7 7 7M6 19h10"/></svg>',
-  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 0 1 14 0M8.5 15.5a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>'
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 0 1 14 0M8.5 15.5a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
 };
 
 var LG_PALETTE = [
-  { g: 'Цифровые блоки', ic: LG_ICONS.digital, subs: [
-    { s: 'Входы-выходы', ic: LG_ICONS.io, types: [LG.INPUT, LG.OUTPUT, LG.CONST] },
-    { s: 'Бинарная логика', ic: LG_ICONS.math, types: [LG.AND, LG.OR, LG.NOT, LG.XOR, LG.NAND, LG.NOR] },
-    { s: 'Функции', ic: LG_ICONS.func, types: [LG.DELAY, LG.DELAY_TIMER, LG.SR, LG.COUNTER, LG.GENERATOR, LG.SEQUENCER, LG.REMOTE, LG.REMOTE_TG, LG.SMS_IN, LG.SMS_OUT, LG.CALL_IN, LG.CALL_OUT, LG.CALENDAR, LG.EVENT, LG.ANALYZER, LG.TG_OUT, LG.EML_OUT] }
+  { g: 'Сигналы и порты', ic: LG_ICONS.io, subs: [
+    { s: 'Дискретные входы и выходы', ic: LG_ICONS.io, types: [LG.INPUT, LG.OUTPUT] },
+    { s: 'Аналоговые измерения и выходы', ic: LG_ICONS.analog, types: [LG.ADC_IN, LG.ANALOG_OUT, LG.DAC8, LG.ANALOG_RAW] },
+    { s: 'Источники значений', ic: LG_ICONS.math, types: [LG.CONST, LG.ANALOG_CONST, LG.CONST_DEC] }
   ] },
-  { g: 'Аналоговые блоки', ic: LG_ICONS.analog, subs: [
-    { s: 'Входы-выходы', ic: LG_ICONS.io, types: [LG.ADC_IN, LG.ANALOG_CONST, LG.CONST_DEC, LG.ANALOG_RAW, LG.ANALOG_OUT, LG.DAC8] },
-    { s: 'Функции', ic: LG_ICONS.func, types: [LG.COMP, LG.SWITCH, LG.SWITCH_D, LG.PID, LG.PID_A, LG.GRAPH, LG.LPF, LG.SCOPE] },
-    { s: 'Математические', ic: LG_ICONS.math, types: [LG.ANALOG_MATH] }
+  { g: 'Логика и вычисления', ic: LG_ICONS.math, subs: [
+    { s: 'Логические операции', ic: LG_ICONS.math, types: [LG.AND, LG.OR, LG.NOT, LG.XOR, LG.NAND, LG.NOR] },
+    { s: 'Сравнение и преобразование сигналов', ic: LG_ICONS.analog, types: [LG.COMP, LG.SWITCH, LG.SWITCH_D, LG.ANALOG_MATH, LG.GRAPH, LG.LPF] },
+    { s: 'Регуляторы', ic: LG_ICONS.func, types: [LG.PID, LG.PID_A] },
+    { s: 'Приборы и графики', ic: LG_ICONS.analog, types: [LG.SCOPE, LG.ANALYZER] }
+  ] },
+  { g: 'Время и последовательности', ic: LG_ICONS.clock, subs: [
+    { s: 'Задержки и таймеры', ic: LG_ICONS.clock, types: [LG.DELAY, LG.DELAY_TIMER] },
+    { s: 'Память и счёт', ic: LG_ICONS.func, types: [LG.SR, LG.COUNTER] },
+    { s: 'Импульсы и шаги', ic: LG_ICONS.func, types: [LG.GENERATOR, LG.SEQUENCER] },
+    { s: 'Расписание и события', ic: LG_ICONS.clock, types: [LG.CALENDAR, LG.EVENT] }
+  ] },
+  { g: 'Связь и команды', ic: LG_ICONS.link, subs: [
+    { s: 'Пульты и приём команд', ic: LG_ICONS.link, types: [LG.REMOTE, LG.REMOTE_TG, LG.REMOTE_EM] },
+    { s: 'SMS и звонки', ic: LG_ICONS.digital, types: [LG.SMS_IN, LG.SMS_OUT, LG.CALL_IN, LG.CALL_OUT] },
+    { s: 'Текстовые сообщения', ic: LG_ICONS.link, types: [LG.TG_OUT, LG.EML_OUT] }
   ] }
 ];
+
+/* Синяя руна Bluetooth — только визуальная метка имени блока «Пульт BT». */
+function logicNameHtml(t) {
+  var n = esc(LG_NAMES[t] || '');
+  if (t === LG.REMOTE) {
+    n += ' <span class="lg-bt-rune" aria-label="Bluetooth" title="Bluetooth">ᛒ</span>';
+  }
+  return n;
+}
 
 function renderPalette() {
   var p = $('logicPaletteBody');
   if (!p) return;
   var h = '';
   LG_PALETTE.forEach(function (g) {
-    h += '<div class="lg-ghead"><span class="lg-gic">' + g.ic + '</span><span class="lg-gtxt">' + g.g + '</span></div>';
+    h += '<details class="lg-group" open><summary class="lg-ghead"><span class="lg-gic">' + g.ic + '</span><span class="lg-gtxt">' + g.g + '</span></summary>';
     g.subs.forEach(function (s) {
       h += '<div class="lg-shead"><span class="lg-sic">' + s.ic + '</span><span class="lg-stxt">' + s.s + '</span></div>';
       s.types.forEach(function (t) {
         h += '<button class="lg-blk" data-t="' + t + '" title="Добавить: ' +
-          LG_NAMES[t] + (LG_DESC[t] ? ' — ' + LG_DESC[t] : '') + '">' + LG_NAMES[t] + '</button>';
+          LG_NAMES[t] + (LG_DESC[t] ? ' — ' + LG_DESC[t] : '') + '">' + logicNameHtml(t) + '</button>';
       });
     });
+    h += '</details>';
   });
   p.innerHTML = h;
   p.querySelectorAll('.lg-blk').forEach(function (b) {

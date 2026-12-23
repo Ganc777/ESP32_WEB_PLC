@@ -698,6 +698,12 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 .lg-palette.collapsed .lg-blk { display: none; }
 .lg-palette.collapsed .lg-ghead { justify-content: center; }
 .lg-pg, .lg-ghead { font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--accent); margin: 12px 0 6px; padding: 5px 9px; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 6px; display: flex; align-items: center; gap: 6px; }
+.lg-group > summary.lg-ghead { cursor: pointer; list-style: none; user-select: none; }
+.lg-group > summary.lg-ghead::-webkit-details-marker { display: none; }
+.lg-group > summary.lg-ghead::after { content: "▾"; margin-left: auto; font-size: 10px; color: var(--text-2); }
+.lg-group:not([open]) > summary.lg-ghead::after { content: "▸"; }
+.lg-group > summary.lg-ghead:hover { border-color: var(--accent); }
+.lg-bt-rune { color: #1478ff; font-weight: 700; }
 .lg-pg:first-child, .lg-ghead:first-child { margin-top: 0; }
 .lg-gic { display: inline-flex; color: var(--accent); }
 .lg-gic svg { width: 16px; height: 16px; }

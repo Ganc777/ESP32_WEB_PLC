@@ -91,6 +91,7 @@ typedef enum {
     LG_SWITCH_D,    /* коммутатор дискретный: 2 аналоговых входа + 3-й
                      * дискретный; вход 0 → аналог. вход 1, вход 1 → вход 2 */
     LG_REMOTE_TG,   /* пульт по командам Telegram: как LG_REMOTE + выход 1 — связь с ботом (1/0) */
+    LG_REMOTE_EM,   /* пульт по командам из тела email (IMAP): как LG_REMOTE_TG, выход 1 — связь с IMAP (1/0) */
     LG_TYPE_MAX
 } logic_type_t;
 
@@ -186,6 +187,13 @@ void logic_remote_event(uint8_t action);
 void logic_telegram_event(uint8_t action);
 /* Применить «свой текст» (блоки LG_REMOTE_TG с Команда=3): сравнение без учёта регистра. */
 bool logic_telegram_custom(const char *text);
+/* EML-команда пульта: 0 открыть, 1 закрыть, 2 стоп (LG_REMOTE_EM). */
+void logic_email_event(uint8_t action);
+bool logic_email_custom(const char *text);
+/* Список строк для IMAP SEARCH BODY: алиасы встроенных команд и свои тексты
+ * блоков LG_REMOTE_EM. Возвращает количество строк. */
+int  logic_email_command_count(void);
+bool logic_email_command_get(int idx, char *out, size_t cap);
 
 /* Modem events. */
 void logic_sms_incoming(const char *from, const char *text);

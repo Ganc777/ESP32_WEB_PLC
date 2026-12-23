@@ -78,6 +78,10 @@ typedef struct {
     char     em_pass[64];
     char     em_from[64];
     char     em_to[64];
+    /* Приём команд «Пульт EML»: IMAP over TLS, тот же логин/пароль. */
+    uint8_t  em_rx;
+    char     em_imap_host[64];
+    uint16_t em_imap_port;
 
     /* ---- MQTT ---- */
     uint8_t  mq_enable;

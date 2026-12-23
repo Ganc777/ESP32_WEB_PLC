@@ -43,6 +43,7 @@ idf_component_register(
         "telemetry_json.c"
         "time_sync.c"
         "cmux.c"
+        "em_remote.c"
         "tg_remote.c"
         "tg_proxy.c"
         "web_server.c"

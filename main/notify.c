@@ -50,6 +50,7 @@
 #include "time_sync.h"
 #include "wifi_net.h"
 #include "tg_remote.h"
+#include "em_remote.h"
 
 static const char *TAG = "notify";
 
@@ -141,6 +142,7 @@ static void cfg_defaults(notify_cfg_t *c)
     c->em_period = NOTE_PERIOD_NONE;
     c->em_events = NOTE_EVENTS_ALL;
     c->em_port = 465;                    /* SSL (implicit TLS), как в примере */
+    c->em_imap_port = 993;               /* IMAP over TLS */
     c->mq_link = NOTE_LINK_WIFI;
     c->mq_events = NOTE_EVENTS_ALL;
     c->mq_port = 1883;
@@ -179,6 +181,8 @@ static void cfg_load(void)
         nvs_get_u8(h, "em_per", &c.em_period);
         nvs_get_u16(h, "em_ev", &c.em_events);
         nvs_get_u16(h, "em_port", &c.em_port);
+        nvs_get_u8(h, "em_rx", &c.em_rx);
+        nvs_get_u16(h, "em_iport", &c.em_imap_port);
         nvs_get_u8(h, "mq_en", &c.mq_enable);
         nvs_get_u8(h, "mq_link", &c.mq_link);
         nvs_get_u16(h, "mq_ev", &c.mq_events);
@@ -207,6 +211,7 @@ static void cfg_load(void)
         len = sizeof(c.em_pass);    nvs_get_str(h, "em_pass", c.em_pass, &len);
         len = sizeof(c.em_from);    nvs_get_str(h, "em_from", c.em_from, &len);
         len = sizeof(c.em_to);      nvs_get_str(h, "em_to", c.em_to, &len);
+        len = sizeof(c.em_imap_host); nvs_get_str(h, "em_imap", c.em_imap_host, &len);
         len = sizeof(c.mq_host);    nvs_get_str(h, "mq_host", c.mq_host, &len);
         len = sizeof(c.mq_user);    nvs_get_str(h, "mq_user", c.mq_user, &len);
         len = sizeof(c.mq_pass);    nvs_get_str(h, "mq_pass", c.mq_pass, &len);
@@ -226,6 +231,7 @@ static void cfg_load(void)
     if (c.temp_high > 120) c.temp_high = 120;
     if (c.temp_low >= c.temp_high) c.temp_low = c.temp_high - 1;
     if (c.em_port == 0) c.em_port = 465;
+    if (c.em_imap_port == 0) c.em_imap_port = 993;
     if (c.mq_port == 0) c.mq_port = 1883;
     if (!c.mq_client[0]) copy_s(c.mq_client, sizeof(c.mq_client), "tcalldash");
     if (!c.mq_base[0]) copy_s(c.mq_base, sizeof(c.mq_base), "tcalldash");
@@ -261,6 +267,8 @@ static esp_err_t cfg_save(const notify_cfg_t *c)
     nvs_set_u8(h, "em_per", c->em_period);
     nvs_set_u16(h, "em_ev", c->em_events);
     nvs_set_u16(h, "em_port", c->em_port);
+    nvs_set_u8(h, "em_rx", c->em_rx);
+    nvs_set_u16(h, "em_iport", c->em_imap_port);
     nvs_set_u8(h, "mq_en", c->mq_enable);
     nvs_set_u8(h, "mq_link", c->mq_link);
     nvs_set_u16(h, "mq_ev", c->mq_events);
@@ -275,6 +283,7 @@ static esp_err_t cfg_save(const notify_cfg_t *c)
     nvs_set_str(h, "em_pass", c->em_pass);
     nvs_set_str(h, "em_from", c->em_from);
     nvs_set_str(h, "em_to", c->em_to);
+    nvs_set_str(h, "em_imap", c->em_imap_host);
     nvs_set_str(h, "mq_host", c->mq_host);
     nvs_set_str(h, "mq_user", c->mq_user);
     nvs_set_str(h, "mq_pass", c->mq_pass);
@@ -1665,9 +1674,11 @@ static void notify_task(void *arg)
             s_em_checked = false;
             s_em_online = false;
             tg_remote_network_changed();
+            em_remote_network_changed();
         }
         /* Приём команд Telegram-пульта (getUpdates по активному каналу): короткий шаг в этой же задаче. */
         tg_remote_poll(&c);
+        em_remote_poll(&c);
         /* Связь с почтовым сервером: лёгкий TLS-зонд раз в 10 с. Результат
          * попадает и в чип SMTP (refresh_status), а не только в блок логики. */
         if (c.em_host[0] && c.em_user[0] && c.em_pass[0] && c.em_to[0]) {
