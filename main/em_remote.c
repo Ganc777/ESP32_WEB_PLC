@@ -2,10 +2,10 @@
 // tcalldash — «Пульт EML»: команды из тела входящих писем.
 //
 // Один короткий IMAP-сеанс на опрос: TLS → LOGIN → SELECT INBOX →
-// UID SEARCH BODY для команд активных блоков LG_REMOTE_EM. Сервер сам
-// ищет текст в теле (включая MIME/кодировки), поэтому прошивке не нужно
-// скачивать и декодировать всё письмо. Для каждого совпадения проверяется
-// адрес отправителя (Кому/От кого/логин почты) через короткий FETCH заголовка.
+// UID SEARCH SUBJECT для команд активных блоков LG_REMOTE_EM. Тело письма
+// не скачивается вообще; для каждого кандидата берётся только заголовок
+// FROM + SUBJECT. Тема декодируется из RFC 2047 (base64/Q) и сравнивается
+// целиком без учёта регистра и пробелов по краям.
 //
 // Первый запрос после старта/смены настроек только запоминает UIDNEXT и
 // пропускает старую почту — как tg_remote после смены настроек.
@@ -137,6 +137,136 @@ static bool imap_cmd(esp_tls_t *tls, const char *cmd)
     return n > 0 && (size_t)n < sizeof(buf) && imap_write(tls, buf, (size_t)n);
 }
 
+static int b64_val(int c)
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+}
+
+static size_t b64_decode_into(const char *in, size_t len, char *out, size_t cap)
+{
+    size_t o = 0;
+    uint32_t acc = 0;
+    int bits = 0;
+    for (size_t i = 0; i < len; i++) {
+        const int v = b64_val((unsigned char)in[i]);
+        if (v < 0) {
+            if (in[i] == '=') break;
+            continue;
+        }
+        acc = (acc << 6) | (uint32_t)v;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            if (o + 1 < cap) {
+                out[o++] = (char)((acc >> bits) & 0xFFu);
+            }
+        }
+    }
+    return o;
+}
+
+static int hex_val(int c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* Декодирование заголовков вида =?UTF-8?B?...?= / =?UTF-8?Q?...?=.
+ * Mail.ru и обычные клиенты кодируют кириллическую тему именно так. */
+static void rfc2047_decode(const char *in, char *out, size_t cap)
+{
+    size_t o = 0;
+    const char *p = in ? in : "";
+    if (cap == 0) return;
+    while (*p && o + 1 < cap) {
+        if (p[0] == '=' && p[1] == '?') {
+            const char *q1 = strchr(p + 2, '?');
+            const char *q2 = q1 ? strchr(q1 + 1, '?') : NULL;
+            const char *de = q2 ? strstr(q2 + 1, "?=") : NULL;
+            if (q1 && q2 && de) {
+                const char enc = (char)toupper((unsigned char)q1[1]);
+                const char *data = q2 + 1;
+                const size_t dlen = (size_t)(de - data);
+                if (enc == 'B') {
+                    o += b64_decode_into(data, dlen, out + o, cap - o);
+                } else if (enc == 'Q') {
+                    for (size_t i = 0; i < dlen && o + 1 < cap; i++) {
+                        char c = data[i];
+                        if (c == '_') {
+                            c = ' ';
+                        } else if (c == '=' && i + 2 < dlen) {
+                            const int h1 = hex_val((unsigned char)data[i + 1]);
+                            const int h2 = hex_val((unsigned char)data[i + 2]);
+                            if (h1 >= 0 && h2 >= 0) {
+                                c = (char)((h1 << 4) | h2);
+                                i += 2;
+                            }
+                        }
+                        out[o++] = c;
+                    }
+                }
+                p = de + 2;
+                continue;
+            }
+        }
+        out[o++] = *p++;
+    }
+    out[o] = '\0';
+}
+
+/* Значение заголовка с развёрткой продолжений (CRLF + пробел/таб). */
+static bool header_value(const char *headers, const char *name, char *out, size_t cap)
+{
+    if (!headers || !name || !out || cap < 2) return false;
+    out[0] = '\0';
+    const size_t nl = strlen(name);
+    const char *p = headers;
+    while (*p) {
+        const char *le = strstr(p, "\r\n");
+        if (!le) le = p + strlen(p);
+        if (strncasecmp(p, name, nl) == 0 && p[nl] == ':') {
+            size_t o = 0;
+            const char *v = p + nl + 1;
+            while (v < le && (*v == ' ' || *v == '\t')) v++;
+            while (v < le && o + 1 < cap) out[o++] = *v++;
+            const char *q = le;
+            while (q[0] == '\r' && q[1] == '\n') {
+                const char *cont = q + 2;
+                if (*cont != ' ' && *cont != '\t') break;
+                if (o + 1 < cap) out[o++] = ' ';
+                while (*cont == ' ' || *cont == '\t') cont++;
+                const char *ce = strstr(cont, "\r\n");
+                if (!ce) ce = cont + strlen(cont);
+                while (cont < ce && o + 1 < cap) out[o++] = *cont++;
+                q = ce;
+            }
+            out[o] = '\0';
+            return true;
+        }
+        if (!*le) break;
+        p = le + 2;
+    }
+    return false;
+}
+
+static bool subject_matches(const char *headers, const char *term)
+{
+    char raw[512], decoded[512], low[512];
+    if (!header_value(headers, "Subject", raw, sizeof(raw))) {
+        return false;
+    }
+    rfc2047_decode(raw, decoded, sizeof(decoded));
+    tg_text_normalize(decoded, low, sizeof(low));
+    return strcmp(low, term) == 0;
+}
+
 static void imap_quote(const char *src, char *dst, size_t cap)
 {
     if (!dst || cap < 3) {
@@ -163,7 +293,7 @@ static void imap_quote(const char *src, char *dst, size_t cap)
 static bool imap_fetch_from(esp_tls_t *tls, uint32_t uid, char *out, size_t cap)
 {
     char cmd[96];
-    snprintf(cmd, sizeof(cmd), "A004 UID FETCH %lu BODY.PEEK[HEADER.FIELDS (FROM)]",
+    snprintf(cmd, sizeof(cmd), "A004 UID FETCH %lu BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)]",
              (unsigned long)uid);
     if (!imap_cmd(tls, cmd)) {
         return false;
@@ -281,7 +411,7 @@ static int action_from_term(const char *t)
     return -1;
 }
 
-/* Нормализованные строки, которые надо искать в BODY. Дедупликация. */
+/* Нормализованные строки, которые надо искать в теме (SUBJECT). Дедупликация. */
 static int collect_terms(void)
 {
     int n = 0;
@@ -311,7 +441,7 @@ static bool imap_search(esp_tls_t *tls, uint32_t from_uid, uint32_t to_uid,
     char q[EM_TERM_LEN * 2 + 8];
     imap_quote(term, q, sizeof(q));
     char cmd[400];
-    snprintf(cmd, sizeof(cmd), "A003 UID SEARCH CHARSET UTF-8 UID %lu:%lu BODY %s",
+    snprintf(cmd, sizeof(cmd), "A003 UID SEARCH CHARSET UTF-8 UID %lu:%lu SUBJECT %s",
              (unsigned long)from_uid, (unsigned long)to_uid, q);
     if (!imap_cmd(tls, cmd)) {
         return false;
@@ -510,6 +640,9 @@ void em_remote_poll(const notify_cfg_t *c)
                     }
                     if (!from_allowed(c, s_hdr)) {
                         continue;
+                    }
+                    if (!subject_matches(s_hdr, s_terms[ti])) {
+                        continue;   /* тема содержит лишний текст / не точное совпадение */
                     }
                     const int action = action_from_term(s_terms[ti]);
                     bool applied = false;
