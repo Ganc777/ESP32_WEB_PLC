@@ -790,10 +790,10 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .lg-block .scope-units select { flex: 1; min-width: 0; padding: 2px 3px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
 .lg-block .scope-units input[type=number] { flex: 1; min-width: 0; padding: 2px 3px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
 .lg-block .scope-units .sb-lbl { width: 26px; font-size: 10px; color: var(--text-3); line-height: 22px; }
-.lg-block .scope-bottom { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 6px; }
+.lg-block .scope-bottom { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px 6px; }
 .lg-block .scope-bottom .sb-legend { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
 .lg-block .scope-bottom .sb-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
-.lg-block .scope-bottom .sb-units { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.lg-block .scope-bottom .sb-units { display: flex; gap: 6px; flex: 0 0 auto; min-width: 0; }
 .lg-block .scope-bottom .sb-units select { flex: 1; min-width: 0; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
 .lg-block .scope-bottom .sb-units select[data-scope-time] { flex: 0 0 50px; }
 .lg-block .scope-bottom .anl-freeze { display: flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; cursor: pointer; }
