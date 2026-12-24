@@ -1859,15 +1859,13 @@ void notify_init(void)
         copy_s(s_st[i].text, sizeof(s_st[i].text), "Отключён");
     }
     refresh_status();
-    /* Стек 16 КБ: TLS-рукопожатие (mbedTLS) в esp_http_client/esp_tls требует
-     * заметно больше 8 КБ — при 8 КБ происходило переполнение стека и паника. */
-    xTaskCreate(notify_task, "notify", 16384, NULL, 2, NULL);
-    /* Изолированные фоновые приёмники интернет-пультов. 12 КБ — с запасом
-     * под TLS-рукопожатие; оба цикла независимы друг от друга и от отправки. */
-    if (xTaskCreate(tg_rx_task, "tg_rx", 12288, NULL, 2, NULL) != pdPASS) {
+    /* Стеки подобраны под TLS-рукопожатие с запасом, но без лишнего расхода
+     * внутренней RAM: уведомлениям 12 КБ, каждому приёмнику по 8 КБ. */
+    xTaskCreate(notify_task, "notify", 12288, NULL, 2, NULL);
+    if (xTaskCreate(tg_rx_task, "tg_rx", 8192, NULL, 2, NULL) != pdPASS) {
         ESP_LOGE(TAG, "tg_rx task not created");
     }
-    if (xTaskCreate(em_rx_task, "em_rx", 12288, NULL, 2, NULL) != pdPASS) {
+    if (xTaskCreate(em_rx_task, "em_rx", 8192, NULL, 2, NULL) != pdPASS) {
         ESP_LOGE(TAG, "em_rx task not created");
     }
 }
