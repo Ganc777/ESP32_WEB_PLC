@@ -139,7 +139,7 @@ static int read_body(httpd_req_t *req, char *buf, size_t buf_size)
         return 0;
     }
     if (req->content_len >= buf_size) {
-        return -1;
+        return -2;   /* тело больше буфера */
     }
     int received = 0;
     while (received < (int)req->content_len) {
@@ -2659,7 +2659,7 @@ static esp_err_t logic_get(httpd_req_t *req)
     web_request_begin();
     EXT_RAM_BSS_ATTR static logic_block_t blocks[LOGIC_MAX_BLOCKS];
     EXT_RAM_BSS_ATTR static logic_wire_t  wires[LOGIC_MAX_WIRES];
-    EXT_RAM_BSS_ATTR static char body[32768];
+    EXT_RAM_BSS_ATTR static char body[65536];
     EXT_RAM_BSS_ATTR static logic_live_t live;
     logic_snapshot(blocks, wires, &live);
 
@@ -2763,10 +2763,11 @@ static esp_err_t logic_trace_dump(httpd_req_t *req)
 static esp_err_t logic_post(httpd_req_t *req)
 {
     web_request_begin();
-    EXT_RAM_BSS_ATTR static char body[8192];
+    EXT_RAM_BSS_ATTR static char body[65536];
     const int n = read_body(req, body, sizeof(body) - 1);
     if (n <= 0) {
-        send_json_error(req, "400 Bad Request", "нет тела запроса");
+        send_json_error(req, n == -2 ? "413 Payload Too Large" : "400 Bad Request",
+                        n == -2 ? "слишком большое тело запроса" : "нет тела запроса");
         return ESP_OK;
     }
     body[n] = '\0';
@@ -2831,10 +2832,11 @@ static esp_err_t logic_post(httpd_req_t *req)
 static esp_err_t logic_live_post(httpd_req_t *req)
 {
     web_request_begin();
-    EXT_RAM_BSS_ATTR static char body[8192];
+    EXT_RAM_BSS_ATTR static char body[65536];
     const int n = read_body(req, body, sizeof(body) - 1);
     if (n <= 0) {
-        send_json_error(req, "400 Bad Request", "нет тела запроса");
+        send_json_error(req, n == -2 ? "413 Payload Too Large" : "400 Bad Request",
+                        n == -2 ? "слишком большое тело запроса" : "нет тела запроса");
         return ESP_OK;
     }
     body[n] = '\0';
