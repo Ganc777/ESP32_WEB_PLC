@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : notify.h
+// Файл    : notify.h
 //--------------------------------------------------------------
 // Уведомления: Telegram-бот, почта (SMTP) и MQTT-клиент.
 // Конфигурация (поля, чекбоксы событий, интерфейс отправки) хранится в NVS.
@@ -56,7 +56,7 @@ typedef struct {
 } notify_status_t;
 
 typedef struct {
-    /* ---- Telegram ---- */
+    /* ---- Настройки Telegram ---- */
     uint8_t  tg_enable;
     uint8_t  tg_rx;          /* 1 — принимать команды Telegram (пульт) */
     uint8_t  tg_link;        /* NOTE_LINK_* */
@@ -78,13 +78,13 @@ typedef struct {
     char     em_pass[64];
     char     em_from[64];
     char     em_to[64];
-    /* Приём команд «Пульт EML»: IMAP over TLS, тот же логин/пароль. */
+    /* Приём команд «Пульт EML»: IMAP поверх TLS, тот же логин/пароль. */
     uint8_t  em_rx;
     char     em_imap_host[64];
     uint16_t em_imap_port;
     uint8_t  em_imap_period;   /* период проверки почты, минуты (1,2,3,5,10,30,60) */
 
-    /* ---- MQTT ---- */
+    /* ---- Настройки MQTT ---- */
     uint8_t  mq_enable;
     uint8_t  mq_link;
     uint16_t mq_events;

@@ -122,7 +122,7 @@ static bool probe_channel(const char *ifname, int budget_ms)
     memset(query, 0, sizeof(query));
     query[0] = (uint8_t)(id >> 8);
     query[1] = (uint8_t)(id & 0xFF);
-    query[2] = 0x01;                 /* RD (recursion desired) */
+    query[2] = 0x01;                 /* RD (желательна рекурсия) */
     query[5] = 1;                    /* QDCOUNT = 1 */
     memcpy(query + 12, qname, sizeof(qname));
     const size_t qoff = 12 + sizeof(qname);
@@ -210,12 +210,12 @@ static bool probe_channel(const char *ifname, int budget_ms)
             break;
         }
     }
-    /* fd остаётся открытым до следующей пробы: без churn/утечки RAM. */
+    /* fd остаётся открытым до следующей пробы: без лишних пересозданий/утечки RAM. */
     return ok;
 }
 
 /* PPP-проверка: сотовый оператор может не пропускать внешний UDP/53, зато
- * TCP через уже проверенный прокси-стек работает. Один короткий TCP-connect
+ * TCP через уже проверенный прокси-стек работает. Одно короткое TCP-подключение
  * раз в 10–15 с не забивает пул сокетов (в отличие от прежней пробы Wi‑Fi
  * каждую секунду). */
 static bool nh_tcp_connect(const char *ifname, const char *ip, uint16_t port, int timeout_ms)
@@ -368,8 +368,8 @@ static void net_health_task(void *arg)
             (s_active == NET_HEALTH_PPP && !(wifi_link && s_wifi_ok) && ppp_age_us >= ppp_due_us) ||
             /* Wi-Fi под вопросом, а годного свежего результата PPP ещё нет. */
             ((!s_wifi_ok || s_wifi_fail > 0) && !s_ppp_ok));
-        /* Пока Wi-Fi исправен, PPP вообще не трогаем: даже один TCP-connect
-         * через 2G занимал секунды и совпадал с подвисаниями HTTP. Резерв
+        /* Пока Wi-Fi исправен, PPP вообще не трогаем: даже одно TCP-подключение
+         * через 2G занимало секунды и совпадал с подвисаниями HTTP. Резерв
          * проверяется только когда Wi-Fi действительно начал сбоить. */
         if (need_ppp) {
             s_last_ppp_probe_us = now_us();

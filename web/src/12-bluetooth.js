@@ -1,4 +1,4 @@
-/* sysdash — devices page: traffic light, paired table, real pairing dialog. */
+/* sysdash — страница устройств: светофор, таблица сопряжённых, настоящий диалог сопряжения. */
 'use strict';
 
 var FLASH_MS = 200;
@@ -7,14 +7,14 @@ var flashTimer = null;
 var pairPoll = null;
 var capPoll = null;
 
-/* ---------- traffic light (momentary) ---------- */
+/* ---------- светофор (мгновенная вспышка) ---------- */
 function applyLight(light) {
   if (!light || !light.seq) return;
   if (!light.seq || light.seq <= S.lastLightSeq) return;
   S.lastLightSeq = light.seq;
-  if (!light.matched) return;               /* unknown payload: no light */
-  /* A command that happened a while ago (queued while the page was not
-   * polling) must not light up now: that is the "late false flash". */
+  if (!light.matched) return;               /* неизвестные данные: не зажигать */
+  /* Команда, случившаяся некоторое время назад (поставленная в очередь, пока страница не
+   * выполняла опрос), не должна зажигать индикатор сейчас: это «запоздалая ложная вспышка». */
   var nowUp = (S.status && typeof S.status.uptime === 'number') ? S.status.uptime : null;
   if (nowUp !== null && typeof light.at === 'number' && (nowUp - light.at) > 2) return;
   flashPanel(light.action, light.device);
@@ -44,9 +44,9 @@ function flashPanel(action, device) {
   }, FLASH_MS);
 }
 
-/* ---------- events ---------- */
-/* The board keeps a 1000-entry ring in PSRAM; the page mirrors it and shows the
- * whole buffer in a scrollable card. */
+/* ---------- события ---------- */
+/* Плата хранит кольцевой буфер на 1000 записей в PSRAM; страница зеркалирует его и показывает
+ * весь буфер в прокручиваемой карточке. */
 var EVENT_KEEP = 1000;
 var EVENT_KIND = {
   action: { name: 'Команда', cls: 'ok' },
@@ -133,7 +133,7 @@ function renderEventLists() {
   }
 }
 
-/* Pulls the whole ring from the board. */
+/* Забирает с платы весь кольцевой буфер. */
 function loadEvents() {
   return fetchJSON('/api/events?limit=' + EVENT_KEEP).then(function (r) {
     S.events = (r.items || []).slice(0, EVENT_KEEP);
@@ -144,15 +144,15 @@ function loadEvents() {
 
 function onNewEvent(ev, backlog) {
   S.events = S.events || [];
-  /* De-duplicate: the board may re-send the backlog after a reboot/reset of
-   * the cursor, and the same id must not appear twice. */
+  /* Убираем дубликаты: после перезагрузки или сброса курсора плата может
+   * снова прислать накопленные события, а один и тот же id не должен встречаться дважды. */
   for (var i = 0; i < S.events.length; i++) {
     if (S.events[i].id === ev.id) return;
   }
   S.events.unshift(ev);
   if (S.events.length > EVENT_KEEP) S.events.length = EVENT_KEEP;
 
-  /* Prepend one row instead of re-rendering a thousand of them — во все
+  /* Добавляем одну строку в начало вместо перерисовки тысячи — во все
    * журналы (страницы «Система» и «Пульты»), чтобы они оставались одинаковыми. */
   var boxes = document.querySelectorAll('.event-list');
   for (var b = 0; b < boxes.length; b++) {
@@ -170,14 +170,14 @@ function onNewEvent(ev, backlog) {
   }
 
   if (backlog) return;
-  /* An event that happened a while ago (the page was not polling, or the board
-   * queued it while busy) must not pop up now: a batch of those arrived at once,
-   * flashed together and faded together. */
+  /* Событие, случившееся некоторое время назад (страница не выполняла опрос или плата
+   * поставила его в очередь, пока была занята), не должно всплывать сейчас: пачка таких событий
+   * пришла разом, одновременно мигнула и одновременно погасла. */
   var ageS = (S.status && typeof S.status.uptime === 'number' &&
               typeof ev.uptime === 'number') ? (S.status.uptime - ev.uptime) : 0;
   if (ageS > 4) return;
   if (ev.kind === 'action') {
-    /* Up to three presses from one device are shown, then a short pause. */
+    /* Показываем не более трёх нажатий от одного устройства, затем делаем короткую паузу. */
     toastQuota('cmd|' + (ev.device || ''), 3, 9000, 'Команда',
       (ev.device || '') + ': ' + (ev.message || ''), 'ok', true);
   } else if (ev.kind === 'disconnect') {
@@ -188,7 +188,7 @@ function onNewEvent(ev, backlog) {
   }
 }
 
-/* Download the buffer as a plain text file. */
+/* Скачать буфер как обычный текстовый файл. */
 function downloadEvents() {
   var list = S.events || [];
   if (!list.length) {
@@ -224,14 +224,14 @@ function clearEvents() {
   });
 }
 
-/* ---------- table ---------- */
+/* ---------- таблица ---------- */
 function signalBars(level) {
   return '<span class="signal" data-level="' + level + '"><i></i><i></i><i></i><i></i></span>';
 }
 
-/* Protection of the live link. The board pairs with LE Secure Connections only,
- * so an encrypted link means SC; a link that is up without encryption is an open
- * door and must be labelled as such instead of being hidden behind "сопряжено". */
+/* Защита активного соединения. Плата сопрягается только по LE Secure Connections,
+ * поэтому шифрованное соединение означает SC; соединение без шифрования — открытая
+ * дверь, и его нужно так и подписывать, а не скрывать за «сопряжено». */
 function securityCell(d) {
   if (d.connected && d.encrypted) {
     return '<span class="pill info" title="LE Secure Connections: ключи согласованы, трафик зашифрован">SC</span>';
@@ -247,8 +247,8 @@ function securityCell(d) {
 
 function stateCell(d) {
   var out = '';
-  /* "Сопряжено" is claimed only when the radio proves it right now: a stale bond
-   * in the board's NVS says nothing about the remote's state. */
+  /* «Сопряжено» показывается, только когда радио подтверждает это прямо сейчас:
+   * устаревшая привязка в NVS платы ничего не говорит о состоянии пульта. */
   if (d.confirmed) out += '<span class="pill ok">сопряжено</span>';
   else if (d.bonded) out += '<span class="pill warn">пара не подтверждена</span>';
   else out += '<span class="pill bad">нет пары</span>';
@@ -260,10 +260,10 @@ function stateCell(d) {
   return out;
 }
 
-/* Only a connected or currently-advertising remote has a real signal level. A
- * sleeping one keeps the last RSSI in the board's link table; showing that
- * number (and full signal bars) next to "не видно" looked like a live reading,
- * so the cell gets a dash instead. */
+/* Настоящий уровень сигнала есть только у подключённого или сейчас вещающего
+ * пульта. У спящего в таблице связей платы остаётся последний RSSI; показ этого
+ * числа (и всех полосок сигнала) рядом с «не видно» выглядел как текущее
+ * показание, поэтому вместо него в ячейке теперь прочерк. */
 function rssiCell(d) {
   if (!d.connected && !d.seen) {
     return '<span class="pct mono dash" title="приёма нет — пульт спит">—</span>';
@@ -277,10 +277,10 @@ function pairBlocked(d) {
 }
 
 function pairableCell(d) {
-  /* "сопряжено" is useful information; "нужно сопрячь заново" only repeated the
-   * button label, so the row now stays clean. */
+  /* «сопряжено» — полезная информация; «нужно сопрячь заново» лишь повторяло
+   * надпись на кнопке, поэтому строка теперь остаётся чистой. */
   if (d.confirmed) return '<span class="pill ok">сопряжено</span>';
-  /* Known limitation beats a button that always fails: the stack is SC-only. */
+  /* Известное ограничение лучше кнопки, которая всегда не срабатывает: стек поддерживает только SC. */
   if (d.legacyOnly) {
     return '<span class="pill rose" title="Пульт не поддерживает LE Secure Connections (SC)">без SC</span>';
   }
@@ -292,8 +292,8 @@ function cmdsCount(d) {
 }
 
 
-/* Time since the last report from this remote (hundredths come from the
- * event log; here a human-readable age is enough). */
+/* Время с последнего отчёта этого пульта (сотые доли секунды берутся из
+ * журнала событий; здесь достаточно возраста в понятном человеку виде). */
 function lastEventText(d) {
   if (!d.events || !d.lastEvent) return "";
   var st = S.status || {};
@@ -340,7 +340,7 @@ function renderBluetooth(r) {
       var d = devs[i];
       var name = d.name || d.addr;
       var sub = d.advName && d.advName !== name ? d.advName + ' · ' + d.addr : d.addr;
-      /* No battery column: this stripped-down HID protocol does not report it. */
+      /* Столбца батареи нет: этот урезанный протокол HID её не передаёт. */
       html += '<tr>' +
         '<td><div class="dev-name"><b>' + esc(name) + '</b><span>' + esc(sub) + '</span></div></td>' +
         '<td>' + stateCell(d) + '</td>' +
@@ -363,7 +363,7 @@ function renderBluetooth(r) {
     });
   }
 
-  /* devices ready to pair, shown under the table */
+  /* устройства, готовые к сопряжению, показаны под таблицей */
   var pairable = (S.pairable || []).slice().sort(function (a, b) {
     if (!!b.bonded !== !!a.bonded) return b.bonded ? 1 : -1;
     return (b.rssi || -127) - (a.rssi || -127);
@@ -393,7 +393,7 @@ function renderBluetooth(r) {
   }
 }
 
-/* ---------- dialog ---------- */
+/* ---------- диалог ---------- */
 function setStep(step) {
   $('stepPick').classList.toggle('hidden', step !== 'pick');
   $('stepPair').classList.toggle('hidden', step !== 'pair');
@@ -415,9 +415,9 @@ function openAddDialog() {
   $('pairError').classList.add('hidden');
   setStep('pick');
   $('modal').classList.add('open');
-  /* The dialog needs a live air list even when every saved device is connected
-   * (in that state the board keeps the radio for the links). Hold a scan for as
-   * long as the dialog is open and stop it on close. */
+  /* Диалогу нужен живой список эфира, даже когда все сохранённые устройства
+   * подключены (в этом состоянии плата держит радио для связей). Удерживаем сканирование,
+   * пока диалог открыт, и останавливаем его при закрытии. */
   api('/api/bt/scan', { hold: 1 }).catch(function () {});
   loadCandidates(true);
 }
@@ -447,17 +447,17 @@ function closeDialog() {
   stopPairPoll();
   stopCapPoll();
   stopLearnLink();
-  /* Release the scan the dialog was holding: with every device connected the
-   * radio should go back to the links only. */
+  /* Освобождаем сканирование, которое удерживал диалог: когда все устройства
+   * подключены, радио должно вернуться только к связям. */
   api('/api/bt/scan', { stop: 1 }).catch(function () {});
   var panel = document.querySelector('#modal .modal');
-  if (panel) panel.style.transform = '';   /* the next opening starts centred */
+  if (panel) panel.style.transform = '';   /* при следующем открытии окно снова по центру */
   $('modal').classList.remove('open');
 }
 
-/* A peripheral without a name in its advertisement (a sleeping mouse) used to
- * look like an unknown address. Give it a readable label and, when the first
- * five bytes match a saved device, hint that it is probably that device. */
+/* Периферийное устройство без имени в рекламном пакете (спящая мышь) раньше
+ * выглядело как неизвестный адрес. Даём ему читаемую подпись и, когда первые
+ * пять байт совпадают с сохранённым устройством, намекаем, что это, вероятно, оно. */
 function devLabel(addr, name) {
   if (name) return name;
   var pref = (addr || '').slice(0, 14);
@@ -490,9 +490,9 @@ function scanPill(r, list) {
   box.textContent = text;
 }
 
-/* One list for everything the board hears: devices that accept a connection get
- * an active "Сопрячь", the rest are shown too (with the reason), so the user
- * never has to guess whether a device transmits at all. */
+/* Один список для всего, что слышит плата: устройства, принимающие подключение,
+ * получают активную кнопку «Сопрячь», остальные тоже показаны (с причиной), чтобы пользователю
+ * не приходилось гадать, выходит ли устройство в эфир вообще. */
 function loadCandidates(triggerScan) {
   Promise.all([fetchJSON('/api/bt/candidates'), fetchJSON('/api/bt/seen')]).then(function (res) {
     var cand = res[0] || {};
@@ -523,8 +523,8 @@ function loadCandidates(triggerScan) {
     scanPill(cand, list);
     renderPick(list);
 
-    /* Keep the list live while the dialog is open: a device that appears a
-     * second later must show up without pressing anything. */
+    /* Список остаётся живым, пока открыт диалог: устройство, появившееся
+     * секундой позже, должно отобразиться без нажатий. */
     if ($('modal') && $('modal').classList.contains('open') && !S.pickStop) {
       clearTimeout(S.pickTimer);
       S.pickTimer = setTimeout(function () { loadCandidates(false); }, 2000);
@@ -539,9 +539,9 @@ function loadCandidates(triggerScan) {
   });
 }
 
-/* A Logitech mouse changes its private address after a re-pair, and then looks
- * like a stranger: the HID service and the "mouse" appearance still identify it,
- * so the row explains what the user is looking at. */
+/* Мышь Logitech меняет приватный адрес после повторного сопряжения и затем
+ * выглядит незнакомцем: служба HID и признак внешнего вида «мышь» всё ещё её опознают,
+ * поэтому строка поясняет, на что смотрит пользователь. */
 function deviceTitle(d) {
   var label = devLabel(d.addr, d.name);
   if (label && label !== d.addr) return label;
@@ -550,7 +550,7 @@ function deviceTitle(d) {
   return label;
 }
 function renderPick(list) {
-  /* Pure signal order: the device you just picked up is the one at the top. */
+  /* Сортировка только по сигналу: устройство, которое вы только что взяли, оказывается сверху. */
   list = list.slice().sort(function (a, b) {
     return (b.rssi || -127) - (a.rssi || -127);
   });
@@ -572,7 +572,7 @@ function renderPick(list) {
     var ready = (d.pairable !== false);
     var why = ready ? '' : 'устройство не принимает подключение';
     if (d.legacyOnly) {
-      /* The board runs SC-only SMP: offering the button would just fail again. */
+      /* Плата использует SMP только с SC: показ кнопки лишь снова приведёт к ошибке. */
       ready = false;
       why = 'пульт не поддерживает LE Secure Connections (SC): защищённое соединение невозможно';
     }
@@ -666,20 +666,20 @@ function showPairError(msg) {
   var hint = '';
   var backMs = 4000;
   if (/Secure Connections|\(SC\)/i.test(msg)) {
-    /* SC-only stack: this is a property of the remote, not a transient error, so
-     * the notice stays a bit longer and explains what it means for protection. */
+    /* Стек только с SC: это свойство пульта, а не временная ошибка,
+     * поэтому уведомление держится немного дольше и объясняет, что это значит для защиты. */
     hint = '. Этот пульт не умеет LE Secure Connections (SC), защищённое соединение с ним ' +
            'невозможно. Команды он может передавать, но трафик не шифруется — в таблице он ' +
            'будет отмечен «без защиты»';
     backMs = 8000;
   } else if (/0x0d/i.test(msg)) {
-    /* The peer refused the link: it is advertising but already owned by another
-     * host (its USB dongle or a phone), so no central can connect to it. */
+    /* Устройство отклонило соединение: оно рекламируется, но уже занято другим
+     * хостом (его USB-адаптером или телефоном), поэтому ни одно центральное устройство не может к нему подключиться. */
     hint = '. Устройство занято другим хостом: отключите его USB-приёмник или телефон, ' +
            'переведите пульт в режим сопряжения (быстрое мигание) и нажмите «Сопрячь заново»';
   } else if (/0x0[56]/i.test(msg) || /шифрован/i.test(msg)) {
-    /* Stale keys on the device side: a mouse keeps its old bond after we drop
-     * ours, so it must forget the pairing before a new one can be created. */
+    /* Устаревшие ключи на стороне устройства: мышь хранит старую привязку после того,
+     * как мы удалили свою, поэтому она должна забыть сопряжение, прежде чем можно будет создать новое. */
     hint = '. На устройстве остались старые ключи: сбросьте сопряжение на самом устройстве ' +
            '(переключите канал / удерживайте кнопку сопряжения до быстрого мигания) и повторите';
   } else {
@@ -708,11 +708,11 @@ function showLearn(addr) {
   updateSaveState();
 }
 
-/* ---------- learning commands ---------- */
-/* Only one field listens at a time, and it watches the board's ring of received
- * notifications for anything newer than the moment the button was pressed.
- * The old shared capture window let two timers fill two fields from the same
- * notification — the "fields light up randomly" symptom. */
+/* ---------- запись команд ---------- */
+/* Слушает только одно поле за раз, и оно следит за кольцевым буфером полученных
+ * платой уведомлений на предмет чего-либо новее момента нажатия кнопки.
+ * Старое общее окно захвата позволяло двум таймерам заполнить два поля из одного
+ * уведомления — симптом «поля загораются случайно». */
 var learn = null;
 var LEARN_BTN = { mOpen: 'learnOpen', mClose: 'learnClose', mStop: 'learnStop' };
 
@@ -783,10 +783,10 @@ function learnCommand(field, hintId) {
   var hint = $(hintId);
   hint.textContent = 'нажмите кнопку на устройстве…';
   setLearnButtons(true, LEARN_BTN[field]);
-  /* These remotes stream a series with a rolling counter per press, so only the
-   * FIRST report of a burst identifies the button (the rest of the series is
-   * common to every key). The board marks such reports with lead=1 and we take
-   * exactly one of them: no window, no set, no ambiguity. */
+  /* Эти пульты передают серию с обновляемым счётчиком при каждом нажатии, поэтому только
+   * ПЕРВЫЙ отчёт серии идентифицирует кнопку (остальные в серии
+   * одинаковы для всех клавиш). Плата помечает такие отчёты lead=1, и мы берём
+   * ровно один из них: без окна, без множества, без неоднозначности. */
   learn = { field: field, hint: hint, addr: addr, after: 0, tries: 0, timer: null };
 
   fetchJSON('/api/bt/last').then(function (r) {
@@ -804,7 +804,7 @@ function learnCommand(field, hintId) {
           if (x.lead) hit = x;
         });
         if (!hit) {
-          /* keep the cursor moving so the next poll starts from the newest */
+          /* двигаем курсор, чтобы следующий опрос начинался с самого нового события */
           (res.items || []).forEach(function (x) {
             if (x.addr === learn.addr && x.seq > learn.after) learn.after = x.seq;
           });
@@ -841,8 +841,8 @@ function acceptLearnedCode(raw) {
     updateSaveState();
     return;
   }
-  /* Recognition compares whole payloads byte by byte, so different series that
-   * merely start alike are perfectly valid commands — no prefix check here. */
+  /* Распознавание сравнивает целые полезные нагрузки побайтно, поэтому разные серии,
+   * лишь начинающиеся одинаково, — вполне допустимые команды: проверки префикса здесь нет. */
   finishLearn(null);
   $(field).value = val;
   $(field).setAttribute('value', val);
@@ -857,7 +857,7 @@ function stopCapPoll() {
   setLearnButtons(false, null);
 }
 
-/* A command may be a set of payloads separated by '|'. */
+/* Команда может быть набором полезных нагрузок, разделённых символом '|'. */
 function isHexCode(v) {
   var parts = String(v || '').trim().split('|');
   for (var i = 0; i < parts.length; i++) {
@@ -866,8 +866,8 @@ function isHexCode(v) {
   return parts.length > 0;
 }
 
-/* The two leading bytes are what the clicker keeps stable inside a press series,
- * so two buttons that share them cannot be told apart. */
+/* Два первых байта — то, что пульт сохраняет неизменным внутри серии нажатий,
+ * поэтому две кнопки с одинаковыми первыми байтами различить нельзя. */
 function hexPrefix(v) {
   return String(v || '').trim().toUpperCase().slice(0, 5);
 }
@@ -912,8 +912,8 @@ function duplicateCode() {
   return false;
 }
 
-/* Whole-string comparison only: two buttons may legitimately share leading
- * bytes or even length, as long as the full payloads differ. */
+/* Сравнение только целых строк: две кнопки могут законно иметь общие начальные
+ * байты или даже одинаковую длину, если полные полезные нагрузки различаются. */
 function duplicateCode() {
   var v = codes();
   for (var i = 0; i < v.length; i++) {
@@ -934,9 +934,9 @@ function updateSaveState() {
   }
 }
 
-/* ---------- save / delete ---------- */
-/* Posted as a form body: three recorded sets do not fit into a URL (the board
- * answered 414 URI Too Long when they did). */
+/* ---------- сохранение / удаление ---------- */
+/* Отправляется телом формы: три записанных набора не помещаются в URL (плата
+ * отвечала 414 URI Too Long, когда их всё-таки передавали в URL). */
 function saveDevice() {
   var addr = S.dialog.addr;
   if (!addr) return;
@@ -984,12 +984,12 @@ function deleteDevice(addr) {
   });
 }
 
-/* Scanning runs continuously on the board, so there is no scan button any more:
- * opening the dialog simply reads the current candidate list. */
+/* Сканирование на плате идёт непрерывно, поэтому кнопки сканирования больше нет:
+ * открытие диалога просто читает текущий список кандидатов. */
 function refreshCandidates() {
   return loadCandidates(false);
 }
-/* Bluetooth on/off: the radio is the main competitor of Wi-Fi on this board. */
+/* Включение и выключение Bluetooth: радио — главный конкурент Wi-Fi на этой плате. */
 (function () {
   var b = document.getElementById('btEnable');
   if (!b) return;

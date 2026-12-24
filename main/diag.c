@@ -1,5 +1,5 @@
 /*
- * tcalldash — boot diagnostics in NVS (survives power loss).
+ * tcalldash — загрузочная диагностика в NVS (переживает потерю питания).
  */
 #include "diag.h"
 

@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : modem_sim800.h
+// Файл    : modem_sim800.h
 //--------------------------------------------------------------
 // API драйвера SIM800L (состояния, jobs, GPRS).
 //==============================================================
@@ -160,7 +160,7 @@ void modem_get_info(modem_info_t *out);
 /* Быстрые флаги для блока «Событие» в логике (без полного снимка). */
 bool modem_is_powered(void);
 bool modem_is_gprs_connected(void);
-/* lwIP name of the PPP interface (e.g. "pp3") while PPP has an IP. */
+/* Имя интерфейса PPP в lwIP (например, "pp3"), пока у PPP есть IP. */
 bool modem_ppp_get_ifname(char *out, size_t cap);
 /* Переключить default netif/DNS: true — PPP, false — Wi-Fi.
  * Вызывается монитором доступности интернета (net_health.c). */

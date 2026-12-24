@@ -1,5 +1,5 @@
-// Small Chrome DevTools Protocol driver over a hand-rolled WebSocket client.
-// Usage: node cdp-check.js <url> <out.png|-> <expr> [width] [height] [waitMs]
+// Небольшой драйвер Chrome DevTools Protocol поверх самодельного клиента WebSocket.
+// Использование: node cdp-check.js <url> <out.png|-> <expr> [width] [height] [waitMs]
 const { spawn } = require('child_process');
 const http = require('http');
 const fs = require('fs');
@@ -55,7 +55,7 @@ function wsConnect(wsUrl) {
   });
 }
 
-// Encodes one client frame (masked, as the spec requires).
+// Кодирует один клиентский кадр (с маской, как требует спецификация).
 function frame(text) {
   const payload = Buffer.from(text, 'utf8');
   const mask = Buffer.from([1, 2, 3, 4]);

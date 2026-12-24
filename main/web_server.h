@@ -1,16 +1,16 @@
 /*
- * sysdash — HTTP API and the embedded dashboard page.
+ * sysdash — HTTP API и встроенная страница дашборда.
  */
 #pragma once
 
 #include "esp_err.h"
 
-/* Registers every handler and starts the server on CFG_HTTP_PORT. */
+/* Регистрирует все обработчики и запускает сервер на CFG_HTTP_PORT. */
 esp_err_t web_server_start(void);
 
-/* How long the current request has been running, in microseconds (0 = idle).
- * Used by the watchdog: a request that never finishes means the server is stuck
- * (typically the radio starving Wi-Fi), and only a restart brings it back. */
+/* Сколько времени выполняется текущий запрос, в микросекундах (0 = простаивает).
+ * Используется сторожевым таймером: запрос, который никогда не завершается, означает,
+ * что сервер завис (обычно радио «морит» Wi-Fi), и вернуть его может только перезагрузка. */
 int64_t web_request_busy_us(void);
 
 /* Отметить начало/конец HTTP-запроса для сторожа (web_watchdog): пока запрос

@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : time_sync.c
+// Файл    : time_sync.c
 //--------------------------------------------------------------
 // Часы: SNTP (NTP) держит системное время в UTC; выбранный пояс
 // влияет только на локальное отображение. Флаг valid/stale/source.
@@ -141,8 +141,8 @@ static void clock_task(void *arg)
         refresh_now();
 
         /* Настенные часы, уже выставленные SNTP-клиентом, можно проверить и без
-         * callback: при успехе lwIP ставит статус COMPLETED, и он сохраняется,
-         * даже если callback был пропущен. */
+         * обратного вызова: при успехе lwIP ставит статус COMPLETED, и он сохраняется,
+         * даже если обратный вызов был пропущен. */
         if (!s_synced_once && s_state.enabled && sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
             struct timeval tv = {0};
             gettimeofday(&tv, NULL);
@@ -227,7 +227,7 @@ esp_err_t time_sync_apply(const sysdash_ntp_cfg_t *cfg_in)
         s_lock = xSemaphoreCreateMutex();
     }
 
-    /* Callback читает период из состояния, поэтому публикуем его первым. */
+    /* Обратный вызов читает период из состояния, поэтому публикуем его первым. */
     if (s_lock) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
     }

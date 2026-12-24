@@ -1,14 +1,14 @@
 //==============================================================
-// tcalldash — ESP32_WEB_PLC
-// File    : cmux.c
+// Проект tcalldash — ESP32_WEB_PLC
+// Файл    : cmux.c
 //--------------------------------------------------------------
-// GSM 07.10 basic option multiplexer (SIM800 AT+CMUX=0).
-// Frame: F9 | addr | ctrl | len | info | FCS | F9
-//   addr: EA=1, CR=1 for DTE->DCE command, CR=0 for DCE->DTE response
-//   FCS : CRC-8 (poly reflected 0xE0), init 0xFF, sent as 0xFF - crc
-//   no transparent escaping in basic option (verified on SIM800 R14.18).
-// RX task owns UART input; DLCI1 goes to AT stream buffer, DLCI2 goes
-// to the PPP data callback.
+// Базовый мультиплексор GSM 07.10 (SIM800 AT+CMUX=0).
+// Кадр: F9 | адрес | управление | длина | данные | FCS | F9
+//   адрес: EA=1, CR=1 для команды DTE->DCE, CR=0 для ответа DCE->DTE
+//   FCS : CRC-8 (отражённый полином 0xE0), начальное значение 0xFF, передаётся как 0xFF - crc
+//   прозрачного экранирования в базовом варианте нет (проверено на SIM800 R14.18).
+// Задача RX владеет входом UART; DLCI1 идёт в буфер AT-потока, DLCI2 идёт
+// в колбэк данных PPP.
 //==============================================================
 #include "cmux.h"
 
@@ -43,10 +43,10 @@ static EventGroupHandle_t s_events;
 static cmux_data_cb_t s_data_cb;
 static bool s_ppp_route;
 
-/* Parser state (owned by the RX task, reset by cmux_activate). */
+/* Состояние парсера (принадлежит задаче RX, сбрасывается в cmux_activate). */
 enum {
-    RX_WAIT_FLAG = 0,   /* ignore until first F9 */
-    RX_AFTER_FLAG,      /* F9 was seen; next non-F9 is address */
+    RX_WAIT_FLAG = 0,   /* игнорировать до первого F9 */
+    RX_AFTER_FLAG,      /* F9 увиден; следующий не-F9 — адрес */
     RX_CTRL,
     RX_LEN1,
     RX_LEN2,
@@ -71,7 +71,7 @@ static uint8_t cmux_fcs(const uint8_t hdr[4])
     return (uint8_t)(0xFF - crc);
 }
 
-/* Send one short frame (len <= 127). addr already contains EA/CR/DLCI. */
+/* Отправить один короткий кадр (len <= 127). addr уже содержит EA/CR/DLCI. */
 static void cmux_send_frame_addr(uint8_t addr, uint8_t ctrl, const uint8_t *data, size_t len)
 {
     if (len > 127) {
@@ -117,12 +117,12 @@ void cmux_set_data_callback(cmux_data_cb_t cb)
 static void cmux_dispatch(uint8_t addr, uint8_t ctrl, const uint8_t *data, size_t len)
 {
     const uint8_t dlci = addr >> 2;
-    /* SABM from modem (DCE) — reply with UA using response address (CR=0). */
+    /* SABM от модема (DCE) — ответить UA с адресом ответа (CR=0). */
     if ((ctrl & 0xEF) == CMUX_SABM && len == 0) {
         cmux_send_frame_addr((uint8_t)((dlci << 2) | 0x01), (uint8_t)(CMUX_UA | CMUX_PF), NULL, 0);
         return;
     }
-    /* UA (with or without PF) for our SABM. */
+    /* UA (с PF или без) для нашего SABM. */
     if ((ctrl == 0x73 || ctrl == 0x63) && len == 0) {
         if (dlci < 24 && s_events) {
             xEventGroupSetBits(s_events, (EventBits_t)(1u << dlci));
@@ -130,7 +130,7 @@ static void cmux_dispatch(uint8_t addr, uint8_t ctrl, const uint8_t *data, size_
         return;
     }
     if ((ctrl & 0xEF) != CMUX_UIH) {
-        return;   /* RR/RNR/REJ/MSC/... not used by us */
+        return;   /* RR/RNR/REJ/MSC/... мы не используем */
     }
     if (s_ppp_route) {
         /* После ATD*99# SIM800 отдаёт PPP на DLCI1 (большой буфер 16K),
@@ -164,7 +164,7 @@ static void cmux_rx_byte(uint8_t b)
         break;
     case RX_AFTER_FLAG:
         if (b == CMUX_FLAG) {
-            break;   /* repeated flag */
+            break;   /* повторный флаг */
         }
         if ((b & 0x01) == 0) {
             s_rx_state = RX_WAIT_FLAG;

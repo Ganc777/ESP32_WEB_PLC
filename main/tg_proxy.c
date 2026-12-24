@@ -1,7 +1,7 @@
 //==============================================================
 // ESP32_WEB_PLC — HTTPS Bot API через SOCKS5 / HTTP CONNECT
 //--------------------------------------------------------------
-// Прокси может быть plain TCP или TLS (самоподписанный сертификат —
+// Прокси может быть обычным TCP или TLS (самоподписанный сертификат —
 // проверка отключена). Внутри туннеля ESP32 поднимает отдельный TLS
 // до api.telegram.org и уже по нему отправляет HTTPS-запрос.
 //==============================================================
@@ -150,7 +150,7 @@ static int bio_raw_recv(void *ctx, unsigned char *buf, size_t len)
     tg_conn_t *c = (tg_conn_t *)ctx;
     const int r = recv(c->sock, (char *)buf, len, 0);
     if (r >= 0) {
-        return r;   /* 0 = EOF */
+        return r;   /* 0 = конец файла (EOF) */
     }
     if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
         return MBEDTLS_ERR_SSL_WANT_READ;
@@ -596,7 +596,7 @@ static void conn_free(tg_conn_t *c)
     if (c->sock >= 0) {
         close(c->sock);
     }
-    /* mbedtls_ssl_init вызывается всегда, поэтому free безопасны и для
+    /* mbedtls_ssl_init вызывается всегда, поэтому вызов free безопасен и для
      * неинициализированного (нулевого) контекста. */
     mbedtls_ssl_free(&c->inner);
     mbedtls_ssl_free(&c->outer);
@@ -790,7 +790,7 @@ static int http_exchange(tg_conn_t *c, const char *path, bool post, const char *
             }
             const unsigned long chunk = strtoul(line, NULL, 16);
             if (chunk == 0) {
-                /* завершающий CRLF (и опциональные trailers) можно не читать:
+                /* завершающий CRLF (и необязательные трейлеры) можно не читать:
                  * соединение всё равно закрывается */
                 break;
             }

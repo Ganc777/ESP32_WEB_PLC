@@ -1,5 +1,5 @@
-// Mock of the firmware API, used to render the dashboard page offline.
-// Shapes must match docs/API-MODEM.md, main/telemetry_json.c, main/web_server.c.
+// Имитация API прошивки для офлайн-отрисовки страницы панели.
+// Структуры должны совпадать с docs/API-MODEM.md, main/telemetry_json.c, main/web_server.c.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -32,9 +32,9 @@ function status() {
       inner: { total: 400000, free: 210000, largest: 120000 },
       psram: { total: psramTotal, free: psramFree, largest: 8000000 }
     },
-    // ESP32 has no on-chip temperature sensor: the real board reports valid=0.
+    // У ESP32 нет встроенного датчика температуры: настоящая плата возвращает valid=0.
     temp: { cpu: 0, valid: 0 },
-    // T-Call battery divider on GPIO35 (the real /api/status carries mv/pct).
+    // Делитель напряжения батареи T-Call на GPIO35 (настоящий /api/status содержит mv/pct).
     power: { source: 'battery', valid: 1, voltage: 3.98, mv: 3980, pct: 76, current: 0, power: 0 },
     wifi: { connected: 1, ssid: 'Demo-WiFi', ip: '192.168.1.153', rssi: -52 + Math.round(4 * Math.sin(tick / 5)), channel: 6, noise: -96 },
     bt: { state: 3, links: 1, subs: 0 },
@@ -65,9 +65,9 @@ function pushEvent() {
   return ev;
 }
 
-/* ======================= SIM800L mock ======================= */
-// MODEM_STATE=nosim|off forces the banner state for screenshots; without it the
-// mock behaves like a healthy board. POST actions still change the live state.
+/* ======================= Имитация SIM800L ======================= */
+// MODEM_STATE=nosim|off принудительно задаёт состояние баннера для скриншотов; без него
+// имитация ведёт себя как исправная плата. POST-действия по-прежнему меняют текущее состояние.
 const envMode = String(process.env.MODEM_STATE || '').toLowerCase();
 const forcedMode = (envMode === 'nosim' || envMode === 'off') ? envMode : '';
 

@@ -72,7 +72,7 @@ var LG_DAC_PINS = [25];
 var LG_MAX_BLOCKS = 128;
 var LG_MAX_WIRES = 256;
 
-var LG_W = 168;   /* block card width for port math */
+var LG_W = 168;   /* ширина карточки блока для расчёта портов */
 
 var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], timer: null,
           bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, h: [], scopeHist: {}, anlHist: {},
@@ -165,7 +165,7 @@ function logicEnter() {
   /* Приборы должны обновляться раз в секунду, как раньше. В 3.1.2 интервал
    * временно подняли до 2 с; при медленном ответе флаг _trBusy мог пропустить
    * следующий тик, и графики обновлялись рывками раз в 3–4 с. Трассы компактны
-   * (150/300/450 отсчётов для 6/12/18 с), а busy-guard не даёт запросам
+   * (150/300/450 отсчётов для 6/12/18 с), а защита от наложения запросов не даёт им
    * наслаиваться. */
   if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 1000);
 }
@@ -238,7 +238,7 @@ function clearScopeHist() {
   }
 }
 
-/* ------------------------------------------------------- param definitions */
+/* ------------------------------------------------------- определения параметров */
 function isTextMessageBlock(t) {
   return t === LG.SMS_OUT || t === LG.TG_OUT || t === LG.EML_OUT;
 }
@@ -794,7 +794,7 @@ function paramControl(spec, val, block, idx, panel) {
   return '<label class="lbl" title="' + tip + '">' + spec.label + '</label>' + h;
 }
 
-/* ------------------------------------------------------------ canvas math */
+/* ------------------------------------------------------------ математика холста */
 function logicInCount(b) {
   if (b.type === LG.AND || b.type === LG.OR || b.type === LG.XOR ||
       b.type === LG.NAND || b.type === LG.NOR) {
@@ -1138,7 +1138,7 @@ function renderBlocks() {
       }
     } else {
       for (var s = 0; s < specs.length; s++) {
-        if (specs[s].panelOnly) continue;   /* панель-only параметры на холсте не показываем */
+        if (specs[s].panelOnly) continue;   /* параметры, относящиеся только к панели, на холсте не показываем */
         params += '<div class="lp">' + paramControl(specs[s], b[specs[s].k], b, i) + '</div>';
       }
     }
@@ -1201,14 +1201,14 @@ function renderBlocks() {
       indicatorView + '<div class="lg-params">' + (params || '') + '</div>' + scopeChart;
     cont.appendChild(el);
   }
-  /* measure, then add ports */
+  /* сначала измеряем, затем добавляем порты */
   for (var j = 0; j < L.blocks.length; j++) {
     var card = cont.querySelector('.lg-block[data-i="' + j + '"]');
     if (!card) continue;
     L.h[j] = card.offsetHeight;
     var bb = L.blocks[j];
     var nin = logicInCount(bb), nout = LG_OUT[bb.type] || 0;
-    /* grow the card so N ports fit without overlapping */
+    /* увеличиваем карточку, чтобы N портов помещались без наложения */
     var need = Math.max(nin, nout) * 22 + 28;
     if (L.h[j] < need) {
       card.style.minHeight = need + 'px';
@@ -1378,7 +1378,7 @@ function updateLive() {
       if (ivu) ivu.textContent = indicatorUnit(L.blocks[ibi]);
     }
   }
-  /* live read-only value fields (comparator input / ADC voltage) */
+  /* живые поля значений только для чтения (вход компаратора / напряжение АЦП) */
   var lives = cont.querySelectorAll('[data-live]');
   for (var k = 0; k < lives.length; k++) {
     var sp = lives[k];
@@ -1397,7 +1397,7 @@ function updateLive() {
       sp.textContent = (mv === null ? '—' : mv + ' мВ');
     }
   }
-  /* live-поля в панели параметров тоже обновляем, иначе расходятся с холстом */
+  /* живые поля в панели параметров тоже обновляем, иначе расходятся с холстом */
   var editBody = $('logicEditBody');
   if (editBody) {
     var plives = editBody.querySelectorAll('[data-live]');
@@ -1421,7 +1421,7 @@ function updateLive() {
   }
 }
 
-/* ------------------------------------------------------------ interactions */
+/* ------------------------------------------------------------ взаимодействие с пользователем */
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
 
 function canvasPos(e) {
@@ -1531,7 +1531,7 @@ function selectBlock(i) {
 
 function addWireConn(from, fromPort, to, toPort) {
   if (logicLocked()) return;
-  if (from === to && fromPort === toPort) return;   /* same block, same port */
+  if (from === to && fromPort === toPort) return;   /* тот же блок, тот же порт */
   var srcAnalog = isAnalogSrcPort(L.blocks[from].type, fromPort);
   var dstAnalog = isAnalogSinkPort(L.blocks[to].type, toPort);
   if (srcAnalog !== dstAnalog) {
@@ -1568,7 +1568,7 @@ function removeBlock(i) {
   L.dirty = true;
 }
 
-/* ---------------------------------------------------------------- load/save */
+/* ---------------------------------------------------------------- загрузка/сохранение */
 function loadLogic() {
   fetchJSON('/api/logic').then(function (d) {
     L.blocks = (d.blocks || []).map(function (b) {
@@ -2050,22 +2050,22 @@ function addBlock(t, px, py) {
   else if (t === LG.INPUT || t === LG.OUTPUT) a = LG_IN_PINS[0];
   else if (t === LG.ADC_IN) a = LG_ADC_PINS[0];
   else if (t === LG.ANALOG_OUT || t === LG.DAC8 || t === LG.ANALOG_RAW) a = 25;
-  if (t === LG.DELAY || t === LG.DELAY_TIMER) b = 1;   /* default: задержка на включение */
-  if (t === LG.DELAY_TIMER) a = 1;                     /* default: 1 секунда */
-  if (t === LG.CALL_IN) { a = 1; b = 5; }                /* default: принять, отбой через 5 с после ответа */
-  if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* default: 1 попытка */
+  if (t === LG.DELAY || t === LG.DELAY_TIMER) b = 1;   /* по умолчанию: задержка на включение */
+  if (t === LG.DELAY_TIMER) a = 1;                     /* по умолчанию: 1 секунда */
+  if (t === LG.CALL_IN) { a = 1; b = 5; }                /* по умолчанию: принять, отбой через 5 с после ответа */
+  if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* по умолчанию: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
   if (t === LG.INDICATOR) { a = 0; b = 0; c = 0; s1 = '####'; }   /* формат по умолчанию */
   if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 15;   /* импульс, мс */
   if (t === LG.GENERATOR) b = 15;           /* импульс, мс */
   if (t === LG.EVENT || t === LG.CALENDAR) d = 15;   /* импульс, мс */
-  if (t === LG.CALENDAR) a = 2;                      /* default: импульс */
-  if (t === LG.GRAPH) { a = 2; c = 1; s2 = '0,0;3300,3300'; }   /* default: продлевать края */
+  if (t === LG.CALENDAR) a = 2;                      /* по умолчанию: импульс */
+  if (t === LG.GRAPH) { a = 2; c = 1; s2 = '0,0;3300,3300'; }   /* по умолчанию: продлевать края */
   if (t === LG.SCOPE) { a = scopePackCode(0, 0); b = scopePackCode(0, 0); c = 20; s2 = '3300,3300,0,0'; }   /* ####, мВ, 20с, 0..3300 */
-  if (t === LG.ANALYZER) { c = 20; }                              /* default: шкала 20с */
-  if (t === LG.PID_A) { b = 5; c = 6; d = 10; }             /* default: гистерезис 5, время 6с, Kp 10 */
-  if (t === LG.PID) { b = 5; c = 6; d = 10; s1 = '10'; }    /* default: гистерезис 5, время 6с, Kp 10, ШИМ 10с */
-  if (t === LG.LPF) { a = 1000; }                             /* default: инерция 1000 мс */
+  if (t === LG.ANALYZER) { c = 20; }                              /* по умолчанию: шкала 20с */
+  if (t === LG.PID_A) { b = 5; c = 6; d = 10; }             /* по умолчанию: гистерезис 5, время 6с, Kp 10 */
+  if (t === LG.PID) { b = 5; c = 6; d = 10; s1 = '10'; }    /* по умолчанию: гистерезис 5, время 6с, Kp 10, ШИМ 10с */
+  if (t === LG.LPF) { a = 1000; }                             /* по умолчанию: инерция 1000 мс */
   if (t === LG.SMS_OUT) { s3 = 'Yes'; s4 = 'No'; d = 8; }
   else if (isTextMessageBlock(t)) { s3 = 'ДА'; s4 = 'НЕТ'; d = 8; }
   L.blocks.push({ type: t, x: x, y: y, a: a, b: b, c: c, d: d, e: 0, name: '', s1: s1, s2: s2, s3: s3, s4: s4 });
@@ -2331,7 +2331,7 @@ function loadLoopR() {
     .catch(function () {});
 }
 
-/* ---------------------------------------------------------------- bindings */
+/* ---------------------------------------------------------------- привязка обработчиков */
 function bindLogicUI() {
   if (L.bound) return;
   L.bound = true;
@@ -2479,8 +2479,8 @@ function bindLogicUI() {
       var r = canvas.getBoundingClientRect();
       L.canvasCursor = { x: e.clientX - r.left + canvas.scrollLeft, y: e.clientY - r.top + canvas.scrollTop };
     });
-    /* Drag a block from the palette onto the canvas: the block appears as soon
-     * as the pointer enters the canvas and then follows the mouse. */
+    /* Перетаскивание блока из библиотеки на холст: блок появляется, как только
+     * указатель входит на холст, а затем следует за мышью. */
     document.addEventListener('pointermove', function (e) {
       if (!L.paletteDrag) return;
       var r = canvas.getBoundingClientRect();
@@ -2502,7 +2502,7 @@ function bindLogicUI() {
       if (!L.paletteDrag) return;
       var pd = L.paletteDrag;
       L.paletteDrag = null;
-      addBlock(pd.type);   /* plain click without entering the canvas: center */
+      addBlock(pd.type);   /* обычный клик без входа на холст: по центру */
     });
     canvas.addEventListener('pointerdown', function (e) {
       var port = e.target.closest('.lg-port');
@@ -2632,12 +2632,12 @@ function bindLogicUI() {
         pushHistory();
         t.dataset.lgHist = '1';
       }
-      applyGraphPoint(t);   /* live, без перерисовки */
+      applyGraphPoint(t);   /* живьём, без перерисовки */
       if (L.running) queueLive(Number(t.dataset.bi));
       return;
     }
     if (!t.getAttribute || !t.getAttribute('data-k')) return;
-    if (t.tagName === 'SELECT' || t.type === 'checkbox') return;  /* change handles these */
+    if (t.tagName === 'SELECT' || t.type === 'checkbox') return;  /* это обрабатывается в обработчике change */
     if (t.dataset && t.dataset.dtmf !== undefined) {
       /* Поле DTMF: только цифры, * и #. */
       var clean = t.value.replace(/[^0-9*#]/g, '');
@@ -2675,7 +2675,7 @@ function bindLogicUI() {
       pushHistory();
       t.dataset.lgHist = '1';
     }
-    applyLogicParam(t);   /* live value only, no re-render so typing stays smooth */
+    applyLogicParam(t);   /* только живое значение, без перерисовки, чтобы ввод оставался плавным */
     if (L.running && !phoneBad) queueLive(idx);
   });
 
@@ -2825,7 +2825,7 @@ function bindLogicUI() {
       selectBlock(-1);
       renderCanvas();
     }
-    /* Click anywhere else clears the wire selection. */
+    /* Клик в любом другом месте снимает выделение провода. */
     if (L.wireSel !== -1) {
       L.wireSel = -1;
       L.wireSelXY = null;

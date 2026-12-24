@@ -1,4 +1,4 @@
-/* sysdash dashboard — the Settings tab: Wi-Fi, NTP, factory reset, reboot. */
+/* Панель управления sysdash — вкладка «Настройки»: Wi-Fi, NTP, сброс к заводским настройкам, перезагрузка. */
 'use strict';
 
 var TZ_OPTIONS = [
@@ -44,7 +44,7 @@ function fillTzSelect(value) {
     html += '<option value="' + o.v + '">' + o.n + '</option>';
   }
   sel.innerHTML = html;
-  /* Exact match, else the nearest listed offset. */
+  /* Точное совпадение, иначе — ближайшее смещение из списка. */
   var best = TZ_OPTIONS[0].v, bestDiff = Infinity;
   for (var k = 0; k < TZ_OPTIONS.length; k++) {
     var diff = Math.abs(TZ_OPTIONS[k].v - value);
@@ -125,8 +125,8 @@ function saveWifi() {
     /* Кнопка должна снова стать активной и без перезагрузки страницы: раньше
      * disabled снимался только в обработчике ошибки. */
     btn.disabled = false;
-    /* A static address means the board will answer on a different IP: keep the
-     * user on it instead of leaving a dead page behind. */
+    /* Статический адрес означает, что плата будет отвечать на другом IP: переводим
+     * пользователя туда, а не оставляем его на неработающей странице. */
     if (!wantDhcp && wantIp && wantIp !== location.hostname) {
       toast('Wi-Fi сохранён', 'Плата переходит на ' + wantIp + ' — страница откроется по новому адресу', 'ok');
       setTimeout(function () { location.href = 'http://' + wantIp + '/'; }, 2600);
@@ -228,7 +228,7 @@ function doReboot() {
   api('/api/reboot', keep ? { keep: 1 } : undefined).then(function () {
     toast('Перезагрузка', 'Плата уйдёт в перезагрузку.', '');
   }).catch(function () {
-    /* The connection usually drops before the reply arrives. */
+    /* Соединение обычно обрывается раньше, чем приходит ответ. */
     toast('Перезагрузка', 'Связь с платой прервалась — это ожидаемо.', '');
   });
 }
@@ -243,7 +243,7 @@ function doReboot() {
   });
 })();
 
-/* Keep "последняя синхронизация от" fresh. */
+/* Поддерживаем актуальность поля «последняя синхронизация от». */
 setInterval(function () {
   if (S.view === 'system') renderTimeSource();
 }, 10000);

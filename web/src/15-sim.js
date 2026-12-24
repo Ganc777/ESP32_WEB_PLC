@@ -66,9 +66,9 @@ function simBars(id, level) {
 
 /* ---------- опрос только на активной странице ---------- */
 /* ---------- чип SIM в шапке ----------
- * The SIM page polls /api/modem every second, but the header must show the card
- * state on every page: a short poll keeps the chip alive without loading the
- * full 6 KiB document more often than needed. */
+ * Страница SIM опрашивает /api/modem каждую секунду, но шапка должна показывать
+ * состояние карты на каждой странице: короткий опрос поддерживает плашку актуальной, не загружая
+ * полный документ на 6 КиБ чаще, чем нужно. */
 function simChipState(m) {
   var st = Number(m.state) || 0;
   var sim = m.sim || {}, net = m.net || {};
@@ -91,9 +91,9 @@ function simChipState(m) {
   return { text: 'Нет сети', cls: 'bad', dot: 'bad' };
 }
 
-/* The power chip reflects the modem RAIL (GPIO23 level), not the AT handshake:
- * the module can be powered while its UART is silent, and that is exactly the
- * state the operator needs to see. */
+/* Плашка питания отражает наличие питания на шине модема (уровень GPIO23), а не AT-рукопожатие:
+ * модуль может быть запитан, пока его UART молчит, и именно это
+ * состояние нужно видеть оператору. */
 function simRailOn(m) {
   if (!m) return false;
   var lvl = m.pins && m.pins.level ? m.pins.level.power : undefined;
@@ -123,7 +123,7 @@ function updateSimChip(m) {
 }
 
 function pollSimChip() {
-  /* On the SIM page its own 1 s poll already updates the chip. */
+  /* На странице SIM собственный опрос раз в 1 с уже обновляет плашку. */
   if (S.view === 'sim' || document.hidden || S.simChipBusy || S.otaBusy) return;
   S.simChipBusy = true;
   /* Только поля чипа в шапке: полный /api/modem (~5.6 КБ с логом AT/SMS)
@@ -288,7 +288,7 @@ function renderSim(m) {
   /* Скорость, на которой модем реально отвечает: частая причина «нет ответа». */
   var uart = m.uart || {};
   simText('simPinBaud', uart.baud ? String(uart.baud) : '—');
-  /* Питание платы: IP5306 найден на I2C и удерживает boost включённым. */
+  /* Питание платы: IP5306 найден на I2C и удерживает повышающий преобразователь включённым. */
   var ip = m.ip5306 || {};
   simText('simIp5306', ip.present ? ('есть · ' + (ip.level < 0 ? '—' : ip.level + '/4')) : 'нет');
   simText('simCntCmds', cnt.cmds);
@@ -311,7 +311,7 @@ function renderSim(m) {
   simBars('simNetBars', net.bars);
   simText('simNetBarsHint', clamp(Number(net.bars) || 0, 0, 5) + ' из 5');
 
-  /* SMS */
+  /* СМС */
   var sms = m.sms || {};
   var unread = Number(sms.unread) || 0;
   var smsState = Number(sms.state) || 0;
@@ -364,7 +364,7 @@ function renderSim(m) {
   simApplyBusy();
 }
 
-/* ---------- SMS ---------- */
+/* ---------- СМС ---------- */
 function simCallRow(c) {
   var ts = String(c.ts || '');
   var parts = ts.split(' ');
@@ -611,7 +611,7 @@ function simApplyBusy() {
   var busy = SIM.acting || !!(m && Number(m.busy));
   var g = m.gprs || {};
   var gState = Number(g.state) || 0;
-  /* Toggle buttons follow the function state: no double-press. */
+  /* Кнопки-переключатели следуют за состоянием функции: двойное нажатие исключено. */
   var upBtn = $('simGprsUp'), dnBtn = $('simGprsDown');
   if (upBtn) { upBtn.disabled = busy || (g.attached === 1) || (gState === 1); upBtn.classList.toggle('on', g.attached === 1); }
   if (dnBtn) dnBtn.disabled = busy || (g.attached !== 1);
@@ -755,7 +755,7 @@ function bindSimUI() {
     });
   }
 
-  /* SMS */
+  /* СМС */
   on('simSmsRefresh', function () {
     simRun(this, function () { return api('/api/modem/sms/refresh'); }, 'SMS', 'Список сообщений перечитывается');
   });

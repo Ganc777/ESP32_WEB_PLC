@@ -1,4 +1,4 @@
-/* sysdash — core helpers: state, polling, toasts, formatting. */
+/* sysdash — базовые помощники: состояние, опрос, всплывающие уведомления, форматирование. */
 'use strict';
 
 var S = {
@@ -32,7 +32,7 @@ var HISTORY_MAX = 300;
 var VIEWS = ['system', 'bluetooth', 'sim', 'gpio', 'logic'];
 var TZ_NAME = ['ОТКРЫТЬ', 'ЗАКРЫТЬ', 'СТОП'];
 
-/* ---------- formatting ---------- */
+/* ---------- форматирование ---------- */
 function fmtKB(bytes) {
   var kb = bytes / 1024;
   if (kb >= 1024) return (kb / 1024).toFixed(2) + ' МБ';
@@ -95,8 +95,8 @@ function qualityPct(rssi) {
   return clamp(Math.round((rssi + 90) * 100 / 60), 0, 100);
 }
 
-/* The API remaps esp_reset_reason_t to its own numbering (see sysinfo.c):
- * 8 = brownout, 9 = deep sleep. Keep this table in sync with sysinfo.c. */
+/* API перенумеровывает esp_reset_reason_t по-своему (см. sysinfo.c):
+ * 8 = просадка питания, 9 = глубокий сон. Эту таблицу нужно синхронизировать с sysinfo.c. */
 var RESET_NAMES = {
   0: 'не известно', 1: 'включение питания', 2: 'внешний сброс', 3: 'программный',
   4: 'паника', 5: 'Watchdog (int)', 6: 'Watchdog (task)', 7: 'Watchdog', 8: 'просадка питания',
@@ -105,7 +105,7 @@ var RESET_NAMES = {
 var BT_STATE_NAMES = { 0: 'выключен', 1: 'инициализация', 2: 'сканирование', 3: 'работает' };
 var WIFI_STATE_NAMES = { 0: 'выключен', 1: 'подключение', 2: 'подключён', 3: 'ошибка' };
 
-/* ---------- toasts ---------- */
+/* ---------- всплывающие уведомления ---------- */
 /* Номер телефона: +7XXXXXXXXXX / 8XXXXXXXXXX / 7XXXXXXXXXX / XXXXXXXXXX
  * (10 цифр); пробелы, скобки и дефисы отбрасываются. Пустое значение — не
  * номер (допустимость пустого проверяет вызывающий код). */
@@ -126,7 +126,7 @@ function phoneMark(inp, allowEmpty) {
 
 const PHONE_HINT = 'Неверный номер: +7XXXXXXXXXX, 8XXXXXXXXXX, 7XXXXXXXXXX или XXXXXXXXXX (10 цифр)';
 
-/* Всплывающие сообщения (toast) тоже попадают в журнал событий: запись уходит
+/* Всплывающие уведомления тоже попадают в журнал событий: запись уходит
  * через /api/events/add в общее кольцо платы. Оттуда её получают все страницы
  * (журнал дублируется на «Системе» и «Пултах») через S.events/onNewEvent. */
 function journalToast(title, message, kind) {
@@ -144,14 +144,14 @@ function journalToast(title, message, kind) {
 function toast(title, message, kind, noJournal) {
   if (!noJournal) journalToast(title, message, kind);
   var box = $('toasts');
-  /* Keep a short stack instead of a single line: several presses in a row must
-   * be readable together, but a flapping link still cannot cover the screen. */
+  /* Держим короткий стек, а не одну строку: несколько нажатий подряд должны
+   * читаться вместе, но даже при «мигающей» связи уведомления не закроют экран. */
   var live = box.querySelectorAll('.toast');
   for (var i = 0; i < live.length - 5; i++) {
     live[i].remove();
   }
-  /* Stagger the appearance: several events in one poll used to appear and fade
-   * in lockstep, which looked like a flicker. */
+  /* Разносим появление по времени: несколько событий за один опрос раньше
+   * возникали и исчезали синхронно, что выглядело как мерцание. */
   var now = Date.now();
   var at = S.toastAt || 0;
   var wait = at > now ? (at - now) : 0;
@@ -179,8 +179,8 @@ function toast(title, message, kind, noJournal) {
   }
 }
 
-/* Same notification (kind + device) is not repeated for a while: connect and
- * disconnect flaps otherwise spam the corner. */
+/* Одно и то же уведомление (тип + устройство) какое-то время не повторяется:
+ * иначе частые подключения и отключения засыпали бы угол экрана. */
 function toastOnce(key, title, message, kind, quietMs, noJournal) {
   var now = Date.now();
   S.toastSeen = S.toastSeen || {};
@@ -191,9 +191,9 @@ function toastOnce(key, title, message, kind, quietMs, noJournal) {
   toast(title, message, kind, noJournal);
 }
 
-/* Quota instead of a hard "once per N seconds": a device that sends several
- * commands in a row shows all of them (up to `limit`), and only then quiets
- * down. The old code dropped the 2nd and 3rd press of the same remote. */
+/* Квота вместо жёсткого «раз в N секунд»: устройство, отправляющее несколько
+ * команд подряд, показывает их все (до `limit`), и только потом замолкает.
+ * Старый код терял второе и третье нажатия одного и того же пульта. */
 function toastQuota(key, limit, windowMs, title, message, kind, noJournal) {
   var now = Date.now();
   S.toastQuota = S.toastQuota || {};
@@ -206,7 +206,7 @@ function toastQuota(key, limit, windowMs, title, message, kind, noJournal) {
   toast(title, message, kind, noJournal);
 }
 
-/* ---------- navigation ---------- */
+/* ---------- навигация ---------- */
 function setView(name) {
   if (VIEWS.indexOf(name) < 0) name = 'system';
   S.view = name;
@@ -226,7 +226,7 @@ function setView(name) {
   if (name === 'logic') logicEnter(); else logicLeave();
 }
 
-/* ---------- network ---------- */
+/* ---------- сеть ---------- */
 function fetchJSON(url, opts) {
   opts = opts || {};
   var timeoutMs = Number(opts.timeoutMs) || 6000;
@@ -276,8 +276,8 @@ function api(path, params) {
   });
 }
 
-/* The first chip shows the board's USB state (IP5306: charging or full),
- * the Wi-Fi chip shows whether the dashboard still reaches the board. */
+/* Первая плашка показывает состояние USB платы (IP5306: заряд идёт или завершён),
+ * плашка Wi-Fi показывает, по-прежнему ли панель управления связывается с платой. */
 function setConnection(ok, st) {
   var dot = $('chipLinkDot');
   var txt = $('chipLinkText');
@@ -314,7 +314,7 @@ function setConnection(ok, st) {
   if (typeof notifyChips === 'function') notifyChips(st);
 }
 
-/* ---------- polling ---------- */
+/* ---------- опрос ---------- */
 function pollStatus() {
   if (document.hidden || S.statusBusy || S.otaBusy) return;
   S.statusBusy = true;
@@ -326,9 +326,9 @@ function pollStatus() {
   fetchJSON(url, { timeoutMs: 4000 }).then(function (st) {
     S.failures = 0;
     setConnection(true, st);
-    /* The board rebooted (or another board answered): its event ids and the
-     * light counter start from zero again, so the cursors kept by this page
-     * would filter out everything until a manual reload. */
+    /* Плата перезагрузилась (или ответила другая плата): её идентификаторы событий и
+     * счётчик светофора снова начинаются с нуля, поэтому курсоры, которые хранит эта страница,
+     * отфильтровали бы всё до ручного обновления. */
     if (typeof S.prevUptime === 'number' && st.uptime + 2 < S.prevUptime) {
       S.lastEventId = 0;
       S.lastLightSeq = 0;
@@ -346,8 +346,8 @@ function pollStatus() {
       S.uptimeAtLoad = st.uptime;
     }
     if (st.events && st.events.length) {
-      /* On the very first poll (or right after a reboot) the board may return a
-       * backlog; showing that as notifications would flood the screen. */
+      /* При самом первом опросе (или сразу после перезагрузки) плата может вернуть
+       * накопленные события; показ их как уведомлений завалил бы экран. */
       var backlog = !S.lastEventId;
       for (var i = 0; i < st.events.length; i++) {
         var ev = st.events[i];
@@ -382,7 +382,7 @@ function watchConnection() {
 }
 
 /* Голубой глобус в верхнем баре — только у основного интернет-канала
- * (default netif платы: Wi-Fi или PPP-модем). Стоит внутри текста плашки
+ * (сетевой интерфейс платы по умолчанию: Wi-Fi или PPP-модем). Стоит внутри текста плашки
  * сразу правее полосок уровня сигнала. */
 var NET_GLOBE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
   'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +

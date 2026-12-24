@@ -33,7 +33,7 @@ static const char *TAG = "settings";
 
 #define NVS_NS_SETTINGS "settings"
 
-/* Небольшой mutex для одного писателя: записи редки, чтения часты. */
+/* Небольшой мьютекс для одного писателя: записи редки, чтения часты. */
 static SemaphoreHandle_t s_lock;
 static sysdash_wifi_cfg_t s_wifi;
 static sysdash_ntp_cfg_t  s_ntp;
@@ -379,7 +379,7 @@ esp_err_t settings_init(void)
         s_wifi = wifi_sanitize(&wifi);
     } else if (wf_err == ESP_OK &&
                len == sizeof(wifi) - sizeof(((sysdash_wifi_cfg_t *)0)->ap_ip)) {
-        /* Старый blob без поля ap_ip (до 2.19.0): читаем как есть и добиваем
+        /* Старый блоб без поля ap_ip (до 2.19.0): читаем как есть и добиваем
          * адрес точки по умолчанию, чтобы настройки Wi-Fi не сбросились. */
         copy_str(wifi.ap_ip, sizeof(wifi.ap_ip), CFG_AP_IP);
         s_wifi = wifi_sanitize(&wifi);
@@ -450,7 +450,7 @@ esp_err_t settings_init(void)
         }
     } else if (len != 0) {
         /* Старая прошивка хранила журнал на 100 записей; новый формат на 10
-         * записей меньше. Стираем устаревший blob, чтобы он перестал занимать
+         * записей меньше. Стираем устаревший блоб, чтобы он перестал занимать
          * место в NVS на 24 КБ. */
         nvs_erase_key(h, "calls");
         nvs_erase_key(h, "callcnt");

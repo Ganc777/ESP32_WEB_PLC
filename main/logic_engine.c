@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : logic_engine.c
+// Файл    : logic_engine.c
 //--------------------------------------------------------------
 // Движок логики: evaluate_tick, все блоки, persist.
 //==============================================================
@@ -1651,7 +1651,7 @@ static void evaluate_tick(void)
             const int32_t P = (int32_t)((int64_t)e * kp);
 
             /* Интегральная часть (тик = 5 мс, 200 тиков/с). Постоянная времени
-             * = settle_s/5 → I = Σe · Kp / (settle_s·40). */
+             * равна settle_s/5, то есть I = Σe · Kp / (settle_s·40). */
             int64_t I = 0;
             if (settle_s > 0) {
                 b->pid_integral += e;
@@ -2026,7 +2026,7 @@ void logic_engine_init(void)
         const bool gen_ok = nvs_get_u32(h, "gen", &gen) == ESP_OK;
         s_cfg_gen = gen_ok ? gen : 0;
         /* v3.4.19 и раньше: logic_block_t = 140 байт; в 3.4.20 добавлены
-         * str3/str4 (24+24). Старые blob «blk» и обёртки bNNN читаем и
+         * str3/str4 (24+24). Старые блобы «blk» и обёртки bNNN читаем и
          * расширяем на месте, чтобы обновление не стирало схемы. */
         const size_t old_block_size = sizeof(logic_block_t) - sizeof(((logic_block_t *)0)->str3)
                                       - sizeof(((logic_block_t *)0)->str4);
@@ -2051,7 +2051,7 @@ void logic_engine_init(void)
         }
         const bool wire_ok = nvs_get_blob(h, "wires", s_cfg.wires, &wire_len) == ESP_OK &&
                               wire_len == (size_t)nw * sizeof(logic_wire_t);
-        /* Поверх общего blob — отдельные блоки, их обновляют live-правки.
+        /* Поверх общего блоба — отдельные блоки, их обновляют live-правки.
          * В новом формате (есть ключ gen) это обёртки {gen, block}, и берутся
          * только записи текущего поколения. Старый формат (gen нет) — просто
          * logic_block_t в ключах bNNN (совместимость при обновлении прошивки). */

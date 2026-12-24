@@ -1,5 +1,5 @@
-/* sysdash — Keenetic-style dashboard.
- * Light, airy cards on a grey canvas, one blue accent, thin dividers.
+/* sysdash — панель управления в стиле Keenetic.
+ * Лёгкие, воздушные карточки на сером фоне, один синий акцент, тонкие разделители.
  */
 
 :root {
@@ -30,7 +30,7 @@
   --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
 }
 
-/* Explicit dark theme (selected in the UI). */
+/* Явная тёмная тема (выбрана в интерфейсе). */
 :root[data-theme="dark"] {
   --bg: #10151c;
   --surface: #171d26;
@@ -54,7 +54,7 @@
   --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
 }
 
-/* Follow the system: dark only when the OS prefers it and no explicit theme. */
+/* Следовать системе: тёмная — только если ОС предпочитает её и явная тема не выбрана. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --bg: #10151c;
@@ -86,7 +86,7 @@ html, body { height: 100%; }
 
 body {
   margin: 0;
-  padding-top: 60px;   /* room for the fixed top bar */
+  padding-top: 60px;   /* место для фиксированной верхней панели */
   background: var(--bg);
   color: var(--text);
   font: 14px/1.45 var(--sans);
@@ -96,7 +96,7 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-/* ---------- top bar ---------- */
+/* ---------- верхняя панель ---------- */
 .topbar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 50;
   display: flex; align-items: center; gap: 14px;
@@ -122,20 +122,20 @@ a:hover { text-decoration: underline; }
   font-size: 12.5px; color: var(--text-2); white-space: nowrap;
 }
 .chip b { color: var(--text); font-weight: 600; }
-/* Interface glyphs in the status row: the USB plug, the Bluetooth rune and the
- * Wi-Fi arcs make the three chips readable at a glance, without relying on the
- * text alone. */
+/* Значки интерфейса в строке состояния: вилка USB, руна Bluetooth и
+ * дуги Wi-Fi делают три плашки понятными с первого взгляда, без опоры на
+ * один лишь текст. */
 .chip .ico { width: 14px; height: 14px; flex: 0 0 auto; }
-/* Power-off chip: styled like the status chips but behaves like a button. */
+/* Плашка выключения: оформлена как плашки состояния, но работает как кнопка. */
 .chip.power-btn { cursor: pointer; font: inherit; font-size: 12.5px; }
 .chip.power-btn:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
 .chip.mono { font-family: var(--mono); font-size: 12px; }
-/* The three status chips are tinted by state, in the same colour language as the
- * event table: green = fine, orange = attention, red = broken. */
+/* Три плашки состояния окрашиваются по состоянию, в той же цветовой системе, что и
+ * таблица событий: зелёный = норма, оранжевый = внимание, красный = неисправность. */
 .chip.ok { background: rgba(34, 139, 34, .10); border-color: rgba(34, 139, 34, .35); color: #1c6b1c; }
 .chip.warn { background: rgba(217, 134, 0, .10); border-color: rgba(217, 134, 0, .35); color: #8a5600; }
 .chip.bad { background: rgba(190, 24, 60, .09); border-color: rgba(190, 24, 60, .35); color: #9b1330; }
-/* Red flash while the phone is ringing. */
+/* Красное мигание, пока звонит телефон. */
 .chip.call-flash { animation: callflash 1s ease-in-out infinite; }
 @keyframes callflash {
   0%, 100% { background: rgba(190, 24, 60, .09); border-color: rgba(190, 24, 60, .35); color: #9b1330; }
@@ -153,7 +153,7 @@ a:hover { text-decoration: underline; }
   100% { box-shadow: 0 0 0 8px rgba(18, 145, 90, 0); }
 }
 
-/* ---------- layout ---------- */
+/* ---------- раскладка ---------- */
 .layout { display: flex; align-items: flex-start; min-height: calc(100vh - 60px); }
 
 .sidebar {
@@ -217,12 +217,12 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .view { display: none; }
 .view.active { display: block; }
 
-/* ---------- cards ---------- */
+/* ---------- карточки ---------- */
 .grid { display: grid; gap: var(--card-gap); }
 .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(162px, 1fr)); }
 .grid.two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
-/* Exactly two columns even with a single child: auto-fit would stretch the
- * card to the full page width. */
+/* Ровно две колонки даже при одном дочернем элементе: auto-fit растянул бы
+ * карточку на всю ширину страницы. */
 
 
 .grid.three { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
@@ -241,7 +241,7 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
  * отдельными карточками. Внутри сеток его задаёт .grid. */
 .view > * + * { margin-top: var(--card-gap); }
 
-/* Traffic light stays pinned while the lists below scroll. */
+/* Светофор остаётся закреплённым, пока списки ниже прокручиваются. */
 .card.slim { padding: 6px 10px; }
 .card.fill { display: flex; flex-direction: column; min-height: 0; }
 .card.fill > .table-wrap.scroll { flex: 1 1 auto; overflow: auto; min-height: 0; }
@@ -258,8 +258,8 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 
 .kpi { display: flex; flex-direction: column; gap: 4px; }
 .kpi .label { color: var(--text-3); font-size: 11.5px; display: flex; align-items: center; gap: 6px; min-height: 15px; }
-/* One size for every tile, tabular digits and a fixed line box: the number may
- * change without shifting the card or changing its weight. */
+/* Один размер для всех плиток, табличные цифры и фиксированная высота строки: число может
+ * меняться, не сдвигая карточку и не меняя насыщенность шрифта. */
 .kpi .value {
   font-size: 19px; line-height: 22px; height: 22px; font-weight: 600;
   letter-spacing: -.2px; font-variant-numeric: tabular-nums;
@@ -275,10 +275,10 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .bar.warn > span { background: var(--warn); }
 .bar.bad > span { background: var(--danger); }
 
-/* ---------- rows ---------- */
+/* ---------- строки ---------- */
 .rows { display: grid; gap: 3px; }
-/* Flex, not a fixed three-column grid: long values (BSSID, MAC, IPv6) used to
- * overflow the narrow key column and run over the neighbouring text. */
+/* Flex, а не фиксированная сетка из трёх колонок: длинные значения (BSSID, MAC, IPv6) раньше
+ * вылезали за узкую колонку ключей и наезжали на соседний текст. */
 .row {
   display: flex; align-items: center; gap: 10px;
   font-size: 12px; padding-bottom: 3px; border-bottom: 1px solid var(--line);
@@ -299,14 +299,14 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .mini-bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .mini-bar > span { display: block; height: 100%; background: var(--accent); transition: width .45s ease; }
 
-/* A card that fills two columns of a three-column grid (time sync block). */
+/* Карточка, занимающая две колонки сетки из трёх (блок синхронизации времени). */
 .card.span2 { grid-column: 1 / -1; }
 @media (max-width: 1100px) {
   .card.span2 { grid-column: span 1; }
   .rows.two-col { grid-template-columns: 1fr; }
 }
 
-/* ---------- events list ---------- */
+/* ---------- список событий ---------- */
 .event-list { display: grid; gap: 0; align-content: start; }
 .event-list.scroll { overflow: auto; }
 .event-row {
@@ -314,8 +314,8 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
   padding: 3px 8px; border-bottom: 1px solid var(--line);
   border-left: 3px solid transparent; font-size: 12px; min-width: 0;
 }
-/* Colour has to be obvious at a glance: a tinted row plus a saturated left rail
- * reads instantly, while the old 2px transparent border did not. */
+/* Цвет должен бросаться в глаза сразу: тонированная строка плюс насыщенная левая полоса
+ * читаются мгновенно, а старая прозрачная рамка 2px — нет. */
 .event-row.ok { border-left-color: var(--ok); background: rgba(34, 139, 34, .06); }
 .event-row.bad { border-left-color: var(--danger); background: rgba(190, 24, 60, .07); }
 .event-row.warn { border-left-color: var(--warn); background: rgba(217, 134, 0, .08); }
@@ -329,10 +329,10 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .event-row .e-msg { color: var(--text-3); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-empty { color: var(--text-3); font-size: 12px; padding: 6px 2px; }
 
-/* Devices page: the traffic light is pinned to the top of the viewport, the two
- * cards below scroll on the page and each keeps its own internal scrolling. */
+/* Страница устройств: светофор закреплён у верхнего края области просмотра, две
+ * карточки ниже прокручиваются вместе со страницей, и у каждой своя внутренняя прокрутка. */
 #view-bluetooth > .card.slim {
-  position: sticky; top: calc(60px + var(--card-gap)); z-index: 6;   /* below the fixed top bar + gap */
+  position: sticky; top: calc(60px + var(--card-gap)); z-index: 6;   /* ниже фиксированной верхней панели + отступ */
   background: var(--surface);
   box-shadow: 0 6px 16px rgba(15, 25, 40, .10);
 }
@@ -340,7 +340,7 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 /* Системный журнал — та же прокручиваемая область событий, что на «Пультах». */
 #view-system .card.fill { height: 340px; min-height: 168px; overflow: hidden; }
 
-/* ---------- pills & badges ---------- */
+/* ---------- плашки и бейджи ---------- */
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
@@ -351,11 +351,11 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .pill.warn { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
 .pill.bad { color: var(--danger); border-color: transparent; background: var(--danger-soft); }
 .pill.info { color: var(--accent); border-color: transparent; background: var(--accent-soft); }
-/* "не видно" is a soft warning, not an error: a rose tint stays inside the page's
- * muted palette while still reading instantly next to the green "на связи". */
+/* "не видно" — это мягкое предупреждение, а не ошибка: розовый оттенок остаётся в
+ * приглушённой палитре страницы, но всё равно сразу читается рядом с зелёным "на связи". */
 .pill.rose { color: var(--rose); border-color: transparent; background: var(--rose-soft); }
 
-/* ---------- buttons ---------- */
+/* ---------- кнопки ---------- */
 .btn {
   appearance: none; cursor: pointer; font: inherit; font-weight: 500;
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -387,10 +387,10 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
 .toolbar .sep { flex: 1; }
 
-/* ---------- traffic light ---------- */
+/* ---------- светофор ---------- */
 .light { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-/* Horizontal, compact tile: icon, name and status on one line, ~half the height
- * of the old stacked panel. */
+/* Горизонтальная компактная плитка: значок, имя и состояние в одной строке, примерно вдвое ниже
+ * старой панели с вертикальной компоновкой. */
 .light-panel {
   position: relative; overflow: hidden;
   display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
@@ -411,7 +411,7 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .light-panel.flash.stop { background: var(--warn); border-color: var(--warn); box-shadow: 0 8px 24px rgba(217, 134, 0, .35); }
 .light-panel.flash .lt-sub { color: rgba(255, 255, 255, .85); }
 
-/* ---------- table ---------- */
+/* ---------- таблица ---------- */
 .table-wrap { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 thead th {
@@ -441,16 +441,16 @@ tbody tr:hover { background: var(--surface-2); }
 .signal[data-level="1"] i:nth-child(-n+1) { background: var(--danger); }
 .signal[data-level="2"] i:nth-child(-n+2) { background: var(--warn); }
 
-/* Bars + level text, used in the device table and in the pairing dialog. */
+/* Полоски + текст уровня, используются в таблице устройств и в диалоге сопряжения. */
 .signal-wrap { display: inline-flex; align-items: center; gap: 0; }
 .signal-wrap .pct { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
-/* Devices table: a sleeping remote keeps its last RSSI in the link table, so a
- * dash is shown instead — an old number next to "не видно" read as a live
- * measurement. */
+/* Таблица устройств: у спящего пульта в таблице связей остаётся последний RSSI, поэтому
+ * вместо него показывается прочерк — старое число рядом с "не видно" читалось как
+ * актуальное измерение. */
 .rssi-cell { display: inline-flex; align-items: center; }
 .rssi-cell .pct { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
 .rssi-cell .dash { color: var(--text-3); letter-spacing: 1px; }
-/* Secondary line inside a table cell ("было 20 с назад"). */
+/* Второстепенная строка внутри ячейки таблицы ("было 20 с назад"). */
 .cell-note { display: block; margin-top: 2px; font-size: 10.5px; color: var(--text-3); }
 .pick-item .signal-wrap { flex: 0 0 auto; }
 .air-box td .signal-wrap { margin-right: 0; }
@@ -482,7 +482,7 @@ tbody tr:hover { background: var(--surface-2); }
 .note code { font-family: var(--mono); font-size: 11.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 .note.warn { color: var(--danger); border-top-color: var(--danger); }
 
-/* ---------- forms ---------- */
+/* ---------- формы ---------- */
 .field { display: grid; gap: 4px; margin-bottom: 9px; align-content: start; }
 .field label { font-size: 11.5px; color: var(--text-2); font-weight: 500; }
 .field .help { font-size: 11px; color: var(--text-3); }
@@ -506,11 +506,11 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 
-/* The chart card stretches to the height of its row, so the canvas fills it
- * instead of leaving an empty strip under the plot. */
+/* Карточка графика растягивается на высоту своей строки, поэтому холст заполняет её,
+ * а не оставляет пустую полосу под графиком. */
 .card.chart-card { display: flex; flex-direction: column; }
 .card.chart-card canvas.chart { flex: 1 1 auto; height: auto; min-height: 120px; width: 100%; }
-/* ---------- modal ---------- */
+/* ---------- модальное окно ---------- */
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 60;
   background: rgba(15, 25, 40, .45);
@@ -521,8 +521,8 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
   width: min(560px, 100%); max-height: calc(100vh - 60px); overflow: auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 24px 60px rgba(15, 25, 40, .3);
-  /* A flex item defaults to min-width:auto, so wide rows pushed the dialog past
-   * the screen edge and the buttons were clipped. */
+  /* У flex-элемента по умолчанию min-width:auto, поэтому широкие строки выталкивали диалог за
+   * край экрана, а кнопки обрезались. */
   min-width: 0;
   box-sizing: border-box;
 }
@@ -532,20 +532,20 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
   padding: 16px 18px; border-bottom: 1px solid var(--line);
   position: sticky; top: 0; background: var(--surface); z-index: 1;
   cursor: move; user-select: none; -webkit-user-select: none;
-  touch-action: none;   /* dragging with a finger must not scroll the page */
+  touch-action: none;   /* перетаскивание пальцем не должно прокручивать страницу */
 }
 .modal header h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .modal header .addr { font-size: 12px; }
 .modal header .close { margin-left: auto; cursor: pointer; }
-/* minmax(0, 1fr): the single grid column must not grow to the widest child
- * (the air table), otherwise the dialog becomes wider than the screen. */
+/* minmax(0, 1fr): единственная колонка сетки не должна растягиваться по самому широкому дочернему элементу
+ * (таблица эфира), иначе диалог становится шире экрана. */
 .modal .body { padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; min-width: 0; }
 .modal footer { display: flex; gap: 10px; justify-content: flex-end; padding: 14px 18px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--surface); }
 
-/* Phones: the dialog fills the width and every row may wrap, so the pairing
- * button is never pushed out of the screen. */
-/* Phones: the dialog is a bottom sheet pinned to both edges, tables scroll
- * inside their cards and nothing may widen the page. */
+/* Телефоны: диалог занимает всю ширину, и каждая строка может переноситься, поэтому кнопка
+ * сопряжения никогда не выталкивается за пределы экрана. */
+/* Телефоны: диалог — нижняя шторка, прижатая к обоим краям, таблицы прокручиваются
+ * внутри своих карточек, и ничто не должно расширять страницу. */
 @media (max-width: 720px) {
   html, body { overflow-x: clip; }
   .table-wrap { overflow-x: auto; }
@@ -584,7 +584,7 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
   border: 1px dashed var(--line-strong); border-radius: var(--radius-sm);
   padding: 14px; text-align: center; color: var(--text-3); font-size: 12.5px;
 }
-/* Collapsible "everything in the air" view inside the pairing dialog. */
+/* Сворачиваемый вид "всё в эфире" внутри диалога сопряжения. */
 .air-box { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 7px 10px; }
 .air-box > summary { cursor: pointer; font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 8px; list-style: none; }
 .air-box > summary::-webkit-details-marker { display: none; }
@@ -598,9 +598,9 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
 .alert.bad { background: var(--danger-soft); color: var(--danger); }
 .alert.info { background: var(--accent-soft); color: var(--accent); }
 
-/* ---------- toasts ---------- */
-/* The container must never swallow clicks: it spans a screen corner and a stack
- * of notifications used to cover the whole dashboard. */
+/* ---------- всплывающие уведомления ---------- */
+/* Контейнер ни в коем случае не должен перехватывать клики: он занимает угол экрана, а стопка
+ * уведомлений раньше перекрывала всю панель управления. */
 .toasts {
   position: fixed; right: 18px; bottom: 18px; z-index: 80;
   display: grid; gap: 10px; width: min(360px, calc(100vw - 36px));
@@ -617,20 +617,20 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
 .toast .t { font-weight: 600; margin-bottom: 2px; }
 .toast .m { color: var(--text-2); font-size: 12.5px; }
 
-/* ---------- charts ---------- */
+/* ---------- графики ---------- */
 .chart-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
-/* The right-hand label sits above the right-hand scale, so each legend entry
- * points at the axis it belongs to. */
+/* Правая подпись находится над правой шкалой, поэтому каждый пункт легенды
+ * указывает на ту ось, к которой относится. */
 .chart-legend.between { justify-content: space-between; }
 .chart-legend.between span:last-child { text-align: right; }
 .chart-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 canvas.chart { width: 100%; height: 132px; display: block; }
 
-/* ---------- misc ---------- */
+/* ---------- разное ---------- */
 .mono { font-family: var(--mono); }
 .muted { color: var(--text-2); }
 
-/* ---------- logic page ---------- */
+/* ---------- страница логики ---------- */
 .lg-params { display: flex; gap: 10px; flex-wrap: wrap; }
 .lp { display: flex; align-items: center; gap: 6px; }
 .lp .lbl { font-size: 11px; color: var(--text-3); white-space: nowrap; }
@@ -644,7 +644,7 @@ canvas.chart { width: 100%; height: 132px; display: block; }
   background: var(--surface-2); color: var(--text); font-size: 12px;
 }
 
-/* --- logic canvas --- */
+/* --- холст логики --- */
 #logicAddType { width: 150px; max-width: 150px; min-width: 0; flex: 0 0 auto; }
 .lg-left { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; }
 /* Поле радиуса петли разворота R в панели «Логика» (правее полноэкранной). */
@@ -936,21 +936,21 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   #view-logic > .card.lg-main { flex: 0 0 auto; }
   #view-logic .lg-canvas { height: 560px; }
   #view-logic .lg-palette { max-height: 560px; }
-  .brand .sub { display: none; }   /* long subtitle overlaps the chips on a phone */
+  .brand .sub { display: none; }   /* длинный подзаголовок перекрывает плашки на телефоне */
   .brand > div:last-child { min-width: 0; overflow: hidden; }
   .brand .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .light { grid-template-columns: 1fr; }
   .light-panel { min-height: 46px; }
   .learn-row { grid-template-columns: 1fr; }
   .row2 { grid-template-columns: 1fr; }
-  /* The light stays pinned on wide screens only: on a phone it would eat the
-   * screen, so the page just scrolls normally there. */
+  /* Светофор закреплён только на широких экранах: на телефоне он съел бы
+   * весь экран, поэтому там страница просто прокручивается как обычно. */
   #view-bluetooth > .card.slim { position: static; box-shadow: inherit; }
   #view-bluetooth > .card.fill { max-height: none; }
   #view-system .card.fill { max-height: none; }
 }
 
-/* ---------- phone layout: last word, must come after every base rule ------ */
+/* ---------- раскладка для телефона: последнее слово, должно идти после всех базовых правил ------ */
 @media (max-width: 720px) {
   html, body { overflow-x: clip; }
   .table-wrap { overflow-x: auto; }
@@ -983,8 +983,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   .pick-item > .pill { align-self: flex-start; }
 
   .modal .status-line { flex-wrap: wrap; }
-  /* Pills are nowrap by design; a long status line would otherwise force the
-   * whole dialog wider than the phone. */
+  /* Плашки по замыслу не переносятся (nowrap); длинная строка состояния иначе растянула бы
+   * весь диалог шире телефона. */
   .modal .status-line .pill, .modal .toolbar .pill { white-space: normal; }
   .modal .body > * { min-width: 0; }
   .modal .note, .modal .hint-box { overflow-wrap: anywhere; }
@@ -1193,7 +1193,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   .pin-col { display: none; }
 }
 
-/* ---------- scrollbars: только мягкий thumb, без кнопок и рамок ---------- */
+/* ---------- полосы прокрутки: только мягкий ползунок, без кнопок и рамок ---------- */
 :root {
   --scroll-thumb: #c2ccd9;
   --scroll-thumb-hover: #a5b3c5;

@@ -626,7 +626,7 @@
     if (path === '/api/time/sync') { pushEvent('время', 'запрошена синхронизация NTP (демо)'); return resp({ ok: true }); }
     if (path === '/api/time/http') return fail('в демо HTTP-время недоступно');
 
-    /* BLUETOOTH */
+    /* БЛЮТУС */
     if (path === '/api/bt/devices') return resp(buildDevices());
     if (path === '/api/bt/candidates') return resp({ devices: [] });
     if (path === '/api/bt/last') return resp({ at: 0, action: -1, addr: '' });

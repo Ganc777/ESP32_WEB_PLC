@@ -1,4 +1,4 @@
-/* sysdash — the System page: KPI tiles, clock card, charts, hardware cards. */
+/* sysdash — страница «Система»: плитки KPI, карточка часов, графики, карточки оборудования. */
 'use strict';
 
 function syncMinLabel(min) {
@@ -22,7 +22,7 @@ function setMini(barId, value) {
   if (el) el.style.width = clamp(value, 0, 100) + '%';
 }
 
-/* Local wall clock from the board's SNTP time, ticked by the browser. */
+/* Локальные часы по времени SNTP платы; ход часов отсчитывает браузер. */
 function localClock(st) {
   if (!st.time || !st.time.valid) return null;
   var secs = st.time.hms + Math.floor((Date.now() - S.lastPoll) / 1000);
@@ -63,7 +63,7 @@ function renderTimeCard(st) {
       status.className = 'pill ok';
       status.textContent = 'синхронизировано';
     }
-    $('timeLocal').textContent = clock.hms;   /* the zone has its own field */
+    $('timeLocal').textContent = clock.hms;   /* у часового пояса своё отдельное поле */
   } else {
     $('kpiTime').textContent = '—';
     $('kpiTimeHint').textContent = fmtTz(t.tz || 0) + ' · ожидание NTP';
@@ -113,7 +113,7 @@ function renderSystem(st) {
   var psramPct = pct(st.mem.psram.total - st.mem.psram.free, st.mem.psram.total);
   if (st.mem.psram.total > 0) {
     $('kpiPsram').innerHTML = fmtMB(st.mem.psram.free, 2) + '<small> своб.</small>';
-    /* «PSRAM всего» — это доступный heap (ESP32 адресует не более 4 МБ PSRAM,
+    /* «PSRAM всего» — это доступная куча (heap) (ESP32 адресует не более 4 МБ PSRAM,
      * часть занята статикой). Физический объём чипа показываем рядом. */
     $('kpiPsramHint').innerHTML = 'из <b>' + fmtMB(st.mem.psram.total, 2) + '</b> heap' +
       (st.mem.psram.chip ? ' · чип <b>' + fmtMB(st.mem.psram.chip, 0) + '</b>' : '');
@@ -145,8 +145,8 @@ function renderSystem(st) {
   $('cpu1').textContent = st.cpu.cores > 1 ? st.cpu.core[1].toFixed(0) + '%' : '—';
   setMini('cpu1Bar', st.cpu.cores > 1 ? st.cpu.core[1] : 0);
   $('cpuTasks').textContent = st.tasks.total + ' (' + st.tasks.running + ' активных)';
-  /* Temperature lives in the CPU card: there is no power monitor on this board,
-   * so the separate "Питание и температура" section is gone. */
+  /* Температура находится в карточке CPU: на этой плате нет монитора питания,
+   * поэтому отдельного раздела «Питание и температура» больше нет. */
   $('cpuTemp').textContent = st.temp.valid ? st.temp.cpu.toFixed(1) + ' °C' : '—';
 
   $('memTotal').textContent = fmtKB(st.mem.total);
@@ -175,31 +175,31 @@ function renderSystem(st) {
   $('fwReset').textContent = RESET_NAMES[st.reset] || String(st.reset);
   $('fwBoots').textContent = String(st.boots);
 
-  /* Power: the T-Call battery divider, not an INA226. */
+  /* Питание: делитель напряжения батареи T-Call, а не INA226. */
   var pw = st.power || {};
   var ip = st.ip5306 || {};
-  /* The IP5306 has no "battery present" bit: with no cell the BAT pin sits at
-   * the float voltage (~4.2 V) and 0x70.3/0x71.3/0x78 all read the same as a
-   * full cell. So we always show the rail voltage and only report the source
-   * (USB vs battery) from the charge bits. */
+  /* У IP5306 нет бита «батарея присутствует»: без элемента вывод BAT находится
+   * под напряжением подзаряда (~4.2 В), и 0x70.3/0x71.3/0x78 читаются
+   * так же, как у полностью заряженного элемента. Поэтому мы всегда показываем
+   * напряжение шины, а источник (USB или батарея) определяем только по битам заряда. */
   var pwOk = !!pw.valid && Number(pw.mv || 0) > 0;
   $('pwVolt').textContent = pwOk ? (Number(pw.mv) / 1000).toFixed(2) + ' В' : '—';
   $('pwPct').textContent = pwOk ? String(pw.pct) + ' %' : '—';
-  /* IP5306: present = USB (charging OR full), chg = 0x70.3, full = 0x71.3. */
+  /* IP5306: present = USB (заряд идёт ИЛИ завершён), chg = 0x70.3, full = 0x71.3. */
   var ipHex = (ip.ctl0 !== undefined && ip.ctl0 >= 0) ? ('0x' + ('0' + (ip.ctl0 & 255).toString(16).toUpperCase()).slice(-2)) : '—';
   $('pwIp').textContent = ip.present ? ipHex : 'нет';
   $('pwBoost').textContent = ip.boost === 1 ? 'включён' : (ip.boost === 0 ? 'ВЫКЛЮЧЕН' : '—');
   $('pwKeep').textContent = ip.keep === 1 ? 'включён' : (ip.keep === 0 ? 'ВЫКЛЮЧЕН' : '—');
   $('pwBoost').className = 'v' + (ip.boost === 1 ? ' ok' : (ip.boost === 0 ? ' bad' : ''));
   $('pwKeep').className = 'v' + (ip.keep === 1 ? ' ok' : (ip.keep === 0 ? ' bad' : ''));
-  /* Source: USB vs battery. */
+  /* Источник: USB или батарея. */
   var srcEl = $('pwSrc');
-  /* Source: USB presence = charging (0x70.3) OR full (0x71.3). Note ip.present
-   * is "chip found on I2C", not "USB present", so derive usb from chg/full. */
+  /* Источник: USB присутствует = заряд идёт (0x70.3) ИЛИ заряд завершён (0x71.3). Учтите: ip.present
+   * означает «чип найден на I2C», а не «USB подключён», поэтому usb вычисляется из chg/full. */
   var usb = (ip.chg === 1 || ip.full === 1);
   srcEl.textContent = ip.present === 1 ? (usb ? 'USB (внешний)' : 'от АКБ') : '—';
   srcEl.className = 'v' + (usb ? ' ok' : '');
-  /* Charge: charging / finished / none. */
+  /* Заряд: идёт / завершён / отсутствует. */
   var chgEl = $('pwCharge');
   if (ip.chg === 1) {
     chgEl.textContent = 'идёт заряд';
@@ -214,8 +214,8 @@ function renderSystem(st) {
     chgEl.textContent = '—';
     chgEl.className = 'v';
   }
-  /* Low charge is the bad case here, so the KPI setBar() thresholds (high =
-   * bad) do not fit: width and colours are set explicitly. */
+  /* Здесь плохой случай — низкий заряд, поэтому пороги KPI-функции setBar()
+   * (высокое значение = плохо) не подходят: ширину и цвета задаём явно. */
   var pwBar = $('pwBar');
   if (pwBar && pwBar.firstElementChild) {
     var pctValue = pwOk ? clamp(Number(pw.pct), 0, 100) : 0;
@@ -234,7 +234,7 @@ function renderWifiChip(w) {
   var dot = $('chipWifiDot');
   if (!chip || !txt) return;
   if (w.connected) {
-    /* Signal bars next to the level, exactly like the BLE device table; значение
+    /* Полоски сигнала рядом с уровнем, точно как в таблице устройств BLE; значение
      * в дБм убрано из бара — достаточно уровня делениями (оно в подсказке). */
     var level = rssiLevel(w.rssi);
     txt.innerHTML = esc(w.ssid || 'Wi-Fi') + ' · ' +
@@ -274,7 +274,7 @@ function renderWifiCard(w) {
   }
 }
 
-/* ---------- history & charts ---------- */
+/* ---------- история и графики ---------- */
 function pushSample(st) {
   S.history.push({
     t: Date.now(),
@@ -371,8 +371,8 @@ function drawCharts() {
   drawTempChart();
 }
 
-/* Temperature and CPU load share one canvas: °C on the left axis, % on the
- * right. Two separate charts made the page taller without adding information. */
+/* Температура и нагрузка CPU делят один холст: °C на левой оси, % на
+ * правой. Два отдельных графика делали страницу выше, не добавляя информации. */
 function drawTempChart() {
   var canvas = $('chartTemp');
   if (!canvas) return;
@@ -409,21 +409,21 @@ function drawTempChart() {
     return out;
   }
 
-  /* CPU load first, so the temperature line stays on top. */
+  /* Сначала нагрузка CPU, чтобы линия температуры оставалась сверху. */
   drawSeries(ctx, series('cpu'), mapX, mapPct, 'rgba(10,103,194,.95)', 'rgba(10,103,194,.13)', w, h, pad);
   drawSeries(ctx, series('temp'), mapX, mapTemp, 'rgba(217,134,0,1)', 'rgba(217,134,0,.12)', w, h, pad);
 
   ctx.font = '10px ' + cssVar('--mono', 'monospace');
   ctx.textBaseline = 'middle';
 
-  /* Left: temperature, °C — same colour as its line. */
+  /* Слева: температура, °C — того же цвета, что и её линия. */
   ctx.fillStyle = 'rgba(217,134,0,.95)';
   ctx.textAlign = 'right';
   for (var r = 0; r <= 4; r++) {
     ctx.fillText(Math.round(hi - (hi - lo) * r / 4) + '°', pad.l - 6, pad.t + plotH * r / 4);
   }
 
-  /* Right: the same vertical space read as percent. */
+  /* Справа: то же вертикальное пространство, но в процентах. */
   ctx.fillStyle = 'rgba(10,103,194,.85)';
   ctx.textAlign = 'left';
   for (var q = 0; q <= 4; q++) {

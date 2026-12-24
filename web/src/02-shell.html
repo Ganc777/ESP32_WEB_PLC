@@ -52,7 +52,7 @@
   </aside>
 
   <main>
-    <!-- ======================= SYSTEM ======================= -->
+    <!-- ======================= СИСТЕМА ======================= -->
     <section class="view active" id="view-system">
       <div class="grid kpis">
         <div class="card kpi">
@@ -91,8 +91,8 @@
         </div>
       </div>
 
-      <!-- One grid for the whole page: every card has the same width and the
-           rows fill left to right, top to bottom. -->
+      <!-- Одна сетка для всей страницы: все карточки одинаковой ширины, а
+           строки заполняются слева направо и сверху вниз. -->
       <div class="grid three">
         <div class="card chart-card">
           <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4a2 2 0 0 1 2 2v10a4 4 0 1 1-4 0V6a2 2 0 0 1 2-2z"/><path d="M14 9v6"/></svg>Температура и загрузка CPU</h2>
@@ -458,7 +458,7 @@
       </div>
     </section>
 
-    <!-- ======================= BLUETOOTH ======================= -->
+    <!-- ======================= БЛЮТУС ======================= -->
     <section class="view" id="view-bluetooth">
       <div class="card slim">
         <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8" y="3" width="8" height="18" rx="2"/><circle cx="12" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="16" r="1.6"/></svg>Светофор<span class="spacer"></span><span class="faint" id="lightHint" style="text-transform:none;letter-spacing:0;font-weight:400">вспышка 0,2 с</span></h2>
@@ -538,7 +538,7 @@
       </div>
     </section>
 
-    <!-- ======================= SIM ======================= -->
+    <!-- ======================= SIM-МОДУЛЬ ======================= -->
     <section class="view" id="view-sim">
       <div class="grid kpis">
         <div class="card kpi">
@@ -769,7 +769,7 @@
       </div>
     </section>
 
-    <!-- ======================= GPIO ======================= -->
+    <!-- ======================= ПИНЫ GPIO ======================= -->
     <section class="view" id="view-gpio">
       <div class="card">
         <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v4M16 4v4M8 16v4M16 16v4M4 8h4M16 8h4M4 16h4M16 16h4"/></svg>Пины платы<span class="spacer"></span><span class="pill" id="gpioPill">опрос…</span>
@@ -790,7 +790,7 @@
           которые нельзя вести (только вход).</div>
       </div>
     </section>
-    <!-- ======================= LOGIC ======================= -->
+    <!-- ======================= ЛОГИКА ======================= -->
     <section class="view" id="view-logic">
       <div class="card slim">
         <h2 title="Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс."><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="7" height="5" rx="1"/><rect x="14" y="14" width="7" height="5" rx="1"/><path d="M10 7.5h4M7.5 10v4M7.5 14h6.5"/></svg>Логика
@@ -838,11 +838,11 @@
         <div class="lg-params" id="logicEditBody"></div>
       </div>
     </section>
-    <!-- ======================= SETTINGS (moved to SYSTEM) ======================= -->
+    <!-- ======================= НАСТРОЙКИ (перенесены в СИСТЕМУ) ======================= -->
   </main>
 </div>
 
-<!-- ======================= ADD / PAIR / LEARN ======================= -->
+<!-- ======================= ДОБАВЛЕНИЕ / СОПРЯЖЕНИЕ / ОБУЧЕНИЕ ======================= -->
 <div class="modal-backdrop" id="modal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
     <header>
@@ -856,7 +856,7 @@
       </button>
     </header>
     <div class="body">
-      <!-- step 1: pick -->
+      <!-- шаг 1: выбор -->
       <div id="stepPick">
         <div class="status-line" style="margin-bottom:8px">
           <span class="pill warn" id="pickScanState">сканирую постоянно</span>
@@ -867,14 +867,14 @@
         <div class="note" id="pickNote">В списке все устройства в эфире. Те, что принимают подключение, можно сопрячь сразу; для остальных включите режим сопряжения. Отсортировано по уровню сигнала.</div>
       </div>
 
-      <!-- step 2: pairing progress -->
+      <!-- шаг 2: ход сопряжения -->
       <div id="stepPair" class="hidden">
         <div class="status-line" id="pairLine"><span class="spinner"></span><span id="pairText">Сопряжение…</span></div>
         <div class="alert bad hidden" id="pairError"></div>
         <div class="note">Плата подключается и выполняет сопряжение (bond). На устройстве подтверждение обычно не требуется.</div>
       </div>
 
-      <!-- step 3: learn commands -->
+      <!-- шаг 3: обучение командам -->
       <div id="stepLearn" class="hidden">
         <div class="alert ok" id="pairOk">Сопряжение выполнено — устройство запомнено.</div>
         <div class="status-line" style="margin-bottom:8px">

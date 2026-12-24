@@ -1,4 +1,4 @@
-/* sysdash — wiring and the boot sequence. */
+/* sysdash — привязка обработчиков и последовательность загрузки. */
 'use strict';
 
 function bindUI() {
@@ -120,15 +120,15 @@ function bindUI() {
     });
   }
 
-  /* clock ticks once a second between polls */
+  /* часы тикают раз в секунду между опросами */
   setInterval(function () {
     if (!S.status) return;
     var clock = localClock(S.status);
     var chip = $('clock');
     if (chip) {
       chip.textContent = clock ? clock.hms : '--:--:--';
-      /* Green when the board has a valid NTP time, orange when it does not: the
-       * same colour language as the event table. */
+      /* Зелёный, когда у платы есть корректное время NTP, оранжевый, когда нет:
+       * та же цветовая логика, что и в таблице событий. */
       var valid = !!(S.status.time && S.status.time.valid);
       chip.className = 'chip mono ' + (valid ? 'ok' : 'warn');
     }
@@ -143,7 +143,7 @@ function boot() {
   initModalDrag();
   var hash = (location.hash || '').replace('#', '');
   if (hash === 'add') {
-    /* Deep link for support and screenshots: opens the "add remote" dialog. */
+    /* Глубокая ссылка для поддержки и скриншотов: открывает диалог «Добавить устройство». */
     setView('bluetooth');
     setTimeout(openAddDialog, 300);
   } else if (hash === 'bt' || hash === 'bluetooth') {
@@ -153,7 +153,7 @@ function boot() {
      * своей странице (раньше сбрасывало на «Систему»). */
     setView(hash);
   } else {
-    setView('system');   /* also loads the settings cards on the System page */
+    setView('system');   /* также загружает карточки настроек на странице «Система» */
   }
 
   pollAll();
@@ -192,8 +192,8 @@ function boot() {
   });
 }
 
-/* Drag the dialog by its header. Works with a mouse and with a finger; the
- * panel is kept inside the viewport so it cannot be thrown off-screen. */
+/* Перетаскивание диалога за заголовок. Работает мышью и пальцем;
+ * панель удерживается внутри области просмотра, чтобы её нельзя было выбросить за экран. */
 function initModalDrag() {
   var panel = document.querySelector('#modal .modal');
   var handle = panel && panel.querySelector('header');
@@ -205,7 +205,7 @@ function initModalDrag() {
   var baseLeft = 0, baseTop = 0, baseW = 0, baseH = 0;
 
   handle.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('button')) return;   /* do not steal the close button */
+    if (e.target.closest('button')) return;   /* не перехватываем кнопку закрытия */
     var r = panel.getBoundingClientRect();
     active = true;
     pointerId = e.pointerId;
@@ -240,7 +240,7 @@ function initModalDrag() {
   handle.addEventListener('pointerup', stop);
   handle.addEventListener('pointercancel', stop);
 
-  /* A rotated phone or a resized window would leave the panel off-screen. */
+  /* После поворота телефона или изменения размера окна панель могла бы оказаться за пределами экрана. */
   window.addEventListener('resize', function () { panel.style.transform = ''; });
   window.addEventListener('hashchange', function () { panel.style.transform = ''; });
 }

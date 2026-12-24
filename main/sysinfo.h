@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : sysinfo.h
+// Файл    : sysinfo.h
 //--------------------------------------------------------------
 // Структуры телеметрии (sys_info_t).
 //==============================================================
@@ -62,7 +62,7 @@ typedef struct {
     char     wifi_ssid[33];
     char     wifi_ip[16];
 
-    /* Bluetooth */
+    /* Состояние Bluetooth */
     uint8_t  bt_state;
     uint8_t  bt_links;
     uint8_t  bt_subs;

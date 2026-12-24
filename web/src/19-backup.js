@@ -6,7 +6,7 @@
  *   bkWifi  — Сеть WiFi
  *   bkTg    — Телеграм
  *   bkEm    — Почта
- *   bkMq    — MQTT
+ *   bkMq    — MQTT (брокер)
  *   bkLogic — Логическая программа
  *   bkDevs  — Пульты (регистрации)
  *   bkMisc  — Прочие настройки (NTP, APN, GPRS, время, ссылки, R, входы, пороги)

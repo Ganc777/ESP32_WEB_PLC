@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : web_server.c
+// Файл    : web_server.c
 //--------------------------------------------------------------
 // HTTP-роутер: раздаёт встроенную gzip-страницу и реализует JSON API
 // (телеметрия, модем, логика, настройки, время, Bluetooth, события).
@@ -155,7 +155,7 @@ static int read_body(httpd_req_t *req, char *buf, size_t buf_size)
 
 /* Строка параметров для POST-обработчиков, принимающих оба стиля: страница шлёт
  * "?ip=…&gw=…" в query, form-запросы несут те же пары в теле.
- * Чтение только одного из них делало каждое сохранение со страницы тихим no-op. */
+ * Чтение только одного из них делало каждое сохранение со страницы тихим бездействием (no-op). */
 static void request_params(httpd_req_t *req, char *dst, size_t dst_size)
 {
     dst[0] = '\0';
@@ -168,9 +168,9 @@ static void request_params(httpd_req_t *req, char *dst, size_t dst_size)
     }
 }
 
-/* ---- watchdog запросов --------------------------------------------------- */
+/* ---- сторожевой таймер запросов --------------------------------------------------- */
 /* Зависшая отправка (Wi-Fi, задавленный радио) навсегда блокирует обработчик.
- * По этой метке времени watchdog-задача замечает проблему и перезагружает плату,
+ * По этой метке времени задача сторожевого таймера замечает проблему и перезагружает плату,
  * вместо того чтобы оставлять её недоступной на дни. */
 static volatile int64_t s_req_busy_us;
 
@@ -208,7 +208,7 @@ static void send_json(httpd_req_t *req, const char *body, size_t len)
 
 /* Добавляет результат одного snprintf и удерживает `used` внутри буфера. Без
  * этой защиты усечённый элемент делал `used` больше буфера, и следующий вызов
- * получал отрицательный размер (underflow size_t), портя память, пока
+ * получал отрицательный размер (переполнение size_t), портя память, пока
  * HTTP-сервер не падал с cache/MMU fault. */
 static size_t json_append(size_t used, int n, size_t cap)
 {
@@ -291,7 +291,7 @@ static const char *primary_net_name(void)
     return net_health_active_name();
 }
 
-/* ---- /api/status -------------------------------------------------------- */
+/* ---- /api/status: состояние --------------------------------------------- */
 static esp_err_t status_get(httpd_req_t *req)
 {
     web_request_begin();
@@ -426,7 +426,7 @@ static esp_err_t history_get(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* ---- /api/wifi --------------------------------------------------------- */
+/* ---- /api/wifi: настройки Wi-Fi ----------------------------------------- */
 static esp_err_t wifi_get(httpd_req_t *req)
 {
     wifi_stats_t w;
@@ -938,7 +938,7 @@ static esp_err_t settings_reset_post(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* ---- /api/time ---------------------------------------------------------- */
+/* ---- /api/time: часы ---------------------------------------------------- */
 static esp_err_t time_get(httpd_req_t *req)
 {
     time_state_t t;
@@ -1374,7 +1374,7 @@ static esp_err_t bt_candidates_get(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* /api/bt/pair?addr=.. — connect + SMP-спаривание (bond). */
+/* /api/bt/pair?addr=.. — подключение + SMP-спаривание (bond). */
 static esp_err_t bt_pair_post(httpd_req_t *req)
 {
     char addr[18] = {0};
@@ -1580,7 +1580,7 @@ static esp_err_t bt_seen_get(httpd_req_t *req)
     send_json(req, body, used);
     return ESP_OK;
 }
-/* /api/bt/diag — состояние security manager и хранилища пар. */
+/* /api/bt/diag — состояние менеджера безопасности (security manager) и хранилища пар. */
 static esp_err_t bt_diag_get(httpd_req_t *req)
 {
     char text[256];
@@ -1597,8 +1597,8 @@ static esp_err_t bt_diag_get(httpd_req_t *req)
 }
 /* /api/bt/last — последние принятые уведомления (сырые коды кнопок).
  * Статическое хранилище намеренно: этот endpoint опрашивается несколько раз в
- * секунду во время записи кода, и heap churn там истощал аллокатор внутренней
- * RAM. */
+ * секунду во время записи кода, и перерасход кучи (heap churn) там истощал аллокатор внутренней
+ * оперативной памяти. */
 static esp_err_t bt_last_get(httpd_req_t *req)
 {
     EXT_RAM_BSS_ATTR static last_payload_t items[16];
@@ -1702,7 +1702,7 @@ static void utf8_copy_bounded(char *dst, size_t dst_size, const char *src)
 
 /* /api/events/add — добавить в журнал событие, показанное пользователю как
  * всплывающее сообщение (toast) веб-интерфейса:
- *   {"kind":"ok|warn|bad","title":"...","message":"..."}.
+ *   пример JSON: {"kind":"ok|warn|bad","title":"...","message":"..."}.
  * Запись ложится в общее кольцо /api/events, поэтому её видят обе копии
  * журнала (страницы «Система» и «Пульты») и другие клиенты. */
 static esp_err_t events_add_post(httpd_req_t *req)
@@ -1774,7 +1774,7 @@ static void reboot_task(void *arg)
 static void power_off_task(void *arg)
 {
     (void)arg;
-    /* Даём HTTP-ответу первым покинуть socket. */
+    /* Даём HTTP-ответу первым покинуть сокет. */
     vTaskDelay(pdMS_TO_TICKS(700));
     modem_power_cut();      /* питание модема выключено: снижаем нагрузку */
     ip5306_power_off();     /* SYS_CTL0 0x35: boost keep-on выключен */
@@ -1813,7 +1813,7 @@ static esp_err_t reboot_post(httpd_req_t *req)
                  keep_state ? "команда перезагрузки (шаг сохранён)" :
                               "команда перезагрузки (выходы в GND)", 0);
     /* esp_restart() разматывает завершение подсистем — 2 КиБ давало
-     * stack overflow в задаче reboot (паника при перезагрузке). */
+     * переполнение стека в задаче reboot (паника при перезагрузке). */
     /* Парковка логики/перевод выходов в GND и перезапуск — в задаче после
      * отправки ответа; keep_state=true сохранит шаг в RTC для продолжения. */
     xTaskCreate(reboot_task, "reboot", 4096, (void *)(uintptr_t)(keep_state ? 1 : 0), 5, NULL);
@@ -2431,7 +2431,7 @@ static esp_err_t modem_ussd_post(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* ---- /api/settings/apn -------------------------------------------------- */
+/* ---- /api/settings/apn: параметры APN ---------------------------------- */
 static esp_err_t settings_apn_get(httpd_req_t *req)
 {
     sysdash_apn_cfg_t apn, def;
@@ -2475,7 +2475,7 @@ static esp_err_t settings_apn_post(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* ---- /api/settings/inputs ----------------------------------------------- */
+/* ---- /api/settings/inputs: входы ---------------------------------------- */
 static esp_err_t settings_inputs_get(httpd_req_t *req)
 {
     sysdash_inputs_t in;
@@ -2614,7 +2614,7 @@ static esp_err_t gpio_in_post(httpd_req_t *req)
     }
     return ESP_OK;
 }
-/* ---- /api/logic ---------------------------------------------------------- */
+/* ---- /api/logic: логика ------------------------------------------------- */
 static int json_int(const cJSON *obj, const char *key, int def)
 {
     const cJSON *it = cJSON_GetObjectItem(obj, key);
@@ -2825,7 +2825,7 @@ static esp_err_t logic_post(httpd_req_t *req)
 }
 
 /* Живая правка блоков на остановленной/запущенной программе:
- * {"blocks":[{id,type,x,y,a,b,c,d,e,name,s1,s2}, ...]}.
+ * пример JSON: {"blocks":[{id,type,x,y,a,b,c,d,e,name,s1,s2}, ...]}.
  * Применяется на месте и пишется в NVS без сброса состояния блоков и без
  * перенастройки GPIO; тип, пин и подтяжку менять нельзя (400). Сначала
  * проверяется весь пакет, затем он применяется — частичного применения нет. */

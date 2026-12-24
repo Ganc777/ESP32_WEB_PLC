@@ -1,9 +1,9 @@
 /*
- * tcalldash — GPIO bench: drive and read the header pins from the browser.
+ * tcalldash — стенд GPIO: управление выводами разъёма и чтение их из браузера.
  *
- * The page shows the board photo with a switch on each side and a table of the
- * pins that matter for the modem/power diagnosis. Nothing is configured until
- * the user flips a switch, so the feature cannot disturb the boot sequence.
+ * Страница показывает фото платы с переключателем на каждом контакте и таблицу
+ * пинов, важных для диагностики модема/питания. Ничего не настраивается, пока
+ * пользователь не переключит тумблер, поэтому функция не мешает загрузке.
  */
 #pragma once
 
@@ -16,25 +16,25 @@
 
 typedef struct {
     uint8_t pin;
-    uint8_t mode;      /* 0 = input, 1 = output */
-    uint8_t level;     /* driven level (output) or read level (input) */
-    uint8_t output_ok; /* false for input-only pins */
+    uint8_t mode;      /* 0 = вход, 1 = выход */
+    uint8_t level;     /* выдаваемый уровень (выход) или читаемый уровень (вход) */
+    uint8_t output_ok; /* false для выводов «только вход» */
     char name[24];
     char note[64];
 } gpio_test_info_t;
 
 void gpio_test_init(void);
 
-/* Snapshot for the API; returns the number of rows. */
+/* Снимок для API; возвращает число строк. */
 int gpio_test_snapshot(gpio_test_info_t *out, int max);
 
-/* Configures the pin as an output and drives it. Refuses input-only pins. */
+/* Настраивает вывод как выход и задаёт уровень. Отказывается от выводов «только вход». */
 esp_err_t gpio_test_set(int pin, int level);
 
-/* Low pulse of `ms`, then high (the PWRKEY/KEY shape). */
+/* Низкий импульс на `ms`, затем высокий (форма PWRKEY/KEY). */
 esp_err_t gpio_test_pulse(int pin, int ms);
 
-/* Back to a high-impedance input with a pull-up. */
+/* Назад в высокоимпедансный вход с подтяжкой вверх. */
 esp_err_t gpio_test_input(int pin);
 
 int gpio_test_level(int pin);

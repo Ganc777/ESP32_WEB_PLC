@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : modem_sim800.c
+// Файл    : modem_sim800.c
 //--------------------------------------------------------------
 // Драйвер SIM800L: одна задача владеет UART и выполняет очередь
 // задач (питание, SMS, звонки, USSD, GPRS, HTTP), в простое опрашивает
@@ -380,7 +380,7 @@ static void at_log(uint8_t dir, const char *line)
     unlock();
 }
 
-/* ------------------------------------------------------------------- UART */
+/* --------------------------------------------------- Последовательный порт UART */
 static int rx_char(uint32_t timeout_ms)
 {
     if (s_rx_pos < s_rx_len) {
@@ -511,7 +511,7 @@ static void at_write(const char *s)
     uart_write_bytes(MODEM_UART, s, strlen(s));
 }
 
-/* Binary writes for SMS payload / Ctrl-Z and other non-string AT data. */
+/* Двоичная запись для полезной нагрузки SMS / Ctrl-Z и других нестроковых AT-данных. */
 static void modem_uart_write_raw(const uint8_t *data, size_t len)
 {
     if (!s_uart_ready || !data || len == 0) {
@@ -735,10 +735,10 @@ static bool at_ok(const char *cmd, uint32_t timeout_ms)
     return at_cmd(cmd, resp, sizeof(resp), timeout_ms) == 0;
 }
 
-/* ---- CMUX activation -----------------------------------------------------
- * Called once after a successful raw-AT handshake (before any further AT use).
- * Sends AT+CMUX=0, then opens DLCI0 (control), DLCI1 (AT) and DLCI2 (PPP).
- * From this point all AT traffic is routed through cmux_at_read/write().
+/* ---- Активация CMUX ------------------------------------------------------
+ * Вызывается один раз после успешного рукопожатия по сырому AT (до любого дальнейшего AT).
+ * Отправляет AT+CMUX=0, затем открывает DLCI0 (управление), DLCI1 (AT) и DLCI2 (PPP).
+ * С этого момента весь AT-трафик идёт через cmux_at_read/write().
  */
 static bool modem_cmux_enter(void)
 {
@@ -831,7 +831,7 @@ static bool resp_int(const char *resp, const char *prefix, int *out)
 }
 
 /* Некоторые прошивки SIM800 отвечают голым числом в отдельной строке вместо
- * "TAG: value" (IMEI, ICCID). */
+ * формата "TAG: value" (IMEI, ICCID). */
 static bool resp_digits(const char *resp, size_t min_len, char *out, size_t cap)
 {
     const char *p = resp;
@@ -887,7 +887,7 @@ static int split_fields(const char *line, char fields[][64], int max)
     return n;
 }
 
-/* ------------------------------------------------------------- UCS2/UTF8 */
+/* ----------------------------------------------------- Преобразование UCS2/UTF8 */
 static int hex_nibble(char c)
 {
     if (c >= '0' && c <= '9') return c - '0';
@@ -1034,7 +1034,7 @@ static int sms_parse(const char *resp)
             continue;
         }
 
-        /* +CMGL: 1,"REC UNREAD","+7900…",,"24/12/02,15:03:11" */
+        /* Пример ответа +CMGL: 1,"REC UNREAD","+7900…",,"24/12/02,15:03:11" */
         char fields[8][64];
         const int nf = split_fields(line, fields, 8);
         if (nf < 3) {
@@ -1073,7 +1073,7 @@ static int sms_parse(const char *resp)
 
 /* ------------------------------------------------------ управление питанием */
 static void uart_apply_pins(int tx, int rx);
-/* Питание T-Call V1.4 (схема LilyGO, hardware design SIM800):
+/* Питание T-Call V1.4 (схема LilyGO, аппаратная реализация SIM800):
  *   GPIO23 = EN регулятора модема 4.4 В, **HIGH = питание включено**;
  *   GPIO4  = PWRKEY, активный низкий: низ >1 с переключает модуль вкл/выкл;
  *   GPIO5  = RST, активный низкий; на части плат V1.4 R114 не установлен,
@@ -1159,7 +1159,7 @@ static bool modem_quick_ping(void)
 }
 
 /* PWRKEY — переключатель: импульс низкого >1 с выключает работающий модуль
- * и включает выключенный (hardware design SIM800: держать низким минимум 1 с,
+ * и включает выключенный (аппаратная реализация SIM800: держать низким минимум 1 с,
  * затем отпустить). */
 static void modem_pwrkey_pulse(void)
 {
@@ -1371,10 +1371,10 @@ static bool power_on_sequence(bool allow_pulse)
         set_state(MODEM_OFF);
         return false;
     }
-    /* Быстрый AT не прошёл. Обычный reboot ESP32 не снимает питание SIM800:
+    /* Быстрый AT не прошёл. Обычная перезагрузка ESP32 не снимает питание SIM800:
      * модуль остаётся в CMUX-режиме и молчит на прямой AT. Раньше здесь
      * запускались полный рукопожатный перебор (2 линии × 4 скорости × 3×1.5 с)
-     * и sweep скоростей — из-за этого плашка висела «включение» до двух минут,
+     * и перебор скоростей — из-за этого плашка висела «включение» до двух минут,
      * хотя модуль уже был готов. Сразу делаем один детерминированный цикл
      * питания: ~8 с до повторного AT вместо 40–90 с. */
     if (rx_float_level() == 1) {
@@ -1496,7 +1496,7 @@ static const char *reg_text(int stat)
 
 static void creg_update(const char *resp, bool gprs)
 {
-    /* +CREG: 0,1,"1A2B","1234"  (n,stat[,lac,ci]) */
+    /* Пример ответа +CREG: 0,1,"1A2B","1234"  (n,stat[,lac,ci]) */
     char line[96];
     if (!resp_line(resp, gprs ? "+CGREG:" : "+CREG:", line, sizeof(line))) {
         return;
@@ -1559,7 +1559,7 @@ static void probe_operator(void)
     if (at_cmd("AT+COPS?", resp, sizeof(resp), AT_TIMEOUT_MS) != 0) {
         return;
     }
-    /* +COPS: 0,0,"MTS RUS",2 */
+    /* Пример ответа +COPS: 0,0,"MTS RUS",2 */
     char line[96];
     if (!resp_line(resp, "+COPS:", line, sizeof(line))) {
         return;
@@ -1604,7 +1604,7 @@ static void probe_call_state(void)
         call_set(MODEM_CALL_ENDED, "завершён", NULL);
         return;
     }
-    /* +CLCC: <id>,<dir>,<stat>,<mode>,<mpty>,<number>,<type>[,<alpha>];
+    /* Пример ответа +CLCC: <id>,<dir>,<stat>,<mode>,<mpty>,<number>,<type>[,<alpha>];
      * stat 0 — вызов активен (собеседник ответил). Исходящий звонок SIM800
      * сам «разговор» не сообщает, поэтому ловим ответ здесь. */
     char line[96];
@@ -1722,7 +1722,7 @@ static void probe_identity(void)
     update_state_from_net();
 }
 
-/* --------------------------------------------------------------- GPRS/HTTP */
+/* --------------------------------------------------------------- GPRS и HTTP */
 static void gprs_set(modem_gprs_state_t st, const char *text)
 {
     lock();
@@ -1731,7 +1731,7 @@ static void gprs_set(modem_gprs_state_t st, const char *text)
     unlock();
 }
 
-/* ------------------------------------------- PPPoS over CMUX (после ATD*99) */
+/* ------------------------------------------- PPPoS поверх CMUX (после ATD*99) */
 
 static esp_err_t ppp_transmit(void *h, void *buffer, size_t len)
 {
@@ -1743,7 +1743,7 @@ static esp_err_t ppp_transmit(void *h, void *buffer, size_t len)
     return ESP_OK;
 }
 
-/* PPP payload (DLCI1 после ATD*99) from the CMUX RX task -> lwIP PPPoS input. */
+/* Полезная нагрузка PPP (DLCI1 после ATD*99) из задачи RX CMUX -> вход PPPoS в lwIP. */
 static void ppp_input_cb(const uint8_t *data, size_t len)
 {
     if (s_ppp_netif && data && len) {
@@ -1775,8 +1775,8 @@ static bool wifi_has_ip(void)
     return ip.ip.addr != 0;
 }
 
-/* lwIP stores DNS servers globally: IPCP of PPP overwrites WiFi DHCP DNS.
- * Save WiFi DNS before dial, restore it after GOT_IP while WiFi is alive. */
+/* lwIP хранит DNS-серверы глобально: IPCP в PPP перезаписывает DNS от Wi-Fi DHCP.
+ * Сохраняем DNS Wi-Fi перед дозвоном, восстанавливаем после GOT_IP, пока Wi-Fi жив. */
 static void ppp_capture_wifi_dns(void)
 {
     if (!wifi_has_ip()) {
@@ -1870,10 +1870,10 @@ static volatile bool s_ppp_got_ip_pending;
 static volatile bool s_ppp_lost_pending;
 static volatile uint32_t s_ppp_got_ip_addr;
 
-/* The IP_EVENT handler runs in the default event task (sys_evt) with a small
- * stack. Only remember the event here; all heavy work (esp_netif/DNS/AT/logs)
- * is done from modem_task via ppp_event_service(). This avoids stack overflow
- * of sys_evt on PPP reconnect. */
+/* Обработчик IP_EVENT выполняется в стандартной задаче событий (sys_evt) с небольшим
+ * стеком. Здесь только запоминаем событие; вся тяжёлая работа (esp_netif/DNS/AT/логи)
+ * выполняется из modem_task через ppp_event_service(). Это избегает переполнения
+ * стека sys_evt при переподключении PPP. */
 static void ppp_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
@@ -1891,7 +1891,7 @@ static void ppp_event_handler(void *arg, esp_event_base_t base, int32_t id, void
     }
 }
 
-/* Runs in modem_task context (stack 8192). */
+/* Выполняется в контексте modem_task (стек 8192). */
 static void ppp_event_service(void)
 {
     if (s_ppp_lost_pending) {
@@ -2211,7 +2211,7 @@ static void call_set(modem_call_state_t st, const char *text, const char *number
     /* Входящий звонок: решение логики принимаем ПОСЛЕ unlock(). Вызывать
      * logic_call_incoming() под modem-lock нельзя — движок логики под своим
      * мьютексом опрашивает модем (modem_is_* / modem_call_state), и встречные
-     * захваты дают ABBA-deadlock (плата перестаёт отвечать на HTTP). */
+     * захваты дают взаимную блокировку ABBA (ABBA-deadlock, плата перестаёт отвечать на HTTP). */
     if (logic_incoming) {
         int action = -1;
         uint32_t dur = 0;
@@ -2337,7 +2337,7 @@ static void job_sms_list(void)
         /* Счётчики занятости памяти для страницы. */
         char cnt[96];
         if (at_cmd("AT+CPMS?", cnt, sizeof(cnt), AT_TIMEOUT_MS) == 0) {
-            /* +CPMS: "SM",3,20,"SM",3,20,"SM",3,20 */
+            /* Пример ответа +CPMS: "SM",3,20,"SM",3,20,"SM",3,20 */
             char line[96];
             if (resp_line(cnt, "+CPMS:", line, sizeof(line))) {
                 char f[8][64];
@@ -2383,7 +2383,7 @@ static void job_sms_send(const char *to, const char *text)
 
     if (ucs2) {
         at_ok("AT+CSCS=\"UCS2\"", AT_TIMEOUT_MS);
-        /* Data Coding Scheme текстового режима: 8 = UCS2, иначе модуль пытается
+        /* Схема кодировки данных (Data Coding Scheme) текстового режима: 8 = UCS2, иначе модуль пытается
          * упаковать UCS2 hex в 7-битный GSM и отвечает ERROR. */
         at_ok("AT+CSMP=17,167,0,8", AT_TIMEOUT_MS);
     } else {
@@ -2504,7 +2504,7 @@ static void handle_job(const modem_job_t *job)
         set_powered(false);
         set_state(MODEM_OFF);
         /* Модуль вот-вот потеряет PDP-контекст: сбрасываем устаревшее состояние
-         * GPRS, чтобы автопереподключение могло заново открыть bearer. */
+         * GPRS, чтобы автопереподключение могло заново открыть канал (bearer). */
         lock();
         const bool gprs_was = s_info.gprs_attached;
         s_info.gprs_attached = false;

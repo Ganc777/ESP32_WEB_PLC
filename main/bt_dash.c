@@ -63,7 +63,7 @@ extern void ble_store_config_init(void);
 #define SEEN_FRESH_US      (120LL * 1000 * 1000)
 #define MAX_PAYLOAD        64
 
-/* Стандартная характеристика Battery (уровень заряда). */
+/* Стандартная характеристика уровня заряда аккумулятора. */
 #define BT_CHR_BATTERY BLE_UUID16_DECLARE(0x2A19)
 
 /* Наш сервис дашборда: раскладка NUS, байты little-endian, как в эфире. */
@@ -137,11 +137,11 @@ static struct {
     int count;
 } s_conn_q;
 
-/* True, пока выполняется connect_now(): только это должно сдерживать scan.
+/* Истина, пока выполняется connect_now(): только это должно сдерживать scan.
  * Непустая очередь НЕ должна останавливать scan, иначе недоступный пир держит
  * очередь занятой вечно и радио перестаёт слушать. */
 static volatile bool s_connecting;
-/* True, пока идёт GAP-процедура подключения: два запуска одновременно
+/* Истина, пока идёт GAP-процедура подключения: два запуска одновременно
  * отклоняются с EALREADY, и второе устройство терялось. */
 static volatile bool s_conn_inflight;
 static volatile int64_t s_last_conn_try_us;  /* ограничение частоты попыток подключения */
@@ -292,7 +292,7 @@ static char s_ble_name[32];
 
 typedef struct {
     bool used;
-    /* "used" означает, что слот занят (подключение может быть в процессе);
+    /* Флаг used означает, что слот занят (подключение может быть в процессе);
      * "live" — что связь действительно поднялась. HCI-хэндл этого не скажет:
      * handle 0 — вполне валидное подключение и выдаётся первым после каждого
      * сброса контроллера, поэтому "conn != 0" показывал живой пульт как просто
@@ -705,7 +705,7 @@ static void name_lookup(const char *addr, char *out, size_t out_size)
 {
     out[0] = '\0';
     /* Намеренно без блокировки: device_label() вызывается, когда BT-мьютекс уже
-     * занят, а он не рекурсивный (второй захват даёт deadlock). */
+     * занят, а он не рекурсивный (второй захват приводит к взаимной блокировке — deadlock). */
     for (int i = 0; i < MAX_SEEN; i++) {
         if (s_names[i].addr[0] && addr_same(s_names[i].addr, addr)) {
             snprintf(out, out_size, "%s", s_names[i].name);
@@ -1298,7 +1298,7 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
     const char *names[CFG_ACT_COUNT] = {"ОТКРЫТЬ", "ЗАКРЫТЬ", "СТОП"};
     char msg[192];
     if (action >= 0) {
-        /* Payload двоичный; выводим его как hex (печатная форма — мусор). */
+        /* Полезная нагрузка двоичная; выводим её как hex (печатная форма — мусор). */
         snprintf(msg, sizeof(msg), "принято: %s (%.40s)", names[action], hex);
         eventlog_add(EVT_ACTION, label, "BLE", msg, (int16_t)action);
         ESP_LOGI(TAG, "%s from %s -> %s", hex, label, names[action]);
@@ -1447,8 +1447,8 @@ static void discover_peer(uint16_t conn)
 /* ---- сопряжение --------------------------------------------------------- */
 static void bt_scan_kick(void);
 
-/* SC-only намеренно: пир, который ничего не отвечает при обмене ключами LE
- * Secure Connections, — пульт только с legacy. Он помечается, чтобы UI перестал
+/* Только SC (SC-only) намеренно: пир, который ничего не отвечает при обмене ключами LE
+ * Secure Connections, — пульт только с устаревшим сопряжением (legacy). Он помечается, чтобы UI перестал
  * предлагать сопряжение вместо очередного таймаута. */
 static char s_legacy_addr[4][18];
 
@@ -1493,7 +1493,7 @@ static void legacy_clear(const char *addr)
 }
 
 /* `sc_missing` отличает «пир не умеет Secure Connections» от сбоя из-за
- * устаревших ключей: только первое оправдывает пометку legacy и событие SC,
+ * устаревших ключей: только первое оправдывает пометку устаревшего режима (legacy) и событие SC,
  * иначе обычное пересопряжение испортило бы устройство навсегда. */
 static void pair_fail_ex(const char *reason, bool sc_missing)
 {
@@ -1524,7 +1524,7 @@ esp_err_t bt_pair_start(const char *addr)
         return ESP_ERR_INVALID_ARG;
     }
     if (bt_is_legacy_only(norm)) {
-        /* Отказ намеренно: SC-only, пир не может завершить обмен ключами.
+        /* Отказ намеренно: стек только SC, пир не может завершить обмен ключами.
          * UI показывает это как "не готов к спариванию". */
         return ESP_ERR_NOT_SUPPORTED;
     }
@@ -1548,7 +1548,7 @@ esp_err_t bt_pair_start(const char *addr)
     s_pair.state = BT_PAIR_CONNECTING;
     /* Сохранённый здесь bond бесполезен, если пульт его забыл — поэтому пульты
      * мигают "не спарен", пока плата показывает "спарен". Сначала удаляем нашу
-     * устаревшую копию; задача обслуживания выполняет unpair, затем connect, и
+     * устаревшую копию; задача обслуживания выполняет отвязку (unpair), затем подключение (connect), и
      * новое сопряжение начинается с нуля. */
     const bool stale = bond_present_locked(&peer);
     if (stale) {
@@ -1569,7 +1569,7 @@ esp_err_t bt_pair_start(const char *addr)
         return ESP_OK;
     }
 
-    /* Ставим connect в очередь: запуск GAP-процедуры из HTTP-задачи, пока хост
+    /* Ставим подключение в очередь: запуск GAP-процедуры из HTTP-задачи, пока хост
      * выполняет свои колбэки, раньше вешал плату. */
     conn_queue_push(&peer);
     ESP_LOGI(TAG, "pairing %s: connect queued (dropped stale bond: %d)", norm, (int)stale);
@@ -1618,7 +1618,7 @@ bt_pair_state_t bt_pair_state(const char *addr, char *err, size_t err_size)
     return st;
 }
 
-/* Запросы unpair выполняет задача обслуживания BLE, а не HTTP-задача, которая их
+/* Запросы отвязки (unpair) выполняет задача обслуживания BLE, а не HTTP-задача, которая их
  * принимает. */
 void bt_wipe_bonds(void)
 {
@@ -1705,7 +1705,7 @@ void bt_capture_get(const char *addr, bt_capture_t *out)
     unlock();
 }
 
-/* ---- GAP ---------------------------------------------------------------- */
+/* ---- Процедуры GAP ------------------------------------------------------ */
 static void adv_restart(void)
 {
     /* bt_set_enabled(false) уже остановил рекламу. Отложенные disconnect/scan
@@ -1715,7 +1715,7 @@ static void adv_restart(void)
         return;
     }
 #if CONFIG_BT_NIMBLE_EXT_ADV
-    /* Extended advertising с LEGACY PDU: телефоны видят ровно ту же рекламу, что
+    /* Расширенная реклама (Extended advertising) с LEGACY PDU: телефоны видят ровно ту же рекламу, что
      * и раньше, а сам стек умеет BLE 5, и его сканер принимает расширенные PDU
      * от других устройств. */
     static bool configured;
@@ -1743,7 +1743,7 @@ static void adv_restart(void)
     size_t n = 0;
     adv[n++] = 0x02;
     adv[n++] = 0x01;
-    adv[n++] = 0x06;   /* LE general discoverable, BR/EDR не поддерживается */
+    adv[n++] = 0x06;   /* LE в общем обнаружимом режиме (general discoverable), BR/EDR не поддерживается */
     const size_t name_len = strlen(s_ble_name);
     if (name_len > 0 && 3 + name_len <= sizeof(adv)) {
         adv[n++] = (uint8_t)(name_len + 1);
@@ -1836,7 +1836,7 @@ static void on_discovered(const struct ble_gap_disc_desc *d)
     bool hid = false;
     if (fields.uuids16 != NULL) {
         for (uint8_t u = 0; u < fields.num_uuids16; u++) {
-            if (fields.uuids16[u].value == 0x1812) {   /* HID over GATT */
+            if (fields.uuids16[u].value == 0x1812) {   /* HID поверх GATT */
                 hid = true;
             }
         }
@@ -1875,8 +1875,8 @@ static void on_discovered(const struct ble_gap_disc_desc *d)
     s->addr = d->addr;
     s->addr_type = d->addr.type;
     s->rssi = (int8_t)d->rssi;
-    /* У scan response (0x04) нет бита connectable, и он всегда идёт после
-     * connectable/scannable рекламодателя: оставляем флаг защёлкнутым, а не
+    /* У ответа на сканирование (scan response, 0x04) нет бита подключаемости (connectable), и он всегда идёт после
+     * подключаемого/сканируемого рекламодателя: оставляем флаг защёлкнутым, а не
      * перезаписываем, иначе каждое устройство, ответившее на наш SCAN_REQ,
      * выглядит "not connectable" и исчезает из списка для сопряжения. */
     /* event_type — перечисление, а не битовое поле: подключение принимают только
@@ -2033,7 +2033,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             const char *label_addr = s_links[idx].id_text[0] ? s_links[idx].id_text : a;
             device_label(label_addr, label, sizeof(label));
             /* Сообщать стоит только о связи, которая реально прожила время;
-             * флапы connect/disconnect заполняли экран уведомлениями. */
+             * флапы подключения/отключения заполняли экран уведомлениями. */
             const int64_t lived_us = esp_timer_get_time() - s_links[idx].conn_us;
             if (lived_us > 7LL * 1000 * 1000) {
                 eventlog_add(EVT_DISCONNECT, label, "BLE", "связь потеряна", -1);
@@ -2111,7 +2111,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
             }
             unlock();
             {
-                /* Связь зашифрована: при SC-only стеке это значит, что пир
+                /* Связь зашифрована: при стеке только SC это значит, что пир
                  * действительно выполнил LE Secure Connections, поэтому прежний
                  * вердикт "legacy" (например, из-за устаревшего ключа) больше не
                  * действует. */
@@ -2140,7 +2140,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                     snprintf(msg, sizeof(msg), "отклонено (код %d)", event->enc_change.status);
                     pair_fail_ex(msg, false);
                 } else {
-                    /* SC-only стек: пир без LE Secure Connections ничего не
+                    /* Стек только SC: пир без LE Secure Connections ничего не
                      * отвечает или отклоняет обмен ключами. Говорим это при
                      * сопряжении, а не показываем голый код ошибки. */
                     pair_fail("пульт не поддерживает защищённое соединение (SC)");
@@ -2209,13 +2209,13 @@ static int gap_event(struct ble_gap_event *event, void *arg)
 #if CONFIG_BT_NIMBLE_EXT_ADV
     case BLE_GAP_EVENT_EXT_DISC: {
         /* BLE 5 сообщает расширенные PDU собственным событием: устройство,
-         * рекламирующееся только на вторичных каналах, невидимо для legacy-обработчика. */
+         * рекламирующееся только на вторичных каналах, невидимо для обработчика устаревшей рекламы (legacy). */
         const struct ble_gap_ext_disc_desc *d = &event->ext_disc;
         /* От этой метки зависит сторож тишины; раньше она ставилась только в
-         * legacy-ветке, поэтому при трафике BLE5 сторож перезапускал scan каждые
+         * ветке устаревшей рекламы (legacy), поэтому при трафике BLE5 сторож перезапускал scan каждые
          * несколько секунд, и короткие импульсы пробуждения пропускались. */
         s_last_adv_us = esp_timer_get_time();
-        /* Кормим того же обработчика, что и legacy-сканер: он записывает
+        /* Кормим того же обработчика, что и сканер устаревшей рекламы (legacy): он записывает
          * устройство И ставит в очередь подключение для bonded-пира. Раньше
          * расширенную рекламу только записывали, поэтому мышь, рекламирующаяся
          * через BLE5, была видна в списке, но плата не пыталась к ней подключиться. */
@@ -2372,7 +2372,7 @@ static void status_task(void *arg)
         }
         unlock();
 
-        /* Полностью выключенный BLE: никаких новых connect/scan и обращений к
+        /* Полностью выключенный BLE: никаких новых подключений/сканирований и обращений к
          * PSRAM-кэшам (s_links/s_seen/s_last/...). Это состояние используется
          * и при OTA: пока flash пишет при отключённом кэше PSRAM, стек BLE
          * должен быть неподвижен. */
@@ -2411,7 +2411,7 @@ static void status_task(void *arg)
             eventlog_add(EVT_DISCONNECT, "sysdash", "BLE", "заводской сброс: пары удалены", -1);
         }
 
-        /* Отложенный unpair выполняется здесь (в задаче обслуживания BLE), а не в
+        /* Отложенная отвязка (unpair) выполняется здесь (в задаче обслуживания BLE), а не в
          * HTTP-обработчике, который его поставил в очередь. */
         {
             ble_addr_t peer;
@@ -2432,7 +2432,7 @@ static void status_task(void *arg)
                 const int rcs = ble_store_util_delete_peer(&peer);
                 bonds_refresh();
                 ESP_LOGI(TAG, "unpair executed: rc=%d store_rc=%d bonds=%d", rc, rcs, s_bond_count);
-                /* Запрос "спарить заново" не должен обгонять этот unpair: только
+                /* Запрос "спарить заново" не должен обгонять эту отвязку: только
                  * теперь безопасно подключаться и согласовывать новые ключи. */
                 lock();
                 const bool wants_pair = s_pair.active && s_pair.state == BT_PAIR_CONNECTING &&
@@ -2445,7 +2445,7 @@ static void status_task(void *arg)
             }
         }
 
-        /* Подключение по обнаружению из колбэка discovery, поставленное в очередь. */
+        /* Подключение по обнаружению из колбэка обнаружения (discovery), поставленное в очередь. */
         {
             ble_addr_t peer;
             const bool pending = s_synced && conn_queue_pop(&peer);
@@ -2563,7 +2563,7 @@ static void status_task(void *arg)
     }
 }
 
-/* ---- scan --------------------------------------------------------------- */
+/* ---- сканирование ------------------------------------------------------- */
 static void scan_task(void *arg)
 {
     (void)arg;
@@ -2637,13 +2637,13 @@ void bt_init(void)
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
-    ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_NO_IO;   /* just works */
+    ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_NO_IO;   /* сопряжение Just Works */
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_mitm = 0;
     ble_hs_cfg.sm_sc = 1;
-    /* Только SC: один sm_sc ещё допускает откат к legacy-сопряжению с пиром без
+    /* Только SC: один sm_sc ещё допускает откат к устаревшему сопряжению (legacy) с пиром без
      * Secure Connections, а такую связь нельзя помечать "SC". С sm_sc_only
-     * legacy-пир просто проваливает обмен ключами, остаётся открытой
+     * устаревший пир просто проваливает обмен ключами, остаётся открытой
      * (незашифрованной) связью и показывается как "без защиты". */
     ble_hs_cfg.sm_sc_only = 1;
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
@@ -2985,7 +2985,7 @@ size_t bt_list_devices(bt_device_info_t *out, size_t max)
                  * ключах и не ставят флаг encrypted, из-за чего рабочее устройство
                  * показывалось как "пара не подтверждена". */
                 row->confirmed = row->bonded || (s_links[li].live);
-                /* Стек SC-only: зашифрованная связь — это связь LE Secure
+                /* Стек только SC: зашифрованная связь — это связь LE Secure
                  * Connections. Страница показывает для неё "SC", иначе "без защиты". */
                 row->encrypted = s_links[li].live && s_links[li].encrypted;
                 /* Закрытая связь хранит последний RSSI; показ его рядом с "не видно"

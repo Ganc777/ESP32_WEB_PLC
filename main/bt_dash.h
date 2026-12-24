@@ -1,11 +1,11 @@
 /*
- * sysdash — Bluetooth LE: the device table, real pairing (bonding), payload
- * capture for the three commands, and the traffic light.
+ * sysdash — Bluetooth LE: таблица устройств, настоящее сопряжение (связывание),
+ * захват полезной нагрузки для трёх команд и светофор.
  *
- * The ESP32-S3 build is BLE-only (ESP-IDF has no Classic support for this
- * target), so everything here is NimBLE: our own dashboard service is
- * advertised, saved devices are connected as GATT clients, and every
- * notification they send is matched against the learned commands.
+ * Сборка для ESP32-S3 поддерживает только BLE (в ESP-IDF нет поддержки
+ * Classic для этой цели), поэтому здесь всё на NimBLE: рекламируется наш
+ * собственный сервис дашборда, сохранённые устройства подключаются как
+ * GATT-клиенты, а каждое их уведомление сопоставляется с выученными командами.
  */
 #pragma once
 
@@ -19,7 +19,7 @@
 
 #define BT_MAX_ROWS (SYS_MAX_BT_DEVICES + 16)
 
-/* Pairing progress for one address, reported to the page. */
+/* Ход сопряжения для одного адреса, передаваемый на страницу. */
 typedef enum {
     BT_PAIR_IDLE = 0,
     BT_PAIR_CONNECTING,
@@ -28,26 +28,26 @@ typedef enum {
     BT_PAIR_FAILED,
 } bt_pair_state_t;
 
-/* One row of the Bluetooth table. */
+/* Одна строка таблицы Bluetooth. */
 typedef struct {
     char addr[18];
     char name[36];
     char adv_name[24];
-    bool saved;                /* stored in NVS with all three commands */
-    bool bonded;               /* the stack holds a bond for this peer */
-    bool confirmed;            /* the link is up and encrypted right now */
-    bool encrypted;            /* this link is encrypted (SC-only stack: means SC) */
-    bool pairable;             /* connectable advertiser, not bonded yet */
-    bool seen;                 /* heard during the last scan */
+    bool saved;                /* сохраняется в NVS вместе со всеми тремя командами */
+    bool bonded;               /* в стеке есть связка для этого пира */
+    bool confirmed;            /* связь сейчас установлена и зашифрована */
+    bool encrypted;            /* эта связь зашифрована (стек только с SC: значит, SC) */
+    bool pairable;             /* подключаемый рекламодатель, ещё не связан */
+    bool seen;                 /* слышен во время последнего сканирования */
     bool connected;
-    uint8_t addr_type;         /* BLE address type (public/random) */
-    bool is_ble;               /* always true here; kept for the UI */
+    uint8_t addr_type;         /* тип BLE-адреса (публичный/случайный) */
+    bool is_ble;               /* здесь всегда true; оставлено для интерфейса */
     int8_t rssi;
     int8_t adv_rssi;
     bool has_battery;
     uint8_t battery;
-    /* Display form of the stored commands ("07 F4 E1 15|02 00"); the stored
-     * form itself is raw bytes in settings. */
+    /* Представление сохранённых команд в виде строк ("07 F4 E1 15|02 00"); само
+     * сохранённое значение — сырые байты в настройках. */
     char cmd[CFG_ACT_COUNT][96];
     uint32_t events;
     uint32_t last_event_s;
@@ -57,20 +57,20 @@ typedef struct {
 
 typedef struct {
     bool enabled;
-    uint8_t state;      /* 0 off, 1 starting, 2 scanning, 3 ready */
+    uint8_t state;      /* 0 — выкл., 1 — запуск, 2 — сканирование, 3 — готово */
     char addr[18];
     char name[32];
-    uint8_t subscribers;  /* phones subscribed to our dashboard stream */
-    uint8_t links;        /* outgoing links to devices */
-    uint8_t bonded;       /* bonds stored in NVS */
+    uint8_t subscribers;  /* телефоны, подписанные на наш поток дашборда */
+    uint8_t links;        /* исходящие связи с устройствами */
+    uint8_t bonded;       /* связки, сохранённые в NVS */
     int8_t tx_power;
-    bool scanning;        /* radio is listening right now */
-    uint16_t seen;        /* devices heard recently */
-    uint16_t scan_age_s;  /* seconds since the last advertisement */
+    bool scanning;        /* радио сейчас слушает */
+    uint16_t seen;        /* устройства, слышанные недавно */
+    uint16_t scan_age_s;  /* секунд с последней рекламы */
 } bt_status_t;
 
-/* The last traffic-light event. The page flashes the panel for a moment on
- * every new `seq`, so the light is momentary by design. */
+/* Последнее событие светофора. Страница на мгновение мигает панелью при
+ * каждом новом `seq`, поэтому светофор по замыслу кратковременный. */
 typedef struct {
     uint8_t action;     /* CFG_ACT_* */
     bool matched;
@@ -80,70 +80,70 @@ typedef struct {
     char device[40];
 } bt_light_t;
 
-/* One captured notification (the "learn command" step). */
+/* Одно захваченное уведомление (этап «выучить команду»). */
 typedef struct {
-    uint8_t state;      /* 0 idle, 1 armed (waiting), 2 ready, 3 timeout */
-    char value[65];     /* printable form */
+    uint8_t state;      /* 0 — ожидание, 1 — взведено (ждём), 2 — готово, 3 — таймаут */
+    char value[65];     /* печатная форма */
     char hex[3 * 65];
 } bt_capture_t;
 
 void     bt_init(void);
 void     bt_get_status(bt_status_t *out);
 
-/* Table rows: saved devices first, then live discoveries. */
+/* Строки таблицы: сначала сохранённые устройства, затем живые находки. */
 size_t   bt_list_devices(bt_device_info_t *out, size_t max);
 
-/* Devices that can be paired right now (connectable, not bonded, not saved). */
+/* Устройства, которые можно спарить прямо сейчас (подключаемые, не связаны, не сохранены). */
 size_t   bt_list_candidates(bt_device_info_t *out, size_t max);
 
 esp_err_t bt_scan_start(uint32_t duration_ms);
-/* Keep scanning until switched off: used while the "add device" dialog is open,
- * so the list is live even when every saved device is already connected. */
+/* Сканировать непрерывно до выключения: используется, пока открыт диалог «добавить
+ * устройство», чтобы список был живым, даже когда все сохранённые устройства уже подключены. */
 void bt_scan_hold(bool on);
-/* Whole radio on/off from the page: off releases the air for Wi-Fi. */
+/* Полное включение/выключение радио со страницы: выключение освобождает эфир для Wi-Fi. */
 void      bt_set_enabled(bool on);
 bool      bt_is_enabled(void);
 /* OTA: дождаться фактической остановки BLE (scan/connect/links закрыты). */
 bool      bt_wait_quiescent(uint32_t timeout_ms);
-/* Peer answered nothing during SC key exchange: legacy-only remote. */
+/* Пир ничего не ответил при обмене ключами SC: пульт только с устаревшим сопряжением (legacy). */
 bool      bt_is_legacy_only(const char *addr);
 bool      bt_is_scanning(void);
-/* How many advertisers the last scan actually heard (diagnostics). */
+/* Сколько рекламодателей последнее сканирование реально услышало (диагностика). */
 size_t    bt_seen_count(void);
 
-/* Real pairing: connect, run SMP (just works), keep the bond in NVS. */
+/* Настоящее сопряжение: подключиться, выполнить SMP (Just Works), сохранить связку в NVS. */
 esp_err_t bt_pair_start(const char *addr);
 void      bt_pair_cancel(const char *addr);
-/* Progress for a specific address (BT_PAIR_IDLE when nothing is running). */
+/* Ход сопряжения для конкретного адреса (BT_PAIR_IDLE, когда ничего не выполняется). */
 bt_pair_state_t bt_pair_state(const char *addr, char *err, size_t err_size);
 
-/* Removes the bond (and the link) for an address. */
+/* Удаляет связку (и связь) для адреса. */
 esp_err_t bt_unpair(const char *addr);
 
-/* Forgets every stored bond (factory reset). Executed by the BLE task. */
+/* Забывает все сохранённые связки (заводской сброс). Выполняется задачей BLE. */
 void      bt_wipe_bonds(void);
 bool      bt_is_bonded(const char *addr);
 
 esp_err_t bt_connect(const char *addr);
 esp_err_t bt_disconnect(const char *addr);
 bool      bt_is_connected(const char *addr);
-/* Address type the peer advertises with (0 public, 1 random, ...). */
+/* Тип адреса, с которым рекламируется пир (0 — публичный, 1 — случайный, ...). */
 uint8_t   bt_addr_type(const char *addr);
 
-/* Command learning: arm a window, then poll for the payload. */
+/* Обучение командам: взвести окно, затем опрашивать полезную нагрузку. */
 esp_err_t bt_capture_arm(const char *addr);
 void      bt_capture_cancel(const char *addr);
 void      bt_capture_get(const char *addr, bt_capture_t *out);
 
 void      bt_get_light(bt_light_t *out);
-/* Human name for an address (saved name, advertised name, or the address). */
+/* Человеческое имя адреса (сохранённое имя, рекламируемое имя или сам адрес). */
 void      bt_label_for(const char *addr, char *out, size_t out_size);
 
-/* Address a device should be stored under (identity address when the peer uses
- * a rotating private address); falls back to the given address. */
+/* Адрес, под которым нужно сохранить устройство (identity-адрес, когда пир
+ * использует вращающийся приватный адрес); иначе — заданный адрес. */
 void      bt_preferred_addr(const char *addr, char *out, size_t out_size);
 
-/* Command storage helpers: raw bytes <-> "07 F4 E1 15|02 00" display form. */
+/* Помощники хранения команд: сырые байты <-> представление "07 F4 E1 15|02 00". */
 bool      bt_cmd_exists(const sysdash_action_t *act);
 void      bt_cmd_to_text(const sysdash_action_t *act, char *out, size_t out_size);
 int       bt_cmd_parse(const char *text, sysdash_action_t *act);
@@ -155,8 +155,8 @@ typedef struct {
     uint8_t addr_type;
     bool connectable;
     bool bonded;
-    uint16_t appearance;   /* 0x03C2 = mouse; survives an address change */
-    bool hid;              /* advertises the HID service */
+    uint16_t appearance;   /* 0x03C2 = мышь; переживает смену адреса */
+    bool hid;              /* рекламирует службу HID */
     uint32_t age_s;
 } bt_seen_t;
 
@@ -167,16 +167,16 @@ typedef struct {
 
 typedef struct {
     char addr[18];
-    char hex[65];      /* display form; text is not kept (memory is tight) */
+    char hex[65];      /* печатная форма; текст не хранится (мало памяти) */
     uint32_t uptime_ms;
     uint32_t seq;
-    uint8_t leading;   /* first report of a burst: the only one that can fire */
+    uint8_t leading;   /* первый отчёт серии: только он может сработать */
 } last_payload_t;
 
-/* Raw notifications the radio actually received (newest last). */
+/* Сырые уведомления, реально принятые радио (последние в конце). */
 size_t bt_last_payloads(last_payload_t *out, size_t max);
 
-/* Diagnostics: everything the scanner heard, and the stored bonds. */
+/* Диагностика: всё, что услышал сканер, и сохранённые связки. */
 size_t bt_dump_seen(bt_seen_t *out, size_t max);
 size_t bt_dump_bonds(bt_bond_t *out, size_t max);
 int bt_diag(char *out, size_t out_size);

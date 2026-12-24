@@ -1,9 +1,9 @@
 //==============================================================
-// tcalldash — ESP32_WEB_PLC
-// File    : cmux.h
+// Проект tcalldash — ESP32_WEB_PLC
+// Файл    : cmux.h
 //--------------------------------------------------------------
-// GSM 07.10 basic-option multiplexer for SIM800L (AT+CMUX=0).
-// DLCI1 = AT command/URC channel, DLCI2 = PPP data channel.
+// Базовый мультиплексор GSM 07.10 для SIM800L (AT+CMUX=0).
+// DLCI1 = канал AT-команд/URC, DLCI2 = канал данных PPP.
 //==============================================================
 #pragma once
 
@@ -11,35 +11,35 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Creates RX task, stream buffer, mutex and event group (once, after uart_init). */
+/* Создаёт задачу RX, потоковый буфер, мьютекс и группу событий (один раз, после uart_init). */
 void cmux_init(void);
 
 bool cmux_is_active(void);
 
-/* After the caller received OK for AT+CMUX=0 and flushed the raw UART:
- * start dispatching frames. DLCIs must then be opened with cmux_open(). */
+/* После того как вызывающий получил OK на AT+CMUX=0 и очистил сырой UART:
+ * начать диспетчеризацию кадров. Затем DLCI нужно открыть через cmux_open(). */
 void cmux_activate(void);
 
-/* Stop dispatching, wait until the RX task is idle (raw UART is safe again).
- * Does NOT send anything to the modem (the modem stays in CMUX mode until reset). */
+/* Остановить диспетчеризацию, дождаться простоя задачи RX (сырой UART снова безопасен).
+ * НИЧЕГО не отправляет модему (модем остаётся в режиме CMUX до сброса). */
 void cmux_stop(void);
 
-/* SABM -> UA handshake on one DLCI. Returns true if UA was received. */
+/* Рукопожатие SABM -> UA на одном DLCI. Возвращает true, если UA получен. */
 bool cmux_open(uint8_t dlci, uint32_t timeout_ms);
 
-/* AT channel (DLCI1) byte stream used by modem_sim800.c AT driver. */
+/* Байтовый поток AT-канала (DLCI1), используемый AT-драйвером modem_sim800.c. */
 size_t cmux_at_read(uint8_t *dst, size_t max, uint32_t timeout_ms);
 void   cmux_at_write(const uint8_t *data, size_t len);
 void   cmux_at_flush(void);
 
-/* Raw UIH data on any DLCI (e.g. PPP frames on DLCI2). */
+/* Сырые данные UIH на любом DLCI (например, кадры PPP на DLCI2). */
 void cmux_send_data(uint8_t dlci, const uint8_t *data, size_t len);
 
-/* SIM800 channel layout after ATD*99#: DLCI1 (16K buffer) carries PPP and
- * DLCI2 carries AT commands/URCs. Before PPP: DLCI1=AT, DLCI2 unused. */
+/* Раскладка каналов SIM800 после ATD*99#: DLCI1 (буфер 16K) несёт PPP,
+ * DLCI2 несёт AT-команды/URC. До PPP: DLCI1=AT, DLCI2 не используется. */
 void cmux_set_ppp_route(bool ppp);
 void cmux_ppp_write(const uint8_t *data, size_t len);
 
-/* Callback for DLCI2 payload (PPP input). Called from the CMUX RX task. */
+/* Колбэк для данных DLCI2 (вход PPP). Вызывается из задачи RX CMUX. */
 typedef void (*cmux_data_cb_t)(const uint8_t *data, size_t len);
 void cmux_set_data_callback(cmux_data_cb_t cb);

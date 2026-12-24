@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : ota.c
+// Файл    : ota.c
 //--------------------------------------------------------------
 // Обновление прошивки по воздуху (OTA) из браузера.
 //
@@ -63,7 +63,7 @@ esp_err_t ota_post(httpd_req_t *req)
     const bool bt_was = bt_is_enabled();
     if (bt_was) {
         bt_set_enabled(false);
-        /* Не фиксированный таймер: ждём, пока отмена scan/connect и разрыв
+        /* Не фиксированный таймер: ждём, пока отмена сканирования/подключения и разрыв
          * связей реально завершатся в колбэках NimBLE. */
         if (!bt_wait_quiescent(2500)) {
             ESP_LOGE(TAG, "BLE still active; OTA refused");
@@ -76,7 +76,7 @@ esp_err_t ota_post(httpd_req_t *req)
         }
     }
     /* Логика работает каждые ~100 мс и пишет состояния/трассы в PSRAM.
-     * На время записи flash полностью паркуем её (without release pins/NVS). */
+     * На время записи flash полностью паркуем её (без освобождения выводов/NVS). */
     logic_ota_pause(true);
     if (!logic_ota_wait_idle(600)) {
         ESP_LOGW(TAG, "logic task did not report idle before OTA");
@@ -117,7 +117,7 @@ esp_err_t ota_post(httpd_req_t *req)
             ESP_LOGI(TAG, "OTA progress %d/%d", total - remaining, total);
         }
         /* Даём планировщику/сторожевым задачам шанс выполниться между
-         * секторами flash — иначе длинный поток recv/write hog-ит CPU. */
+         * секторами flash — иначе длинный поток recv/write монополизирует процессор. */
         vTaskDelay(1);
     }
     if (err == ESP_OK) {

@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : tg_remote.c
+// Файл    : tg_remote.c
 //--------------------------------------------------------------
 // Приём команд Telegram-бота (getUpdates, только Wi-Fi) для блока «Пульт TG».
 // Опрос идёт короткими запросами из notify_task (там уже есть стек под TLS),
@@ -40,7 +40,7 @@ static uint8_t  s_seen_rx;
 static char     s_seen_token[96];
 static char     s_seen_chat[24];
 static tg_proxy_cfg_t s_seen_proxy;
-static bool     s_skip = true;      /* первый запрос после старта/смены настроек — не выполнять backlog */
+static bool     s_skip = true;      /* первый запрос после старта/смены настроек — не выполнять накопившиеся обновления */
 static long long s_offset;          /* следующий ожидаемый update_id */
 static int64_t  s_next_ms;
 static int64_t  s_last_err_log_ms;
@@ -87,7 +87,7 @@ static esp_err_t tg_http_event(esp_http_client_event_t *ev)
     return ESP_OK;
 }
 
-/* Один getUpdates. offset=-1 — только последний update (для пропуска backlog). */
+/* Один getUpdates. offset=-1 — только последнее обновление (для пропуска накопившихся обновлений). */
 static bool tg_get_updates(const char *token, long long offset, int timeout_s, int *http_code,
                            const struct ifreq *ifr, const tg_proxy_cfg_t *px)
 {
@@ -312,7 +312,7 @@ static bool tg_chat_matches(const char *configured, cJSON *chat)
         end++;
     }
     if (end == configured || !end || *end != '\0') {
-        return false;   /* chat id должен быть числом (для группы — отрицательным) */
+        return false;   /* id чата должен быть числом (для группы — отрицательным) */
     }
     return (long long)cJSON_GetNumberValue(jid) == want;
 }
@@ -426,8 +426,8 @@ void tg_remote_poll(const notify_cfg_t *c)
 
     int code = 0;
     if (s_skip) {
-        /* offset=-1 отдаёт только последний update: запоминаем его id и
-         * начинаем со следующего, ничего не выполняя (backlog не исполняется). */
+        /* offset=-1 отдаёт только последнее обновление: запоминаем его id и
+         * начинаем со следующего, ничего не выполняя (накопившиеся команды не исполняются). */
         s_checked = true;
         if (!tg_get_updates(c->tg_token, -1, 0, &code, ifr_p, px)) {
             s_online = false;

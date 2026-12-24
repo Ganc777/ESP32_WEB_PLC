@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : backup.c
+// Файл    : backup.c
 //--------------------------------------------------------------
 // Резервное копирование / восстановление конфигурации по разделам.
 //
@@ -50,7 +50,7 @@
 
 static const char *TAG = "backup";
 
-/* ------------------------------------------------------------------ util */
+/* ------------------------------------------------------------------ утилиты */
 
 static size_t copy_s(char *dst, size_t cap, const char *src)
 {
@@ -124,7 +124,7 @@ static int jint(const cJSON *o, const char *key, int def)
     return cJSON_IsNumber(it) ? (int)it->valuedouble : def;
 }
 
-/* ------------------------------------------------------------------- GET */
+/* --------------------------------------------------- Получение (GET) */
 
 static void add_device_json(cJSON *arr, const sysdash_device_t *d)
 {
@@ -375,7 +375,7 @@ esp_err_t backup_get(httpd_req_t *req)
     return ESP_OK;
 }
 
-/* ------------------------------------------------------------------ POST */
+/* ---------------------------------------------------- Отправка (POST) */
 
 static int read_all(httpd_req_t *req, char *buf, size_t cap)
 {

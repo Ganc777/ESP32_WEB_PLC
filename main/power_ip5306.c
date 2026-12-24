@@ -1,8 +1,8 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : power_ip5306.c
+// Файл    : power_ip5306.c
 //--------------------------------------------------------------
-// Драйвер IP5306 (powerbank-контроллер): I2C, boost keep-on, биты заряда/полного, VBUS.
+// Драйвер IP5306 (контроллер пауэрбанка): I2C, повышение и удержание включения, биты заряда/полного, VBUS.
 //==============================================================
 
 #include "power_ip5306.h"
@@ -28,7 +28,7 @@ static bool s_mark_reported;
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_dev;
 static bool s_present;
-/* Последнее значение SYS_CTL0; страница показывает бит 5 (boost) и бит 1 (keep on). */
+/* Последнее значение SYS_CTL0; страница показывает бит 5 (повышение) и бит 1 (удержание включения). */
 static int s_ctl0 = -1;
 
 int ip5306_read_reg(uint8_t reg)
@@ -99,13 +99,13 @@ esp_err_t ip5306_boost_hold(uint8_t *before, uint8_t *after)
 
 esp_err_t ip5306_keep_on(bool on)
 {
-    /* SYS_CTL0 (0x00): бит 1 — «boost keep on». 0x37 повторяет штатный
+    /* SYS_CTL0 (0x00): бит 1 — «повышение, удержание включения». 0x37 повторяет штатный
      * скетч LilyGO, который используется во всех примерах T-Call. */
     return ip5306_write_reg(CFG_IP5306_REG_CTL0, on ? 0x37 : 0x35);
 }
 
 /* Выключает плату. У IP5306 нет отдельного регистра «выключения»: значение 0x35,
- * которое LilyGO пишет в setPowerBoostKeepOn(false), сбрасывает бит keep-on, и как
+ * которое LilyGO пишет в setPowerBoostKeepOn(false), сбрасывает бит удержания включения, и как
  * только ESP32 уходит в глубокий сон, детектор малой нагрузки отключает boost
  * (примерно через 32 с). Кнопка KEY (подключена к KEY IP5306 и EN ESP32) пробуждает её. */
 esp_err_t ip5306_power_off(void)
@@ -206,7 +206,7 @@ esp_err_t ip5306_init(void)
     }
     s_present = true;
 
-    /* ПРИМЕЧАНИЕ: запись keep-on намеренно отключена, см. main.c. */
+    /* ПРИМЕЧАНИЕ: запись удержания включения намеренно отключена, см. main.c. */
     err = ESP_OK;
     const int level = ip5306_battery_level();
     /* Дамп регистров: 0x70 зарядка/статус, 0x71 кнопка, 0x77/0x78 уровень батареи.

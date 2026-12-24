@@ -8,8 +8,8 @@
 <title>ESP32 WEB PLC</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3.4%209.6C3.4%206.9%207.2%205%2012%205s8.6%201.9%208.6%204.6%22%2F%3E%3Cpath%20d%3D%22M5.9%2012.4h12.2l1.7%206.6H4.2l1.7-6.6z%22%2F%3E%3Cg%20fill%3D%22currentColor%22%20stroke%3D%22none%22%3E%3Ccircle%20cx%3D%228.9%22%20cy%3D%2214.4%22%20r%3D%220.75%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2214.4%22%20r%3D%220.75%22%2F%3E%3Ccircle%20cx%3D%2215.1%22%20cy%3D%2214.4%22%20r%3D%220.75%22%2F%3E%3Ccircle%20cx%3D%228.9%22%20cy%3D%2216.6%22%20r%3D%220.75%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2216.6%22%20r%3D%220.75%22%2F%3E%3Ccircle%20cx%3D%2215.1%22%20cy%3D%2216.6%22%20r%3D%220.75%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <style>
-/* sysdash — Keenetic-style dashboard.
- * Light, airy cards on a grey canvas, one blue accent, thin dividers.
+/* sysdash — панель управления в стиле Keenetic.
+ * Лёгкие, воздушные карточки на сером фоне, один синий акцент, тонкие разделители.
  */
 
 :root {
@@ -40,7 +40,7 @@
   --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
 }
 
-/* Explicit dark theme (selected in the UI). */
+/* Явная тёмная тема (выбрана в интерфейсе). */
 :root[data-theme="dark"] {
   --bg: #10151c;
   --surface: #171d26;
@@ -64,7 +64,7 @@
   --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
 }
 
-/* Follow the system: dark only when the OS prefers it and no explicit theme. */
+/* Следовать системе: тёмная — только если ОС предпочитает её и явная тема не выбрана. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --bg: #10151c;
@@ -96,7 +96,7 @@ html, body { height: 100%; }
 
 body {
   margin: 0;
-  padding-top: 60px;   /* room for the fixed top bar */
+  padding-top: 60px;   /* место для фиксированной верхней панели */
   background: var(--bg);
   color: var(--text);
   font: 14px/1.45 var(--sans);
@@ -106,7 +106,7 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-/* ---------- top bar ---------- */
+/* ---------- верхняя панель ---------- */
 .topbar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 50;
   display: flex; align-items: center; gap: 14px;
@@ -132,20 +132,20 @@ a:hover { text-decoration: underline; }
   font-size: 12.5px; color: var(--text-2); white-space: nowrap;
 }
 .chip b { color: var(--text); font-weight: 600; }
-/* Interface glyphs in the status row: the USB plug, the Bluetooth rune and the
- * Wi-Fi arcs make the three chips readable at a glance, without relying on the
- * text alone. */
+/* Значки интерфейса в строке состояния: вилка USB, руна Bluetooth и
+ * дуги Wi-Fi делают три плашки понятными с первого взгляда, без опоры на
+ * один лишь текст. */
 .chip .ico { width: 14px; height: 14px; flex: 0 0 auto; }
-/* Power-off chip: styled like the status chips but behaves like a button. */
+/* Плашка выключения: оформлена как плашки состояния, но работает как кнопка. */
 .chip.power-btn { cursor: pointer; font: inherit; font-size: 12.5px; }
 .chip.power-btn:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
 .chip.mono { font-family: var(--mono); font-size: 12px; }
-/* The three status chips are tinted by state, in the same colour language as the
- * event table: green = fine, orange = attention, red = broken. */
+/* Три плашки состояния окрашиваются по состоянию, в той же цветовой системе, что и
+ * таблица событий: зелёный = норма, оранжевый = внимание, красный = неисправность. */
 .chip.ok { background: rgba(34, 139, 34, .10); border-color: rgba(34, 139, 34, .35); color: #1c6b1c; }
 .chip.warn { background: rgba(217, 134, 0, .10); border-color: rgba(217, 134, 0, .35); color: #8a5600; }
 .chip.bad { background: rgba(190, 24, 60, .09); border-color: rgba(190, 24, 60, .35); color: #9b1330; }
-/* Red flash while the phone is ringing. */
+/* Красное мигание, пока звонит телефон. */
 .chip.call-flash { animation: callflash 1s ease-in-out infinite; }
 @keyframes callflash {
   0%, 100% { background: rgba(190, 24, 60, .09); border-color: rgba(190, 24, 60, .35); color: #9b1330; }
@@ -163,7 +163,7 @@ a:hover { text-decoration: underline; }
   100% { box-shadow: 0 0 0 8px rgba(18, 145, 90, 0); }
 }
 
-/* ---------- layout ---------- */
+/* ---------- раскладка ---------- */
 .layout { display: flex; align-items: flex-start; min-height: calc(100vh - 60px); }
 
 .sidebar {
@@ -227,12 +227,12 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .view { display: none; }
 .view.active { display: block; }
 
-/* ---------- cards ---------- */
+/* ---------- карточки ---------- */
 .grid { display: grid; gap: var(--card-gap); }
 .grid.kpis { grid-template-columns: repeat(auto-fit, minmax(162px, 1fr)); }
 .grid.two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
-/* Exactly two columns even with a single child: auto-fit would stretch the
- * card to the full page width. */
+/* Ровно две колонки даже при одном дочернем элементе: auto-fit растянул бы
+ * карточку на всю ширину страницы. */
 
 
 .grid.three { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
@@ -251,7 +251,7 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
  * отдельными карточками. Внутри сеток его задаёт .grid. */
 .view > * + * { margin-top: var(--card-gap); }
 
-/* Traffic light stays pinned while the lists below scroll. */
+/* Светофор остаётся закреплённым, пока списки ниже прокручиваются. */
 .card.slim { padding: 6px 10px; }
 .card.fill { display: flex; flex-direction: column; min-height: 0; }
 .card.fill > .table-wrap.scroll { flex: 1 1 auto; overflow: auto; min-height: 0; }
@@ -268,8 +268,8 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 
 .kpi { display: flex; flex-direction: column; gap: 4px; }
 .kpi .label { color: var(--text-3); font-size: 11.5px; display: flex; align-items: center; gap: 6px; min-height: 15px; }
-/* One size for every tile, tabular digits and a fixed line box: the number may
- * change without shifting the card or changing its weight. */
+/* Один размер для всех плиток, табличные цифры и фиксированная высота строки: число может
+ * меняться, не сдвигая карточку и не меняя насыщенность шрифта. */
 .kpi .value {
   font-size: 19px; line-height: 22px; height: 22px; font-weight: 600;
   letter-spacing: -.2px; font-variant-numeric: tabular-nums;
@@ -285,10 +285,10 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .bar.warn > span { background: var(--warn); }
 .bar.bad > span { background: var(--danger); }
 
-/* ---------- rows ---------- */
+/* ---------- строки ---------- */
 .rows { display: grid; gap: 3px; }
-/* Flex, not a fixed three-column grid: long values (BSSID, MAC, IPv6) used to
- * overflow the narrow key column and run over the neighbouring text. */
+/* Flex, а не фиксированная сетка из трёх колонок: длинные значения (BSSID, MAC, IPv6) раньше
+ * вылезали за узкую колонку ключей и наезжали на соседний текст. */
 .row {
   display: flex; align-items: center; gap: 10px;
   font-size: 12px; padding-bottom: 3px; border-bottom: 1px solid var(--line);
@@ -309,14 +309,14 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .mini-bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .mini-bar > span { display: block; height: 100%; background: var(--accent); transition: width .45s ease; }
 
-/* A card that fills two columns of a three-column grid (time sync block). */
+/* Карточка, занимающая две колонки сетки из трёх (блок синхронизации времени). */
 .card.span2 { grid-column: 1 / -1; }
 @media (max-width: 1100px) {
   .card.span2 { grid-column: span 1; }
   .rows.two-col { grid-template-columns: 1fr; }
 }
 
-/* ---------- events list ---------- */
+/* ---------- список событий ---------- */
 .event-list { display: grid; gap: 0; align-content: start; }
 .event-list.scroll { overflow: auto; }
 .event-row {
@@ -324,8 +324,8 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
   padding: 3px 8px; border-bottom: 1px solid var(--line);
   border-left: 3px solid transparent; font-size: 12px; min-width: 0;
 }
-/* Colour has to be obvious at a glance: a tinted row plus a saturated left rail
- * reads instantly, while the old 2px transparent border did not. */
+/* Цвет должен бросаться в глаза сразу: тонированная строка плюс насыщенная левая полоса
+ * читаются мгновенно, а старая прозрачная рамка 2px — нет. */
 .event-row.ok { border-left-color: var(--ok); background: rgba(34, 139, 34, .06); }
 .event-row.bad { border-left-color: var(--danger); background: rgba(190, 24, 60, .07); }
 .event-row.warn { border-left-color: var(--warn); background: rgba(217, 134, 0, .08); }
@@ -339,10 +339,10 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .event-row .e-msg { color: var(--text-3); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-empty { color: var(--text-3); font-size: 12px; padding: 6px 2px; }
 
-/* Devices page: the traffic light is pinned to the top of the viewport, the two
- * cards below scroll on the page and each keeps its own internal scrolling. */
+/* Страница устройств: светофор закреплён у верхнего края области просмотра, две
+ * карточки ниже прокручиваются вместе со страницей, и у каждой своя внутренняя прокрутка. */
 #view-bluetooth > .card.slim {
-  position: sticky; top: calc(60px + var(--card-gap)); z-index: 6;   /* below the fixed top bar + gap */
+  position: sticky; top: calc(60px + var(--card-gap)); z-index: 6;   /* ниже фиксированной верхней панели + отступ */
   background: var(--surface);
   box-shadow: 0 6px 16px rgba(15, 25, 40, .10);
 }
@@ -350,7 +350,7 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 /* Системный журнал — та же прокручиваемая область событий, что на «Пультах». */
 #view-system .card.fill { height: 340px; min-height: 168px; overflow: hidden; }
 
-/* ---------- pills & badges ---------- */
+/* ---------- плашки и бейджи ---------- */
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
@@ -361,11 +361,11 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .pill.warn { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
 .pill.bad { color: var(--danger); border-color: transparent; background: var(--danger-soft); }
 .pill.info { color: var(--accent); border-color: transparent; background: var(--accent-soft); }
-/* "не видно" is a soft warning, not an error: a rose tint stays inside the page's
- * muted palette while still reading instantly next to the green "на связи". */
+/* "не видно" — это мягкое предупреждение, а не ошибка: розовый оттенок остаётся в
+ * приглушённой палитре страницы, но всё равно сразу читается рядом с зелёным "на связи". */
 .pill.rose { color: var(--rose); border-color: transparent; background: var(--rose-soft); }
 
-/* ---------- buttons ---------- */
+/* ---------- кнопки ---------- */
 .btn {
   appearance: none; cursor: pointer; font: inherit; font-weight: 500;
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -397,10 +397,10 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
 .toolbar .sep { flex: 1; }
 
-/* ---------- traffic light ---------- */
+/* ---------- светофор ---------- */
 .light { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-/* Horizontal, compact tile: icon, name and status on one line, ~half the height
- * of the old stacked panel. */
+/* Горизонтальная компактная плитка: значок, имя и состояние в одной строке, примерно вдвое ниже
+ * старой панели с вертикальной компоновкой. */
 .light-panel {
   position: relative; overflow: hidden;
   display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
@@ -421,7 +421,7 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .light-panel.flash.stop { background: var(--warn); border-color: var(--warn); box-shadow: 0 8px 24px rgba(217, 134, 0, .35); }
 .light-panel.flash .lt-sub { color: rgba(255, 255, 255, .85); }
 
-/* ---------- table ---------- */
+/* ---------- таблица ---------- */
 .table-wrap { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 thead th {
@@ -451,16 +451,16 @@ tbody tr:hover { background: var(--surface-2); }
 .signal[data-level="1"] i:nth-child(-n+1) { background: var(--danger); }
 .signal[data-level="2"] i:nth-child(-n+2) { background: var(--warn); }
 
-/* Bars + level text, used in the device table and in the pairing dialog. */
+/* Полоски + текст уровня, используются в таблице устройств и в диалоге сопряжения. */
 .signal-wrap { display: inline-flex; align-items: center; gap: 0; }
 .signal-wrap .pct { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
-/* Devices table: a sleeping remote keeps its last RSSI in the link table, so a
- * dash is shown instead — an old number next to "не видно" read as a live
- * measurement. */
+/* Таблица устройств: у спящего пульта в таблице связей остаётся последний RSSI, поэтому
+ * вместо него показывается прочерк — старое число рядом с "не видно" читалось как
+ * актуальное измерение. */
 .rssi-cell { display: inline-flex; align-items: center; }
 .rssi-cell .pct { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
 .rssi-cell .dash { color: var(--text-3); letter-spacing: 1px; }
-/* Secondary line inside a table cell ("было 20 с назад"). */
+/* Второстепенная строка внутри ячейки таблицы ("было 20 с назад"). */
 .cell-note { display: block; margin-top: 2px; font-size: 10.5px; color: var(--text-3); }
 .pick-item .signal-wrap { flex: 0 0 auto; }
 .air-box td .signal-wrap { margin-right: 0; }
@@ -492,7 +492,7 @@ tbody tr:hover { background: var(--surface-2); }
 .note code { font-family: var(--mono); font-size: 11.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 .note.warn { color: var(--danger); border-top-color: var(--danger); }
 
-/* ---------- forms ---------- */
+/* ---------- формы ---------- */
 .field { display: grid; gap: 4px; margin-bottom: 9px; align-content: start; }
 .field label { font-size: 11.5px; color: var(--text-2); font-weight: 500; }
 .field .help { font-size: 11px; color: var(--text-3); }
@@ -516,11 +516,11 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 
-/* The chart card stretches to the height of its row, so the canvas fills it
- * instead of leaving an empty strip under the plot. */
+/* Карточка графика растягивается на высоту своей строки, поэтому холст заполняет её,
+ * а не оставляет пустую полосу под графиком. */
 .card.chart-card { display: flex; flex-direction: column; }
 .card.chart-card canvas.chart { flex: 1 1 auto; height: auto; min-height: 120px; width: 100%; }
-/* ---------- modal ---------- */
+/* ---------- модальное окно ---------- */
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 60;
   background: rgba(15, 25, 40, .45);
@@ -531,8 +531,8 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
   width: min(560px, 100%); max-height: calc(100vh - 60px); overflow: auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 24px 60px rgba(15, 25, 40, .3);
-  /* A flex item defaults to min-width:auto, so wide rows pushed the dialog past
-   * the screen edge and the buttons were clipped. */
+  /* У flex-элемента по умолчанию min-width:auto, поэтому широкие строки выталкивали диалог за
+   * край экрана, а кнопки обрезались. */
   min-width: 0;
   box-sizing: border-box;
 }
@@ -542,20 +542,20 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
   padding: 16px 18px; border-bottom: 1px solid var(--line);
   position: sticky; top: 0; background: var(--surface); z-index: 1;
   cursor: move; user-select: none; -webkit-user-select: none;
-  touch-action: none;   /* dragging with a finger must not scroll the page */
+  touch-action: none;   /* перетаскивание пальцем не должно прокручивать страницу */
 }
 .modal header h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .modal header .addr { font-size: 12px; }
 .modal header .close { margin-left: auto; cursor: pointer; }
-/* minmax(0, 1fr): the single grid column must not grow to the widest child
- * (the air table), otherwise the dialog becomes wider than the screen. */
+/* minmax(0, 1fr): единственная колонка сетки не должна растягиваться по самому широкому дочернему элементу
+ * (таблица эфира), иначе диалог становится шире экрана. */
 .modal .body { padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; min-width: 0; }
 .modal footer { display: flex; gap: 10px; justify-content: flex-end; padding: 14px 18px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--surface); }
 
-/* Phones: the dialog fills the width and every row may wrap, so the pairing
- * button is never pushed out of the screen. */
-/* Phones: the dialog is a bottom sheet pinned to both edges, tables scroll
- * inside their cards and nothing may widen the page. */
+/* Телефоны: диалог занимает всю ширину, и каждая строка может переноситься, поэтому кнопка
+ * сопряжения никогда не выталкивается за пределы экрана. */
+/* Телефоны: диалог — нижняя шторка, прижатая к обоим краям, таблицы прокручиваются
+ * внутри своих карточек, и ничто не должно расширять страницу. */
 @media (max-width: 720px) {
   html, body { overflow-x: clip; }
   .table-wrap { overflow-x: auto; }
@@ -594,7 +594,7 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
   border: 1px dashed var(--line-strong); border-radius: var(--radius-sm);
   padding: 14px; text-align: center; color: var(--text-3); font-size: 12.5px;
 }
-/* Collapsible "everything in the air" view inside the pairing dialog. */
+/* Сворачиваемый вид "всё в эфире" внутри диалога сопряжения. */
 .air-box { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 7px 10px; }
 .air-box > summary { cursor: pointer; font-size: 12px; color: var(--text-2); display: flex; align-items: center; gap: 8px; list-style: none; }
 .air-box > summary::-webkit-details-marker { display: none; }
@@ -608,9 +608,9 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
 .alert.bad { background: var(--danger-soft); color: var(--danger); }
 .alert.info { background: var(--accent-soft); color: var(--accent); }
 
-/* ---------- toasts ---------- */
-/* The container must never swallow clicks: it spans a screen corner and a stack
- * of notifications used to cover the whole dashboard. */
+/* ---------- всплывающие уведомления ---------- */
+/* Контейнер ни в коем случае не должен перехватывать клики: он занимает угол экрана, а стопка
+ * уведомлений раньше перекрывала всю панель управления. */
 .toasts {
   position: fixed; right: 18px; bottom: 18px; z-index: 80;
   display: grid; gap: 10px; width: min(360px, calc(100vw - 36px));
@@ -627,20 +627,20 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
 .toast .t { font-weight: 600; margin-bottom: 2px; }
 .toast .m { color: var(--text-2); font-size: 12.5px; }
 
-/* ---------- charts ---------- */
+/* ---------- графики ---------- */
 .chart-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
-/* The right-hand label sits above the right-hand scale, so each legend entry
- * points at the axis it belongs to. */
+/* Правая подпись находится над правой шкалой, поэтому каждый пункт легенды
+ * указывает на ту ось, к которой относится. */
 .chart-legend.between { justify-content: space-between; }
 .chart-legend.between span:last-child { text-align: right; }
 .chart-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 canvas.chart { width: 100%; height: 132px; display: block; }
 
-/* ---------- misc ---------- */
+/* ---------- разное ---------- */
 .mono { font-family: var(--mono); }
 .muted { color: var(--text-2); }
 
-/* ---------- logic page ---------- */
+/* ---------- страница логики ---------- */
 .lg-params { display: flex; gap: 10px; flex-wrap: wrap; }
 .lp { display: flex; align-items: center; gap: 6px; }
 .lp .lbl { font-size: 11px; color: var(--text-3); white-space: nowrap; }
@@ -654,7 +654,7 @@ canvas.chart { width: 100%; height: 132px; display: block; }
   background: var(--surface-2); color: var(--text); font-size: 12px;
 }
 
-/* --- logic canvas --- */
+/* --- холст логики --- */
 #logicAddType { width: 150px; max-width: 150px; min-width: 0; flex: 0 0 auto; }
 .lg-left { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; }
 /* Поле радиуса петли разворота R в панели «Логика» (правее полноэкранной). */
@@ -946,21 +946,21 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   #view-logic > .card.lg-main { flex: 0 0 auto; }
   #view-logic .lg-canvas { height: 560px; }
   #view-logic .lg-palette { max-height: 560px; }
-  .brand .sub { display: none; }   /* long subtitle overlaps the chips on a phone */
+  .brand .sub { display: none; }   /* длинный подзаголовок перекрывает плашки на телефоне */
   .brand > div:last-child { min-width: 0; overflow: hidden; }
   .brand .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .light { grid-template-columns: 1fr; }
   .light-panel { min-height: 46px; }
   .learn-row { grid-template-columns: 1fr; }
   .row2 { grid-template-columns: 1fr; }
-  /* The light stays pinned on wide screens only: on a phone it would eat the
-   * screen, so the page just scrolls normally there. */
+  /* Светофор закреплён только на широких экранах: на телефоне он съел бы
+   * весь экран, поэтому там страница просто прокручивается как обычно. */
   #view-bluetooth > .card.slim { position: static; box-shadow: inherit; }
   #view-bluetooth > .card.fill { max-height: none; }
   #view-system .card.fill { max-height: none; }
 }
 
-/* ---------- phone layout: last word, must come after every base rule ------ */
+/* ---------- раскладка для телефона: последнее слово, должно идти после всех базовых правил ------ */
 @media (max-width: 720px) {
   html, body { overflow-x: clip; }
   .table-wrap { overflow-x: auto; }
@@ -993,8 +993,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   .pick-item > .pill { align-self: flex-start; }
 
   .modal .status-line { flex-wrap: wrap; }
-  /* Pills are nowrap by design; a long status line would otherwise force the
-   * whole dialog wider than the phone. */
+  /* Плашки по замыслу не переносятся (nowrap); длинная строка состояния иначе растянула бы
+   * весь диалог шире телефона. */
   .modal .status-line .pill, .modal .toolbar .pill { white-space: normal; }
   .modal .body > * { min-width: 0; }
   .modal .note, .modal .hint-box { overflow-wrap: anywhere; }
@@ -1203,7 +1203,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   .pin-col { display: none; }
 }
 
-/* ---------- scrollbars: только мягкий thumb, без кнопок и рамок ---------- */
+/* ---------- полосы прокрутки: только мягкий ползунок, без кнопок и рамок ---------- */
 :root {
   --scroll-thumb: #c2ccd9;
   --scroll-thumb-hover: #a5b3c5;
@@ -1317,7 +1317,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   </aside>
 
   <main>
-    <!-- ======================= SYSTEM ======================= -->
+    <!-- ======================= СИСТЕМА ======================= -->
     <section class="view active" id="view-system">
       <div class="grid kpis">
         <div class="card kpi">
@@ -1356,8 +1356,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
         </div>
       </div>
 
-      <!-- One grid for the whole page: every card has the same width and the
-           rows fill left to right, top to bottom. -->
+      <!-- Одна сетка для всей страницы: все карточки одинаковой ширины, а
+           строки заполняются слева направо и сверху вниз. -->
       <div class="grid three">
         <div class="card chart-card">
           <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4a2 2 0 0 1 2 2v10a4 4 0 1 1-4 0V6a2 2 0 0 1 2-2z"/><path d="M14 9v6"/></svg>Температура и загрузка CPU</h2>
@@ -1723,7 +1723,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       </div>
     </section>
 
-    <!-- ======================= BLUETOOTH ======================= -->
+    <!-- ======================= БЛЮТУС ======================= -->
     <section class="view" id="view-bluetooth">
       <div class="card slim">
         <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8" y="3" width="8" height="18" rx="2"/><circle cx="12" cy="8" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="16" r="1.6"/></svg>Светофор<span class="spacer"></span><span class="faint" id="lightHint" style="text-transform:none;letter-spacing:0;font-weight:400">вспышка 0,2 с</span></h2>
@@ -1803,7 +1803,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       </div>
     </section>
 
-    <!-- ======================= SIM ======================= -->
+    <!-- ======================= SIM-МОДУЛЬ ======================= -->
     <section class="view" id="view-sim">
       <div class="grid kpis">
         <div class="card kpi">
@@ -2034,7 +2034,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       </div>
     </section>
 
-    <!-- ======================= GPIO ======================= -->
+    <!-- ======================= ПИНЫ GPIO ======================= -->
     <section class="view" id="view-gpio">
       <div class="card">
         <h2><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v4M16 4v4M8 16v4M16 16v4M4 8h4M16 8h4M4 16h4M16 16h4"/></svg>Пины платы<span class="spacer"></span><span class="pill" id="gpioPill">опрос…</span>
@@ -2055,7 +2055,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           которые нельзя вести (только вход).</div>
       </div>
     </section>
-    <!-- ======================= LOGIC ======================= -->
+    <!-- ======================= ЛОГИКА ======================= -->
     <section class="view" id="view-logic">
       <div class="card slim">
         <h2 title="Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс."><svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="7" height="5" rx="1"/><rect x="14" y="14" width="7" height="5" rx="1"/><path d="M10 7.5h4M7.5 10v4M7.5 14h6.5"/></svg>Логика
@@ -2103,11 +2103,11 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
         <div class="lg-params" id="logicEditBody"></div>
       </div>
     </section>
-    <!-- ======================= SETTINGS (moved to SYSTEM) ======================= -->
+    <!-- ======================= НАСТРОЙКИ (перенесены в СИСТЕМУ) ======================= -->
   </main>
 </div>
 
-<!-- ======================= ADD / PAIR / LEARN ======================= -->
+<!-- ======================= ДОБАВЛЕНИЕ / СОПРЯЖЕНИЕ / ОБУЧЕНИЕ ======================= -->
 <div class="modal-backdrop" id="modal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
     <header>
@@ -2121,7 +2121,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       </button>
     </header>
     <div class="body">
-      <!-- step 1: pick -->
+      <!-- шаг 1: выбор -->
       <div id="stepPick">
         <div class="status-line" style="margin-bottom:8px">
           <span class="pill warn" id="pickScanState">сканирую постоянно</span>
@@ -2132,14 +2132,14 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
         <div class="note" id="pickNote">В списке все устройства в эфире. Те, что принимают подключение, можно сопрячь сразу; для остальных включите режим сопряжения. Отсортировано по уровню сигнала.</div>
       </div>
 
-      <!-- step 2: pairing progress -->
+      <!-- шаг 2: ход сопряжения -->
       <div id="stepPair" class="hidden">
         <div class="status-line" id="pairLine"><span class="spinner"></span><span id="pairText">Сопряжение…</span></div>
         <div class="alert bad hidden" id="pairError"></div>
         <div class="note">Плата подключается и выполняет сопряжение (bond). На устройстве подтверждение обычно не требуется.</div>
       </div>
 
-      <!-- step 3: learn commands -->
+      <!-- шаг 3: обучение командам -->
       <div id="stepLearn" class="hidden">
         <div class="alert ok" id="pairOk">Сопряжение выполнено — устройство запомнено.</div>
         <div class="status-line" style="margin-bottom:8px">
@@ -2833,7 +2833,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
     if (path === '/api/time/sync') { pushEvent('время', 'запрошена синхронизация NTP (демо)'); return resp({ ok: true }); }
     if (path === '/api/time/http') return fail('в демо HTTP-время недоступно');
 
-    /* BLUETOOTH */
+    /* БЛЮТУС */
     if (path === '/api/bt/devices') return resp(buildDevices());
     if (path === '/api/bt/candidates') return resp({ devices: [] });
     if (path === '/api/bt/last') return resp({ at: 0, action: -1, addr: '' });
@@ -2873,7 +2873,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   var bt = document.getElementById('brandTitle');
   if (bt) bt.textContent = 'ESP32 WEB PLC · ДЕМО';
 })();
-/* sysdash — core helpers: state, polling, toasts, formatting. */
+/* sysdash — базовые помощники: состояние, опрос, всплывающие уведомления, форматирование. */
 'use strict';
 
 var S = {
@@ -2907,7 +2907,7 @@ var HISTORY_MAX = 300;
 var VIEWS = ['system', 'bluetooth', 'sim', 'gpio', 'logic'];
 var TZ_NAME = ['ОТКРЫТЬ', 'ЗАКРЫТЬ', 'СТОП'];
 
-/* ---------- formatting ---------- */
+/* ---------- форматирование ---------- */
 function fmtKB(bytes) {
   var kb = bytes / 1024;
   if (kb >= 1024) return (kb / 1024).toFixed(2) + ' МБ';
@@ -2970,8 +2970,8 @@ function qualityPct(rssi) {
   return clamp(Math.round((rssi + 90) * 100 / 60), 0, 100);
 }
 
-/* The API remaps esp_reset_reason_t to its own numbering (see sysinfo.c):
- * 8 = brownout, 9 = deep sleep. Keep this table in sync with sysinfo.c. */
+/* API перенумеровывает esp_reset_reason_t по-своему (см. sysinfo.c):
+ * 8 = просадка питания, 9 = глубокий сон. Эту таблицу нужно синхронизировать с sysinfo.c. */
 var RESET_NAMES = {
   0: 'не известно', 1: 'включение питания', 2: 'внешний сброс', 3: 'программный',
   4: 'паника', 5: 'Watchdog (int)', 6: 'Watchdog (task)', 7: 'Watchdog', 8: 'просадка питания',
@@ -2980,7 +2980,7 @@ var RESET_NAMES = {
 var BT_STATE_NAMES = { 0: 'выключен', 1: 'инициализация', 2: 'сканирование', 3: 'работает' };
 var WIFI_STATE_NAMES = { 0: 'выключен', 1: 'подключение', 2: 'подключён', 3: 'ошибка' };
 
-/* ---------- toasts ---------- */
+/* ---------- всплывающие уведомления ---------- */
 /* Номер телефона: +7XXXXXXXXXX / 8XXXXXXXXXX / 7XXXXXXXXXX / XXXXXXXXXX
  * (10 цифр); пробелы, скобки и дефисы отбрасываются. Пустое значение — не
  * номер (допустимость пустого проверяет вызывающий код). */
@@ -3001,7 +3001,7 @@ function phoneMark(inp, allowEmpty) {
 
 const PHONE_HINT = 'Неверный номер: +7XXXXXXXXXX, 8XXXXXXXXXX, 7XXXXXXXXXX или XXXXXXXXXX (10 цифр)';
 
-/* Всплывающие сообщения (toast) тоже попадают в журнал событий: запись уходит
+/* Всплывающие уведомления тоже попадают в журнал событий: запись уходит
  * через /api/events/add в общее кольцо платы. Оттуда её получают все страницы
  * (журнал дублируется на «Системе» и «Пултах») через S.events/onNewEvent. */
 function journalToast(title, message, kind) {
@@ -3019,14 +3019,14 @@ function journalToast(title, message, kind) {
 function toast(title, message, kind, noJournal) {
   if (!noJournal) journalToast(title, message, kind);
   var box = $('toasts');
-  /* Keep a short stack instead of a single line: several presses in a row must
-   * be readable together, but a flapping link still cannot cover the screen. */
+  /* Держим короткий стек, а не одну строку: несколько нажатий подряд должны
+   * читаться вместе, но даже при «мигающей» связи уведомления не закроют экран. */
   var live = box.querySelectorAll('.toast');
   for (var i = 0; i < live.length - 5; i++) {
     live[i].remove();
   }
-  /* Stagger the appearance: several events in one poll used to appear and fade
-   * in lockstep, which looked like a flicker. */
+  /* Разносим появление по времени: несколько событий за один опрос раньше
+   * возникали и исчезали синхронно, что выглядело как мерцание. */
   var now = Date.now();
   var at = S.toastAt || 0;
   var wait = at > now ? (at - now) : 0;
@@ -3054,8 +3054,8 @@ function toast(title, message, kind, noJournal) {
   }
 }
 
-/* Same notification (kind + device) is not repeated for a while: connect and
- * disconnect flaps otherwise spam the corner. */
+/* Одно и то же уведомление (тип + устройство) какое-то время не повторяется:
+ * иначе частые подключения и отключения засыпали бы угол экрана. */
 function toastOnce(key, title, message, kind, quietMs, noJournal) {
   var now = Date.now();
   S.toastSeen = S.toastSeen || {};
@@ -3066,9 +3066,9 @@ function toastOnce(key, title, message, kind, quietMs, noJournal) {
   toast(title, message, kind, noJournal);
 }
 
-/* Quota instead of a hard "once per N seconds": a device that sends several
- * commands in a row shows all of them (up to `limit`), and only then quiets
- * down. The old code dropped the 2nd and 3rd press of the same remote. */
+/* Квота вместо жёсткого «раз в N секунд»: устройство, отправляющее несколько
+ * команд подряд, показывает их все (до `limit`), и только потом замолкает.
+ * Старый код терял второе и третье нажатия одного и того же пульта. */
 function toastQuota(key, limit, windowMs, title, message, kind, noJournal) {
   var now = Date.now();
   S.toastQuota = S.toastQuota || {};
@@ -3081,7 +3081,7 @@ function toastQuota(key, limit, windowMs, title, message, kind, noJournal) {
   toast(title, message, kind, noJournal);
 }
 
-/* ---------- navigation ---------- */
+/* ---------- навигация ---------- */
 function setView(name) {
   if (VIEWS.indexOf(name) < 0) name = 'system';
   S.view = name;
@@ -3101,7 +3101,7 @@ function setView(name) {
   if (name === 'logic') logicEnter(); else logicLeave();
 }
 
-/* ---------- network ---------- */
+/* ---------- сеть ---------- */
 function fetchJSON(url, opts) {
   opts = opts || {};
   var timeoutMs = Number(opts.timeoutMs) || 6000;
@@ -3151,8 +3151,8 @@ function api(path, params) {
   });
 }
 
-/* The first chip shows the board's USB state (IP5306: charging or full),
- * the Wi-Fi chip shows whether the dashboard still reaches the board. */
+/* Первая плашка показывает состояние USB платы (IP5306: заряд идёт или завершён),
+ * плашка Wi-Fi показывает, по-прежнему ли панель управления связывается с платой. */
 function setConnection(ok, st) {
   var dot = $('chipLinkDot');
   var txt = $('chipLinkText');
@@ -3189,7 +3189,7 @@ function setConnection(ok, st) {
   if (typeof notifyChips === 'function') notifyChips(st);
 }
 
-/* ---------- polling ---------- */
+/* ---------- опрос ---------- */
 function pollStatus() {
   if (document.hidden || S.statusBusy || S.otaBusy) return;
   S.statusBusy = true;
@@ -3201,9 +3201,9 @@ function pollStatus() {
   fetchJSON(url, { timeoutMs: 4000 }).then(function (st) {
     S.failures = 0;
     setConnection(true, st);
-    /* The board rebooted (or another board answered): its event ids and the
-     * light counter start from zero again, so the cursors kept by this page
-     * would filter out everything until a manual reload. */
+    /* Плата перезагрузилась (или ответила другая плата): её идентификаторы событий и
+     * счётчик светофора снова начинаются с нуля, поэтому курсоры, которые хранит эта страница,
+     * отфильтровали бы всё до ручного обновления. */
     if (typeof S.prevUptime === 'number' && st.uptime + 2 < S.prevUptime) {
       S.lastEventId = 0;
       S.lastLightSeq = 0;
@@ -3221,8 +3221,8 @@ function pollStatus() {
       S.uptimeAtLoad = st.uptime;
     }
     if (st.events && st.events.length) {
-      /* On the very first poll (or right after a reboot) the board may return a
-       * backlog; showing that as notifications would flood the screen. */
+      /* При самом первом опросе (или сразу после перезагрузки) плата может вернуть
+       * накопленные события; показ их как уведомлений завалил бы экран. */
       var backlog = !S.lastEventId;
       for (var i = 0; i < st.events.length; i++) {
         var ev = st.events[i];
@@ -3257,7 +3257,7 @@ function watchConnection() {
 }
 
 /* Голубой глобус в верхнем баре — только у основного интернет-канала
- * (default netif платы: Wi-Fi или PPP-модем). Стоит внутри текста плашки
+ * (сетевой интерфейс платы по умолчанию: Wi-Fi или PPP-модем). Стоит внутри текста плашки
  * сразу правее полосок уровня сигнала. */
 var NET_GLOBE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
   'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -3320,7 +3320,7 @@ function pollAll() {
   pollDevices();
   pollTime();
 }
-/* sysdash — the System page: KPI tiles, clock card, charts, hardware cards. */
+/* sysdash — страница «Система»: плитки KPI, карточка часов, графики, карточки оборудования. */
 'use strict';
 
 function syncMinLabel(min) {
@@ -3344,7 +3344,7 @@ function setMini(barId, value) {
   if (el) el.style.width = clamp(value, 0, 100) + '%';
 }
 
-/* Local wall clock from the board's SNTP time, ticked by the browser. */
+/* Локальные часы по времени SNTP платы; ход часов отсчитывает браузер. */
 function localClock(st) {
   if (!st.time || !st.time.valid) return null;
   var secs = st.time.hms + Math.floor((Date.now() - S.lastPoll) / 1000);
@@ -3385,7 +3385,7 @@ function renderTimeCard(st) {
       status.className = 'pill ok';
       status.textContent = 'синхронизировано';
     }
-    $('timeLocal').textContent = clock.hms;   /* the zone has its own field */
+    $('timeLocal').textContent = clock.hms;   /* у часового пояса своё отдельное поле */
   } else {
     $('kpiTime').textContent = '—';
     $('kpiTimeHint').textContent = fmtTz(t.tz || 0) + ' · ожидание NTP';
@@ -3435,7 +3435,7 @@ function renderSystem(st) {
   var psramPct = pct(st.mem.psram.total - st.mem.psram.free, st.mem.psram.total);
   if (st.mem.psram.total > 0) {
     $('kpiPsram').innerHTML = fmtMB(st.mem.psram.free, 2) + '<small> своб.</small>';
-    /* «PSRAM всего» — это доступный heap (ESP32 адресует не более 4 МБ PSRAM,
+    /* «PSRAM всего» — это доступная куча (heap) (ESP32 адресует не более 4 МБ PSRAM,
      * часть занята статикой). Физический объём чипа показываем рядом. */
     $('kpiPsramHint').innerHTML = 'из <b>' + fmtMB(st.mem.psram.total, 2) + '</b> heap' +
       (st.mem.psram.chip ? ' · чип <b>' + fmtMB(st.mem.psram.chip, 0) + '</b>' : '');
@@ -3467,8 +3467,8 @@ function renderSystem(st) {
   $('cpu1').textContent = st.cpu.cores > 1 ? st.cpu.core[1].toFixed(0) + '%' : '—';
   setMini('cpu1Bar', st.cpu.cores > 1 ? st.cpu.core[1] : 0);
   $('cpuTasks').textContent = st.tasks.total + ' (' + st.tasks.running + ' активных)';
-  /* Temperature lives in the CPU card: there is no power monitor on this board,
-   * so the separate "Питание и температура" section is gone. */
+  /* Температура находится в карточке CPU: на этой плате нет монитора питания,
+   * поэтому отдельного раздела «Питание и температура» больше нет. */
   $('cpuTemp').textContent = st.temp.valid ? st.temp.cpu.toFixed(1) + ' °C' : '—';
 
   $('memTotal').textContent = fmtKB(st.mem.total);
@@ -3497,31 +3497,31 @@ function renderSystem(st) {
   $('fwReset').textContent = RESET_NAMES[st.reset] || String(st.reset);
   $('fwBoots').textContent = String(st.boots);
 
-  /* Power: the T-Call battery divider, not an INA226. */
+  /* Питание: делитель напряжения батареи T-Call, а не INA226. */
   var pw = st.power || {};
   var ip = st.ip5306 || {};
-  /* The IP5306 has no "battery present" bit: with no cell the BAT pin sits at
-   * the float voltage (~4.2 V) and 0x70.3/0x71.3/0x78 all read the same as a
-   * full cell. So we always show the rail voltage and only report the source
-   * (USB vs battery) from the charge bits. */
+  /* У IP5306 нет бита «батарея присутствует»: без элемента вывод BAT находится
+   * под напряжением подзаряда (~4.2 В), и 0x70.3/0x71.3/0x78 читаются
+   * так же, как у полностью заряженного элемента. Поэтому мы всегда показываем
+   * напряжение шины, а источник (USB или батарея) определяем только по битам заряда. */
   var pwOk = !!pw.valid && Number(pw.mv || 0) > 0;
   $('pwVolt').textContent = pwOk ? (Number(pw.mv) / 1000).toFixed(2) + ' В' : '—';
   $('pwPct').textContent = pwOk ? String(pw.pct) + ' %' : '—';
-  /* IP5306: present = USB (charging OR full), chg = 0x70.3, full = 0x71.3. */
+  /* IP5306: present = USB (заряд идёт ИЛИ завершён), chg = 0x70.3, full = 0x71.3. */
   var ipHex = (ip.ctl0 !== undefined && ip.ctl0 >= 0) ? ('0x' + ('0' + (ip.ctl0 & 255).toString(16).toUpperCase()).slice(-2)) : '—';
   $('pwIp').textContent = ip.present ? ipHex : 'нет';
   $('pwBoost').textContent = ip.boost === 1 ? 'включён' : (ip.boost === 0 ? 'ВЫКЛЮЧЕН' : '—');
   $('pwKeep').textContent = ip.keep === 1 ? 'включён' : (ip.keep === 0 ? 'ВЫКЛЮЧЕН' : '—');
   $('pwBoost').className = 'v' + (ip.boost === 1 ? ' ok' : (ip.boost === 0 ? ' bad' : ''));
   $('pwKeep').className = 'v' + (ip.keep === 1 ? ' ok' : (ip.keep === 0 ? ' bad' : ''));
-  /* Source: USB vs battery. */
+  /* Источник: USB или батарея. */
   var srcEl = $('pwSrc');
-  /* Source: USB presence = charging (0x70.3) OR full (0x71.3). Note ip.present
-   * is "chip found on I2C", not "USB present", so derive usb from chg/full. */
+  /* Источник: USB присутствует = заряд идёт (0x70.3) ИЛИ заряд завершён (0x71.3). Учтите: ip.present
+   * означает «чип найден на I2C», а не «USB подключён», поэтому usb вычисляется из chg/full. */
   var usb = (ip.chg === 1 || ip.full === 1);
   srcEl.textContent = ip.present === 1 ? (usb ? 'USB (внешний)' : 'от АКБ') : '—';
   srcEl.className = 'v' + (usb ? ' ok' : '');
-  /* Charge: charging / finished / none. */
+  /* Заряд: идёт / завершён / отсутствует. */
   var chgEl = $('pwCharge');
   if (ip.chg === 1) {
     chgEl.textContent = 'идёт заряд';
@@ -3536,8 +3536,8 @@ function renderSystem(st) {
     chgEl.textContent = '—';
     chgEl.className = 'v';
   }
-  /* Low charge is the bad case here, so the KPI setBar() thresholds (high =
-   * bad) do not fit: width and colours are set explicitly. */
+  /* Здесь плохой случай — низкий заряд, поэтому пороги KPI-функции setBar()
+   * (высокое значение = плохо) не подходят: ширину и цвета задаём явно. */
   var pwBar = $('pwBar');
   if (pwBar && pwBar.firstElementChild) {
     var pctValue = pwOk ? clamp(Number(pw.pct), 0, 100) : 0;
@@ -3556,7 +3556,7 @@ function renderWifiChip(w) {
   var dot = $('chipWifiDot');
   if (!chip || !txt) return;
   if (w.connected) {
-    /* Signal bars next to the level, exactly like the BLE device table; значение
+    /* Полоски сигнала рядом с уровнем, точно как в таблице устройств BLE; значение
      * в дБм убрано из бара — достаточно уровня делениями (оно в подсказке). */
     var level = rssiLevel(w.rssi);
     txt.innerHTML = esc(w.ssid || 'Wi-Fi') + ' · ' +
@@ -3596,7 +3596,7 @@ function renderWifiCard(w) {
   }
 }
 
-/* ---------- history & charts ---------- */
+/* ---------- история и графики ---------- */
 function pushSample(st) {
   S.history.push({
     t: Date.now(),
@@ -3693,8 +3693,8 @@ function drawCharts() {
   drawTempChart();
 }
 
-/* Temperature and CPU load share one canvas: °C on the left axis, % on the
- * right. Two separate charts made the page taller without adding information. */
+/* Температура и нагрузка CPU делят один холст: °C на левой оси, % на
+ * правой. Два отдельных графика делали страницу выше, не добавляя информации. */
 function drawTempChart() {
   var canvas = $('chartTemp');
   if (!canvas) return;
@@ -3731,21 +3731,21 @@ function drawTempChart() {
     return out;
   }
 
-  /* CPU load first, so the temperature line stays on top. */
+  /* Сначала нагрузка CPU, чтобы линия температуры оставалась сверху. */
   drawSeries(ctx, series('cpu'), mapX, mapPct, 'rgba(10,103,194,.95)', 'rgba(10,103,194,.13)', w, h, pad);
   drawSeries(ctx, series('temp'), mapX, mapTemp, 'rgba(217,134,0,1)', 'rgba(217,134,0,.12)', w, h, pad);
 
   ctx.font = '10px ' + cssVar('--mono', 'monospace');
   ctx.textBaseline = 'middle';
 
-  /* Left: temperature, °C — same colour as its line. */
+  /* Слева: температура, °C — того же цвета, что и её линия. */
   ctx.fillStyle = 'rgba(217,134,0,.95)';
   ctx.textAlign = 'right';
   for (var r = 0; r <= 4; r++) {
     ctx.fillText(Math.round(hi - (hi - lo) * r / 4) + '°', pad.l - 6, pad.t + plotH * r / 4);
   }
 
-  /* Right: the same vertical space read as percent. */
+  /* Справа: то же вертикальное пространство, но в процентах. */
   ctx.fillStyle = 'rgba(10,103,194,.85)';
   ctx.textAlign = 'left';
   for (var q = 0; q <= 4; q++) {
@@ -3765,7 +3765,7 @@ window.addEventListener('resize', function () {
 
 /* Журнал событий выводится общим renderEventLists() (12-bluetooth.js) —
  * одинаково на страницах «Система» и «Пульты». */
-/* sysdash — devices page: traffic light, paired table, real pairing dialog. */
+/* sysdash — страница устройств: светофор, таблица сопряжённых, настоящий диалог сопряжения. */
 'use strict';
 
 var FLASH_MS = 200;
@@ -3774,14 +3774,14 @@ var flashTimer = null;
 var pairPoll = null;
 var capPoll = null;
 
-/* ---------- traffic light (momentary) ---------- */
+/* ---------- светофор (мгновенная вспышка) ---------- */
 function applyLight(light) {
   if (!light || !light.seq) return;
   if (!light.seq || light.seq <= S.lastLightSeq) return;
   S.lastLightSeq = light.seq;
-  if (!light.matched) return;               /* unknown payload: no light */
-  /* A command that happened a while ago (queued while the page was not
-   * polling) must not light up now: that is the "late false flash". */
+  if (!light.matched) return;               /* неизвестные данные: не зажигать */
+  /* Команда, случившаяся некоторое время назад (поставленная в очередь, пока страница не
+   * выполняла опрос), не должна зажигать индикатор сейчас: это «запоздалая ложная вспышка». */
   var nowUp = (S.status && typeof S.status.uptime === 'number') ? S.status.uptime : null;
   if (nowUp !== null && typeof light.at === 'number' && (nowUp - light.at) > 2) return;
   flashPanel(light.action, light.device);
@@ -3811,9 +3811,9 @@ function flashPanel(action, device) {
   }, FLASH_MS);
 }
 
-/* ---------- events ---------- */
-/* The board keeps a 1000-entry ring in PSRAM; the page mirrors it and shows the
- * whole buffer in a scrollable card. */
+/* ---------- события ---------- */
+/* Плата хранит кольцевой буфер на 1000 записей в PSRAM; страница зеркалирует его и показывает
+ * весь буфер в прокручиваемой карточке. */
 var EVENT_KEEP = 1000;
 var EVENT_KIND = {
   action: { name: 'Команда', cls: 'ok' },
@@ -3900,7 +3900,7 @@ function renderEventLists() {
   }
 }
 
-/* Pulls the whole ring from the board. */
+/* Забирает с платы весь кольцевой буфер. */
 function loadEvents() {
   return fetchJSON('/api/events?limit=' + EVENT_KEEP).then(function (r) {
     S.events = (r.items || []).slice(0, EVENT_KEEP);
@@ -3911,15 +3911,15 @@ function loadEvents() {
 
 function onNewEvent(ev, backlog) {
   S.events = S.events || [];
-  /* De-duplicate: the board may re-send the backlog after a reboot/reset of
-   * the cursor, and the same id must not appear twice. */
+  /* Убираем дубликаты: после перезагрузки или сброса курсора плата может
+   * снова прислать накопленные события, а один и тот же id не должен встречаться дважды. */
   for (var i = 0; i < S.events.length; i++) {
     if (S.events[i].id === ev.id) return;
   }
   S.events.unshift(ev);
   if (S.events.length > EVENT_KEEP) S.events.length = EVENT_KEEP;
 
-  /* Prepend one row instead of re-rendering a thousand of them — во все
+  /* Добавляем одну строку в начало вместо перерисовки тысячи — во все
    * журналы (страницы «Система» и «Пульты»), чтобы они оставались одинаковыми. */
   var boxes = document.querySelectorAll('.event-list');
   for (var b = 0; b < boxes.length; b++) {
@@ -3937,14 +3937,14 @@ function onNewEvent(ev, backlog) {
   }
 
   if (backlog) return;
-  /* An event that happened a while ago (the page was not polling, or the board
-   * queued it while busy) must not pop up now: a batch of those arrived at once,
-   * flashed together and faded together. */
+  /* Событие, случившееся некоторое время назад (страница не выполняла опрос или плата
+   * поставила его в очередь, пока была занята), не должно всплывать сейчас: пачка таких событий
+   * пришла разом, одновременно мигнула и одновременно погасла. */
   var ageS = (S.status && typeof S.status.uptime === 'number' &&
               typeof ev.uptime === 'number') ? (S.status.uptime - ev.uptime) : 0;
   if (ageS > 4) return;
   if (ev.kind === 'action') {
-    /* Up to three presses from one device are shown, then a short pause. */
+    /* Показываем не более трёх нажатий от одного устройства, затем делаем короткую паузу. */
     toastQuota('cmd|' + (ev.device || ''), 3, 9000, 'Команда',
       (ev.device || '') + ': ' + (ev.message || ''), 'ok', true);
   } else if (ev.kind === 'disconnect') {
@@ -3955,7 +3955,7 @@ function onNewEvent(ev, backlog) {
   }
 }
 
-/* Download the buffer as a plain text file. */
+/* Скачать буфер как обычный текстовый файл. */
 function downloadEvents() {
   var list = S.events || [];
   if (!list.length) {
@@ -3991,14 +3991,14 @@ function clearEvents() {
   });
 }
 
-/* ---------- table ---------- */
+/* ---------- таблица ---------- */
 function signalBars(level) {
   return '<span class="signal" data-level="' + level + '"><i></i><i></i><i></i><i></i></span>';
 }
 
-/* Protection of the live link. The board pairs with LE Secure Connections only,
- * so an encrypted link means SC; a link that is up without encryption is an open
- * door and must be labelled as such instead of being hidden behind "сопряжено". */
+/* Защита активного соединения. Плата сопрягается только по LE Secure Connections,
+ * поэтому шифрованное соединение означает SC; соединение без шифрования — открытая
+ * дверь, и его нужно так и подписывать, а не скрывать за «сопряжено». */
 function securityCell(d) {
   if (d.connected && d.encrypted) {
     return '<span class="pill info" title="LE Secure Connections: ключи согласованы, трафик зашифрован">SC</span>';
@@ -4014,8 +4014,8 @@ function securityCell(d) {
 
 function stateCell(d) {
   var out = '';
-  /* "Сопряжено" is claimed only when the radio proves it right now: a stale bond
-   * in the board's NVS says nothing about the remote's state. */
+  /* «Сопряжено» показывается, только когда радио подтверждает это прямо сейчас:
+   * устаревшая привязка в NVS платы ничего не говорит о состоянии пульта. */
   if (d.confirmed) out += '<span class="pill ok">сопряжено</span>';
   else if (d.bonded) out += '<span class="pill warn">пара не подтверждена</span>';
   else out += '<span class="pill bad">нет пары</span>';
@@ -4027,10 +4027,10 @@ function stateCell(d) {
   return out;
 }
 
-/* Only a connected or currently-advertising remote has a real signal level. A
- * sleeping one keeps the last RSSI in the board's link table; showing that
- * number (and full signal bars) next to "не видно" looked like a live reading,
- * so the cell gets a dash instead. */
+/* Настоящий уровень сигнала есть только у подключённого или сейчас вещающего
+ * пульта. У спящего в таблице связей платы остаётся последний RSSI; показ этого
+ * числа (и всех полосок сигнала) рядом с «не видно» выглядел как текущее
+ * показание, поэтому вместо него в ячейке теперь прочерк. */
 function rssiCell(d) {
   if (!d.connected && !d.seen) {
     return '<span class="pct mono dash" title="приёма нет — пульт спит">—</span>';
@@ -4044,10 +4044,10 @@ function pairBlocked(d) {
 }
 
 function pairableCell(d) {
-  /* "сопряжено" is useful information; "нужно сопрячь заново" only repeated the
-   * button label, so the row now stays clean. */
+  /* «сопряжено» — полезная информация; «нужно сопрячь заново» лишь повторяло
+   * надпись на кнопке, поэтому строка теперь остаётся чистой. */
   if (d.confirmed) return '<span class="pill ok">сопряжено</span>';
-  /* Known limitation beats a button that always fails: the stack is SC-only. */
+  /* Известное ограничение лучше кнопки, которая всегда не срабатывает: стек поддерживает только SC. */
   if (d.legacyOnly) {
     return '<span class="pill rose" title="Пульт не поддерживает LE Secure Connections (SC)">без SC</span>';
   }
@@ -4059,8 +4059,8 @@ function cmdsCount(d) {
 }
 
 
-/* Time since the last report from this remote (hundredths come from the
- * event log; here a human-readable age is enough). */
+/* Время с последнего отчёта этого пульта (сотые доли секунды берутся из
+ * журнала событий; здесь достаточно возраста в понятном человеку виде). */
 function lastEventText(d) {
   if (!d.events || !d.lastEvent) return "";
   var st = S.status || {};
@@ -4107,7 +4107,7 @@ function renderBluetooth(r) {
       var d = devs[i];
       var name = d.name || d.addr;
       var sub = d.advName && d.advName !== name ? d.advName + ' · ' + d.addr : d.addr;
-      /* No battery column: this stripped-down HID protocol does not report it. */
+      /* Столбца батареи нет: этот урезанный протокол HID её не передаёт. */
       html += '<tr>' +
         '<td><div class="dev-name"><b>' + esc(name) + '</b><span>' + esc(sub) + '</span></div></td>' +
         '<td>' + stateCell(d) + '</td>' +
@@ -4130,7 +4130,7 @@ function renderBluetooth(r) {
     });
   }
 
-  /* devices ready to pair, shown under the table */
+  /* устройства, готовые к сопряжению, показаны под таблицей */
   var pairable = (S.pairable || []).slice().sort(function (a, b) {
     if (!!b.bonded !== !!a.bonded) return b.bonded ? 1 : -1;
     return (b.rssi || -127) - (a.rssi || -127);
@@ -4160,7 +4160,7 @@ function renderBluetooth(r) {
   }
 }
 
-/* ---------- dialog ---------- */
+/* ---------- диалог ---------- */
 function setStep(step) {
   $('stepPick').classList.toggle('hidden', step !== 'pick');
   $('stepPair').classList.toggle('hidden', step !== 'pair');
@@ -4182,9 +4182,9 @@ function openAddDialog() {
   $('pairError').classList.add('hidden');
   setStep('pick');
   $('modal').classList.add('open');
-  /* The dialog needs a live air list even when every saved device is connected
-   * (in that state the board keeps the radio for the links). Hold a scan for as
-   * long as the dialog is open and stop it on close. */
+  /* Диалогу нужен живой список эфира, даже когда все сохранённые устройства
+   * подключены (в этом состоянии плата держит радио для связей). Удерживаем сканирование,
+   * пока диалог открыт, и останавливаем его при закрытии. */
   api('/api/bt/scan', { hold: 1 }).catch(function () {});
   loadCandidates(true);
 }
@@ -4214,17 +4214,17 @@ function closeDialog() {
   stopPairPoll();
   stopCapPoll();
   stopLearnLink();
-  /* Release the scan the dialog was holding: with every device connected the
-   * radio should go back to the links only. */
+  /* Освобождаем сканирование, которое удерживал диалог: когда все устройства
+   * подключены, радио должно вернуться только к связям. */
   api('/api/bt/scan', { stop: 1 }).catch(function () {});
   var panel = document.querySelector('#modal .modal');
-  if (panel) panel.style.transform = '';   /* the next opening starts centred */
+  if (panel) panel.style.transform = '';   /* при следующем открытии окно снова по центру */
   $('modal').classList.remove('open');
 }
 
-/* A peripheral without a name in its advertisement (a sleeping mouse) used to
- * look like an unknown address. Give it a readable label and, when the first
- * five bytes match a saved device, hint that it is probably that device. */
+/* Периферийное устройство без имени в рекламном пакете (спящая мышь) раньше
+ * выглядело как неизвестный адрес. Даём ему читаемую подпись и, когда первые
+ * пять байт совпадают с сохранённым устройством, намекаем, что это, вероятно, оно. */
 function devLabel(addr, name) {
   if (name) return name;
   var pref = (addr || '').slice(0, 14);
@@ -4257,9 +4257,9 @@ function scanPill(r, list) {
   box.textContent = text;
 }
 
-/* One list for everything the board hears: devices that accept a connection get
- * an active "Сопрячь", the rest are shown too (with the reason), so the user
- * never has to guess whether a device transmits at all. */
+/* Один список для всего, что слышит плата: устройства, принимающие подключение,
+ * получают активную кнопку «Сопрячь», остальные тоже показаны (с причиной), чтобы пользователю
+ * не приходилось гадать, выходит ли устройство в эфир вообще. */
 function loadCandidates(triggerScan) {
   Promise.all([fetchJSON('/api/bt/candidates'), fetchJSON('/api/bt/seen')]).then(function (res) {
     var cand = res[0] || {};
@@ -4290,8 +4290,8 @@ function loadCandidates(triggerScan) {
     scanPill(cand, list);
     renderPick(list);
 
-    /* Keep the list live while the dialog is open: a device that appears a
-     * second later must show up without pressing anything. */
+    /* Список остаётся живым, пока открыт диалог: устройство, появившееся
+     * секундой позже, должно отобразиться без нажатий. */
     if ($('modal') && $('modal').classList.contains('open') && !S.pickStop) {
       clearTimeout(S.pickTimer);
       S.pickTimer = setTimeout(function () { loadCandidates(false); }, 2000);
@@ -4306,9 +4306,9 @@ function loadCandidates(triggerScan) {
   });
 }
 
-/* A Logitech mouse changes its private address after a re-pair, and then looks
- * like a stranger: the HID service and the "mouse" appearance still identify it,
- * so the row explains what the user is looking at. */
+/* Мышь Logitech меняет приватный адрес после повторного сопряжения и затем
+ * выглядит незнакомцем: служба HID и признак внешнего вида «мышь» всё ещё её опознают,
+ * поэтому строка поясняет, на что смотрит пользователь. */
 function deviceTitle(d) {
   var label = devLabel(d.addr, d.name);
   if (label && label !== d.addr) return label;
@@ -4317,7 +4317,7 @@ function deviceTitle(d) {
   return label;
 }
 function renderPick(list) {
-  /* Pure signal order: the device you just picked up is the one at the top. */
+  /* Сортировка только по сигналу: устройство, которое вы только что взяли, оказывается сверху. */
   list = list.slice().sort(function (a, b) {
     return (b.rssi || -127) - (a.rssi || -127);
   });
@@ -4339,7 +4339,7 @@ function renderPick(list) {
     var ready = (d.pairable !== false);
     var why = ready ? '' : 'устройство не принимает подключение';
     if (d.legacyOnly) {
-      /* The board runs SC-only SMP: offering the button would just fail again. */
+      /* Плата использует SMP только с SC: показ кнопки лишь снова приведёт к ошибке. */
       ready = false;
       why = 'пульт не поддерживает LE Secure Connections (SC): защищённое соединение невозможно';
     }
@@ -4433,20 +4433,20 @@ function showPairError(msg) {
   var hint = '';
   var backMs = 4000;
   if (/Secure Connections|\(SC\)/i.test(msg)) {
-    /* SC-only stack: this is a property of the remote, not a transient error, so
-     * the notice stays a bit longer and explains what it means for protection. */
+    /* Стек только с SC: это свойство пульта, а не временная ошибка,
+     * поэтому уведомление держится немного дольше и объясняет, что это значит для защиты. */
     hint = '. Этот пульт не умеет LE Secure Connections (SC), защищённое соединение с ним ' +
            'невозможно. Команды он может передавать, но трафик не шифруется — в таблице он ' +
            'будет отмечен «без защиты»';
     backMs = 8000;
   } else if (/0x0d/i.test(msg)) {
-    /* The peer refused the link: it is advertising but already owned by another
-     * host (its USB dongle or a phone), so no central can connect to it. */
+    /* Устройство отклонило соединение: оно рекламируется, но уже занято другим
+     * хостом (его USB-адаптером или телефоном), поэтому ни одно центральное устройство не может к нему подключиться. */
     hint = '. Устройство занято другим хостом: отключите его USB-приёмник или телефон, ' +
            'переведите пульт в режим сопряжения (быстрое мигание) и нажмите «Сопрячь заново»';
   } else if (/0x0[56]/i.test(msg) || /шифрован/i.test(msg)) {
-    /* Stale keys on the device side: a mouse keeps its old bond after we drop
-     * ours, so it must forget the pairing before a new one can be created. */
+    /* Устаревшие ключи на стороне устройства: мышь хранит старую привязку после того,
+     * как мы удалили свою, поэтому она должна забыть сопряжение, прежде чем можно будет создать новое. */
     hint = '. На устройстве остались старые ключи: сбросьте сопряжение на самом устройстве ' +
            '(переключите канал / удерживайте кнопку сопряжения до быстрого мигания) и повторите';
   } else {
@@ -4475,11 +4475,11 @@ function showLearn(addr) {
   updateSaveState();
 }
 
-/* ---------- learning commands ---------- */
-/* Only one field listens at a time, and it watches the board's ring of received
- * notifications for anything newer than the moment the button was pressed.
- * The old shared capture window let two timers fill two fields from the same
- * notification — the "fields light up randomly" symptom. */
+/* ---------- запись команд ---------- */
+/* Слушает только одно поле за раз, и оно следит за кольцевым буфером полученных
+ * платой уведомлений на предмет чего-либо новее момента нажатия кнопки.
+ * Старое общее окно захвата позволяло двум таймерам заполнить два поля из одного
+ * уведомления — симптом «поля загораются случайно». */
 var learn = null;
 var LEARN_BTN = { mOpen: 'learnOpen', mClose: 'learnClose', mStop: 'learnStop' };
 
@@ -4550,10 +4550,10 @@ function learnCommand(field, hintId) {
   var hint = $(hintId);
   hint.textContent = 'нажмите кнопку на устройстве…';
   setLearnButtons(true, LEARN_BTN[field]);
-  /* These remotes stream a series with a rolling counter per press, so only the
-   * FIRST report of a burst identifies the button (the rest of the series is
-   * common to every key). The board marks such reports with lead=1 and we take
-   * exactly one of them: no window, no set, no ambiguity. */
+  /* Эти пульты передают серию с обновляемым счётчиком при каждом нажатии, поэтому только
+   * ПЕРВЫЙ отчёт серии идентифицирует кнопку (остальные в серии
+   * одинаковы для всех клавиш). Плата помечает такие отчёты lead=1, и мы берём
+   * ровно один из них: без окна, без множества, без неоднозначности. */
   learn = { field: field, hint: hint, addr: addr, after: 0, tries: 0, timer: null };
 
   fetchJSON('/api/bt/last').then(function (r) {
@@ -4571,7 +4571,7 @@ function learnCommand(field, hintId) {
           if (x.lead) hit = x;
         });
         if (!hit) {
-          /* keep the cursor moving so the next poll starts from the newest */
+          /* двигаем курсор, чтобы следующий опрос начинался с самого нового события */
           (res.items || []).forEach(function (x) {
             if (x.addr === learn.addr && x.seq > learn.after) learn.after = x.seq;
           });
@@ -4608,8 +4608,8 @@ function acceptLearnedCode(raw) {
     updateSaveState();
     return;
   }
-  /* Recognition compares whole payloads byte by byte, so different series that
-   * merely start alike are perfectly valid commands — no prefix check here. */
+  /* Распознавание сравнивает целые полезные нагрузки побайтно, поэтому разные серии,
+   * лишь начинающиеся одинаково, — вполне допустимые команды: проверки префикса здесь нет. */
   finishLearn(null);
   $(field).value = val;
   $(field).setAttribute('value', val);
@@ -4624,7 +4624,7 @@ function stopCapPoll() {
   setLearnButtons(false, null);
 }
 
-/* A command may be a set of payloads separated by '|'. */
+/* Команда может быть набором полезных нагрузок, разделённых символом '|'. */
 function isHexCode(v) {
   var parts = String(v || '').trim().split('|');
   for (var i = 0; i < parts.length; i++) {
@@ -4633,8 +4633,8 @@ function isHexCode(v) {
   return parts.length > 0;
 }
 
-/* The two leading bytes are what the clicker keeps stable inside a press series,
- * so two buttons that share them cannot be told apart. */
+/* Два первых байта — то, что пульт сохраняет неизменным внутри серии нажатий,
+ * поэтому две кнопки с одинаковыми первыми байтами различить нельзя. */
 function hexPrefix(v) {
   return String(v || '').trim().toUpperCase().slice(0, 5);
 }
@@ -4679,8 +4679,8 @@ function duplicateCode() {
   return false;
 }
 
-/* Whole-string comparison only: two buttons may legitimately share leading
- * bytes or even length, as long as the full payloads differ. */
+/* Сравнение только целых строк: две кнопки могут законно иметь общие начальные
+ * байты или даже одинаковую длину, если полные полезные нагрузки различаются. */
 function duplicateCode() {
   var v = codes();
   for (var i = 0; i < v.length; i++) {
@@ -4701,9 +4701,9 @@ function updateSaveState() {
   }
 }
 
-/* ---------- save / delete ---------- */
-/* Posted as a form body: three recorded sets do not fit into a URL (the board
- * answered 414 URI Too Long when they did). */
+/* ---------- сохранение / удаление ---------- */
+/* Отправляется телом формы: три записанных набора не помещаются в URL (плата
+ * отвечала 414 URI Too Long, когда их всё-таки передавали в URL). */
 function saveDevice() {
   var addr = S.dialog.addr;
   if (!addr) return;
@@ -4751,12 +4751,12 @@ function deleteDevice(addr) {
   });
 }
 
-/* Scanning runs continuously on the board, so there is no scan button any more:
- * opening the dialog simply reads the current candidate list. */
+/* Сканирование на плате идёт непрерывно, поэтому кнопки сканирования больше нет:
+ * открытие диалога просто читает текущий список кандидатов. */
 function refreshCandidates() {
   return loadCandidates(false);
 }
-/* Bluetooth on/off: the radio is the main competitor of Wi-Fi on this board. */
+/* Включение и выключение Bluetooth: радио — главный конкурент Wi-Fi на этой плате. */
 (function () {
   var b = document.getElementById('btEnable');
   if (!b) return;
@@ -4773,7 +4773,7 @@ function refreshCandidates() {
       .catch(function () {});
   });
 })();
-/* sysdash dashboard — the Settings tab: Wi-Fi, NTP, factory reset, reboot. */
+/* Панель управления sysdash — вкладка «Настройки»: Wi-Fi, NTP, сброс к заводским настройкам, перезагрузка. */
 'use strict';
 
 var TZ_OPTIONS = [
@@ -4819,7 +4819,7 @@ function fillTzSelect(value) {
     html += '<option value="' + o.v + '">' + o.n + '</option>';
   }
   sel.innerHTML = html;
-  /* Exact match, else the nearest listed offset. */
+  /* Точное совпадение, иначе — ближайшее смещение из списка. */
   var best = TZ_OPTIONS[0].v, bestDiff = Infinity;
   for (var k = 0; k < TZ_OPTIONS.length; k++) {
     var diff = Math.abs(TZ_OPTIONS[k].v - value);
@@ -4900,8 +4900,8 @@ function saveWifi() {
     /* Кнопка должна снова стать активной и без перезагрузки страницы: раньше
      * disabled снимался только в обработчике ошибки. */
     btn.disabled = false;
-    /* A static address means the board will answer on a different IP: keep the
-     * user on it instead of leaving a dead page behind. */
+    /* Статический адрес означает, что плата будет отвечать на другом IP: переводим
+     * пользователя туда, а не оставляем его на неработающей странице. */
     if (!wantDhcp && wantIp && wantIp !== location.hostname) {
       toast('Wi-Fi сохранён', 'Плата переходит на ' + wantIp + ' — страница откроется по новому адресу', 'ok');
       setTimeout(function () { location.href = 'http://' + wantIp + '/'; }, 2600);
@@ -5003,7 +5003,7 @@ function doReboot() {
   api('/api/reboot', keep ? { keep: 1 } : undefined).then(function () {
     toast('Перезагрузка', 'Плата уйдёт в перезагрузку.', '');
   }).catch(function () {
-    /* The connection usually drops before the reply arrives. */
+    /* Соединение обычно обрывается раньше, чем приходит ответ. */
     toast('Перезагрузка', 'Связь с платой прервалась — это ожидаемо.', '');
   });
 }
@@ -5018,7 +5018,7 @@ function doReboot() {
   });
 })();
 
-/* Keep "последняя синхронизация от" fresh. */
+/* Поддерживаем актуальность поля «последняя синхронизация от». */
 setInterval(function () {
   if (S.view === 'system') renderTimeSource();
 }, 10000);
@@ -5090,9 +5090,9 @@ function simBars(id, level) {
 
 /* ---------- опрос только на активной странице ---------- */
 /* ---------- чип SIM в шапке ----------
- * The SIM page polls /api/modem every second, but the header must show the card
- * state on every page: a short poll keeps the chip alive without loading the
- * full 6 KiB document more often than needed. */
+ * Страница SIM опрашивает /api/modem каждую секунду, но шапка должна показывать
+ * состояние карты на каждой странице: короткий опрос поддерживает плашку актуальной, не загружая
+ * полный документ на 6 КиБ чаще, чем нужно. */
 function simChipState(m) {
   var st = Number(m.state) || 0;
   var sim = m.sim || {}, net = m.net || {};
@@ -5115,9 +5115,9 @@ function simChipState(m) {
   return { text: 'Нет сети', cls: 'bad', dot: 'bad' };
 }
 
-/* The power chip reflects the modem RAIL (GPIO23 level), not the AT handshake:
- * the module can be powered while its UART is silent, and that is exactly the
- * state the operator needs to see. */
+/* Плашка питания отражает наличие питания на шине модема (уровень GPIO23), а не AT-рукопожатие:
+ * модуль может быть запитан, пока его UART молчит, и именно это
+ * состояние нужно видеть оператору. */
 function simRailOn(m) {
   if (!m) return false;
   var lvl = m.pins && m.pins.level ? m.pins.level.power : undefined;
@@ -5147,7 +5147,7 @@ function updateSimChip(m) {
 }
 
 function pollSimChip() {
-  /* On the SIM page its own 1 s poll already updates the chip. */
+  /* На странице SIM собственный опрос раз в 1 с уже обновляет плашку. */
   if (S.view === 'sim' || document.hidden || S.simChipBusy || S.otaBusy) return;
   S.simChipBusy = true;
   /* Только поля чипа в шапке: полный /api/modem (~5.6 КБ с логом AT/SMS)
@@ -5312,7 +5312,7 @@ function renderSim(m) {
   /* Скорость, на которой модем реально отвечает: частая причина «нет ответа». */
   var uart = m.uart || {};
   simText('simPinBaud', uart.baud ? String(uart.baud) : '—');
-  /* Питание платы: IP5306 найден на I2C и удерживает boost включённым. */
+  /* Питание платы: IP5306 найден на I2C и удерживает повышающий преобразователь включённым. */
   var ip = m.ip5306 || {};
   simText('simIp5306', ip.present ? ('есть · ' + (ip.level < 0 ? '—' : ip.level + '/4')) : 'нет');
   simText('simCntCmds', cnt.cmds);
@@ -5335,7 +5335,7 @@ function renderSim(m) {
   simBars('simNetBars', net.bars);
   simText('simNetBarsHint', clamp(Number(net.bars) || 0, 0, 5) + ' из 5');
 
-  /* SMS */
+  /* СМС */
   var sms = m.sms || {};
   var unread = Number(sms.unread) || 0;
   var smsState = Number(sms.state) || 0;
@@ -5388,7 +5388,7 @@ function renderSim(m) {
   simApplyBusy();
 }
 
-/* ---------- SMS ---------- */
+/* ---------- СМС ---------- */
 function simCallRow(c) {
   var ts = String(c.ts || '');
   var parts = ts.split(' ');
@@ -5635,7 +5635,7 @@ function simApplyBusy() {
   var busy = SIM.acting || !!(m && Number(m.busy));
   var g = m.gprs || {};
   var gState = Number(g.state) || 0;
-  /* Toggle buttons follow the function state: no double-press. */
+  /* Кнопки-переключатели следуют за состоянием функции: двойное нажатие исключено. */
   var upBtn = $('simGprsUp'), dnBtn = $('simGprsDown');
   if (upBtn) { upBtn.disabled = busy || (g.attached === 1) || (gState === 1); upBtn.classList.toggle('on', g.attached === 1); }
   if (dnBtn) dnBtn.disabled = busy || (g.attached !== 1);
@@ -5779,7 +5779,7 @@ function bindSimUI() {
     });
   }
 
-  /* SMS */
+  /* СМС */
   on('simSmsRefresh', function () {
     simRun(this, function () { return api('/api/modem/sms/refresh'); }, 'SMS', 'Список сообщений перечитывается');
   });
@@ -5860,7 +5860,7 @@ function bindSimUI() {
 }
 /* tcalldash — страница «Пины»: распиновка платы, тумблеры и контрольные точки
  * напротив выводов, таблица. Контракт: GET /api/gpio,
- * POST /api/gpio/set|pulse|in.
+ * POST /api/gpio/set|pulse|in — установка, импульс, чтение.
  *
  * Ряды на картинке-распиновке идут с шагом 3,62 % начиная с 4,54 % её высоты
  * (выноски проходят к краям картинки), поэтому строка ставится абсолютно. */
@@ -6153,7 +6153,7 @@ var LG_DAC_PINS = [25];
 var LG_MAX_BLOCKS = 128;
 var LG_MAX_WIRES = 256;
 
-var LG_W = 168;   /* block card width for port math */
+var LG_W = 168;   /* ширина карточки блока для расчёта портов */
 
 var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], timer: null,
           bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, h: [], scopeHist: {}, anlHist: {},
@@ -6246,7 +6246,7 @@ function logicEnter() {
   /* Приборы должны обновляться раз в секунду, как раньше. В 3.1.2 интервал
    * временно подняли до 2 с; при медленном ответе флаг _trBusy мог пропустить
    * следующий тик, и графики обновлялись рывками раз в 3–4 с. Трассы компактны
-   * (150/300/450 отсчётов для 6/12/18 с), а busy-guard не даёт запросам
+   * (150/300/450 отсчётов для 6/12/18 с), а защита от наложения запросов не даёт им
    * наслаиваться. */
   if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 1000);
 }
@@ -6319,7 +6319,7 @@ function clearScopeHist() {
   }
 }
 
-/* ------------------------------------------------------- param definitions */
+/* ------------------------------------------------------- определения параметров */
 function isTextMessageBlock(t) {
   return t === LG.SMS_OUT || t === LG.TG_OUT || t === LG.EML_OUT;
 }
@@ -6875,7 +6875,7 @@ function paramControl(spec, val, block, idx, panel) {
   return '<label class="lbl" title="' + tip + '">' + spec.label + '</label>' + h;
 }
 
-/* ------------------------------------------------------------ canvas math */
+/* ------------------------------------------------------------ математика холста */
 function logicInCount(b) {
   if (b.type === LG.AND || b.type === LG.OR || b.type === LG.XOR ||
       b.type === LG.NAND || b.type === LG.NOR) {
@@ -7219,7 +7219,7 @@ function renderBlocks() {
       }
     } else {
       for (var s = 0; s < specs.length; s++) {
-        if (specs[s].panelOnly) continue;   /* панель-only параметры на холсте не показываем */
+        if (specs[s].panelOnly) continue;   /* параметры, относящиеся только к панели, на холсте не показываем */
         params += '<div class="lp">' + paramControl(specs[s], b[specs[s].k], b, i) + '</div>';
       }
     }
@@ -7282,14 +7282,14 @@ function renderBlocks() {
       indicatorView + '<div class="lg-params">' + (params || '') + '</div>' + scopeChart;
     cont.appendChild(el);
   }
-  /* measure, then add ports */
+  /* сначала измеряем, затем добавляем порты */
   for (var j = 0; j < L.blocks.length; j++) {
     var card = cont.querySelector('.lg-block[data-i="' + j + '"]');
     if (!card) continue;
     L.h[j] = card.offsetHeight;
     var bb = L.blocks[j];
     var nin = logicInCount(bb), nout = LG_OUT[bb.type] || 0;
-    /* grow the card so N ports fit without overlapping */
+    /* увеличиваем карточку, чтобы N портов помещались без наложения */
     var need = Math.max(nin, nout) * 22 + 28;
     if (L.h[j] < need) {
       card.style.minHeight = need + 'px';
@@ -7459,7 +7459,7 @@ function updateLive() {
       if (ivu) ivu.textContent = indicatorUnit(L.blocks[ibi]);
     }
   }
-  /* live read-only value fields (comparator input / ADC voltage) */
+  /* живые поля значений только для чтения (вход компаратора / напряжение АЦП) */
   var lives = cont.querySelectorAll('[data-live]');
   for (var k = 0; k < lives.length; k++) {
     var sp = lives[k];
@@ -7478,7 +7478,7 @@ function updateLive() {
       sp.textContent = (mv === null ? '—' : mv + ' мВ');
     }
   }
-  /* live-поля в панели параметров тоже обновляем, иначе расходятся с холстом */
+  /* живые поля в панели параметров тоже обновляем, иначе расходятся с холстом */
   var editBody = $('logicEditBody');
   if (editBody) {
     var plives = editBody.querySelectorAll('[data-live]');
@@ -7502,7 +7502,7 @@ function updateLive() {
   }
 }
 
-/* ------------------------------------------------------------ interactions */
+/* ------------------------------------------------------------ взаимодействие с пользователем */
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
 
 function canvasPos(e) {
@@ -7612,7 +7612,7 @@ function selectBlock(i) {
 
 function addWireConn(from, fromPort, to, toPort) {
   if (logicLocked()) return;
-  if (from === to && fromPort === toPort) return;   /* same block, same port */
+  if (from === to && fromPort === toPort) return;   /* тот же блок, тот же порт */
   var srcAnalog = isAnalogSrcPort(L.blocks[from].type, fromPort);
   var dstAnalog = isAnalogSinkPort(L.blocks[to].type, toPort);
   if (srcAnalog !== dstAnalog) {
@@ -7649,7 +7649,7 @@ function removeBlock(i) {
   L.dirty = true;
 }
 
-/* ---------------------------------------------------------------- load/save */
+/* ---------------------------------------------------------------- загрузка/сохранение */
 function loadLogic() {
   fetchJSON('/api/logic').then(function (d) {
     L.blocks = (d.blocks || []).map(function (b) {
@@ -8131,22 +8131,22 @@ function addBlock(t, px, py) {
   else if (t === LG.INPUT || t === LG.OUTPUT) a = LG_IN_PINS[0];
   else if (t === LG.ADC_IN) a = LG_ADC_PINS[0];
   else if (t === LG.ANALOG_OUT || t === LG.DAC8 || t === LG.ANALOG_RAW) a = 25;
-  if (t === LG.DELAY || t === LG.DELAY_TIMER) b = 1;   /* default: задержка на включение */
-  if (t === LG.DELAY_TIMER) a = 1;                     /* default: 1 секунда */
-  if (t === LG.CALL_IN) { a = 1; b = 5; }                /* default: принять, отбой через 5 с после ответа */
-  if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* default: 1 попытка */
+  if (t === LG.DELAY || t === LG.DELAY_TIMER) b = 1;   /* по умолчанию: задержка на включение */
+  if (t === LG.DELAY_TIMER) a = 1;                     /* по умолчанию: 1 секунда */
+  if (t === LG.CALL_IN) { a = 1; b = 5; }                /* по умолчанию: принять, отбой через 5 с после ответа */
+  if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* по умолчанию: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
   if (t === LG.INDICATOR) { a = 0; b = 0; c = 0; s1 = '####'; }   /* формат по умолчанию */
   if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 15;   /* импульс, мс */
   if (t === LG.GENERATOR) b = 15;           /* импульс, мс */
   if (t === LG.EVENT || t === LG.CALENDAR) d = 15;   /* импульс, мс */
-  if (t === LG.CALENDAR) a = 2;                      /* default: импульс */
-  if (t === LG.GRAPH) { a = 2; c = 1; s2 = '0,0;3300,3300'; }   /* default: продлевать края */
+  if (t === LG.CALENDAR) a = 2;                      /* по умолчанию: импульс */
+  if (t === LG.GRAPH) { a = 2; c = 1; s2 = '0,0;3300,3300'; }   /* по умолчанию: продлевать края */
   if (t === LG.SCOPE) { a = scopePackCode(0, 0); b = scopePackCode(0, 0); c = 20; s2 = '3300,3300,0,0'; }   /* ####, мВ, 20с, 0..3300 */
-  if (t === LG.ANALYZER) { c = 20; }                              /* default: шкала 20с */
-  if (t === LG.PID_A) { b = 5; c = 6; d = 10; }             /* default: гистерезис 5, время 6с, Kp 10 */
-  if (t === LG.PID) { b = 5; c = 6; d = 10; s1 = '10'; }    /* default: гистерезис 5, время 6с, Kp 10, ШИМ 10с */
-  if (t === LG.LPF) { a = 1000; }                             /* default: инерция 1000 мс */
+  if (t === LG.ANALYZER) { c = 20; }                              /* по умолчанию: шкала 20с */
+  if (t === LG.PID_A) { b = 5; c = 6; d = 10; }             /* по умолчанию: гистерезис 5, время 6с, Kp 10 */
+  if (t === LG.PID) { b = 5; c = 6; d = 10; s1 = '10'; }    /* по умолчанию: гистерезис 5, время 6с, Kp 10, ШИМ 10с */
+  if (t === LG.LPF) { a = 1000; }                             /* по умолчанию: инерция 1000 мс */
   if (t === LG.SMS_OUT) { s3 = 'Yes'; s4 = 'No'; d = 8; }
   else if (isTextMessageBlock(t)) { s3 = 'ДА'; s4 = 'НЕТ'; d = 8; }
   L.blocks.push({ type: t, x: x, y: y, a: a, b: b, c: c, d: d, e: 0, name: '', s1: s1, s2: s2, s3: s3, s4: s4 });
@@ -8412,7 +8412,7 @@ function loadLoopR() {
     .catch(function () {});
 }
 
-/* ---------------------------------------------------------------- bindings */
+/* ---------------------------------------------------------------- привязка обработчиков */
 function bindLogicUI() {
   if (L.bound) return;
   L.bound = true;
@@ -8560,8 +8560,8 @@ function bindLogicUI() {
       var r = canvas.getBoundingClientRect();
       L.canvasCursor = { x: e.clientX - r.left + canvas.scrollLeft, y: e.clientY - r.top + canvas.scrollTop };
     });
-    /* Drag a block from the palette onto the canvas: the block appears as soon
-     * as the pointer enters the canvas and then follows the mouse. */
+    /* Перетаскивание блока из библиотеки на холст: блок появляется, как только
+     * указатель входит на холст, а затем следует за мышью. */
     document.addEventListener('pointermove', function (e) {
       if (!L.paletteDrag) return;
       var r = canvas.getBoundingClientRect();
@@ -8583,7 +8583,7 @@ function bindLogicUI() {
       if (!L.paletteDrag) return;
       var pd = L.paletteDrag;
       L.paletteDrag = null;
-      addBlock(pd.type);   /* plain click without entering the canvas: center */
+      addBlock(pd.type);   /* обычный клик без входа на холст: по центру */
     });
     canvas.addEventListener('pointerdown', function (e) {
       var port = e.target.closest('.lg-port');
@@ -8713,12 +8713,12 @@ function bindLogicUI() {
         pushHistory();
         t.dataset.lgHist = '1';
       }
-      applyGraphPoint(t);   /* live, без перерисовки */
+      applyGraphPoint(t);   /* живьём, без перерисовки */
       if (L.running) queueLive(Number(t.dataset.bi));
       return;
     }
     if (!t.getAttribute || !t.getAttribute('data-k')) return;
-    if (t.tagName === 'SELECT' || t.type === 'checkbox') return;  /* change handles these */
+    if (t.tagName === 'SELECT' || t.type === 'checkbox') return;  /* это обрабатывается в обработчике change */
     if (t.dataset && t.dataset.dtmf !== undefined) {
       /* Поле DTMF: только цифры, * и #. */
       var clean = t.value.replace(/[^0-9*#]/g, '');
@@ -8756,7 +8756,7 @@ function bindLogicUI() {
       pushHistory();
       t.dataset.lgHist = '1';
     }
-    applyLogicParam(t);   /* live value only, no re-render so typing stays smooth */
+    applyLogicParam(t);   /* только живое значение, без перерисовки, чтобы ввод оставался плавным */
     if (L.running && !phoneBad) queueLive(idx);
   });
 
@@ -8906,7 +8906,7 @@ function bindLogicUI() {
       selectBlock(-1);
       renderCanvas();
     }
-    /* Click anywhere else clears the wire selection. */
+    /* Клик в любом другом месте снимает выделение провода. */
     if (L.wireSel !== -1) {
       L.wireSel = -1;
       L.wireSelXY = null;
@@ -9274,7 +9274,7 @@ function notifyChips(st) {
  *   bkWifi  — Сеть WiFi
  *   bkTg    — Телеграм
  *   bkEm    — Почта
- *   bkMq    — MQTT
+ *   bkMq    — MQTT (брокер)
  *   bkLogic — Логическая программа
  *   bkDevs  — Пульты (регистрации)
  *   bkMisc  — Прочие настройки (NTP, APN, GPRS, время, ссылки, R, входы, пороги)
@@ -9602,7 +9602,7 @@ function otaUpload() {
   $('otaModal').classList.add('open');
   if (inp) inp.value = '';
 }
-/* sysdash — wiring and the boot sequence. */
+/* sysdash — привязка обработчиков и последовательность загрузки. */
 'use strict';
 
 function bindUI() {
@@ -9724,15 +9724,15 @@ function bindUI() {
     });
   }
 
-  /* clock ticks once a second between polls */
+  /* часы тикают раз в секунду между опросами */
   setInterval(function () {
     if (!S.status) return;
     var clock = localClock(S.status);
     var chip = $('clock');
     if (chip) {
       chip.textContent = clock ? clock.hms : '--:--:--';
-      /* Green when the board has a valid NTP time, orange when it does not: the
-       * same colour language as the event table. */
+      /* Зелёный, когда у платы есть корректное время NTP, оранжевый, когда нет:
+       * та же цветовая логика, что и в таблице событий. */
       var valid = !!(S.status.time && S.status.time.valid);
       chip.className = 'chip mono ' + (valid ? 'ok' : 'warn');
     }
@@ -9747,7 +9747,7 @@ function boot() {
   initModalDrag();
   var hash = (location.hash || '').replace('#', '');
   if (hash === 'add') {
-    /* Deep link for support and screenshots: opens the "add remote" dialog. */
+    /* Глубокая ссылка для поддержки и скриншотов: открывает диалог «Добавить устройство». */
     setView('bluetooth');
     setTimeout(openAddDialog, 300);
   } else if (hash === 'bt' || hash === 'bluetooth') {
@@ -9757,7 +9757,7 @@ function boot() {
      * своей странице (раньше сбрасывало на «Систему»). */
     setView(hash);
   } else {
-    setView('system');   /* also loads the settings cards on the System page */
+    setView('system');   /* также загружает карточки настроек на странице «Система» */
   }
 
   pollAll();
@@ -9796,8 +9796,8 @@ function boot() {
   });
 }
 
-/* Drag the dialog by its header. Works with a mouse and with a finger; the
- * panel is kept inside the viewport so it cannot be thrown off-screen. */
+/* Перетаскивание диалога за заголовок. Работает мышью и пальцем;
+ * панель удерживается внутри области просмотра, чтобы её нельзя было выбросить за экран. */
 function initModalDrag() {
   var panel = document.querySelector('#modal .modal');
   var handle = panel && panel.querySelector('header');
@@ -9809,7 +9809,7 @@ function initModalDrag() {
   var baseLeft = 0, baseTop = 0, baseW = 0, baseH = 0;
 
   handle.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('button')) return;   /* do not steal the close button */
+    if (e.target.closest('button')) return;   /* не перехватываем кнопку закрытия */
     var r = panel.getBoundingClientRect();
     active = true;
     pointerId = e.pointerId;
@@ -9844,7 +9844,7 @@ function initModalDrag() {
   handle.addEventListener('pointerup', stop);
   handle.addEventListener('pointercancel', stop);
 
-  /* A rotated phone or a resized window would leave the panel off-screen. */
+  /* После поворота телефона или изменения размера окна панель могла бы оказаться за пределами экрана. */
   window.addEventListener('resize', function () { panel.style.transform = ''; });
   window.addEventListener('hashchange', function () { panel.style.transform = ''; });
 }

@@ -1,15 +1,15 @@
 <#
 .SYNOPSIS
-    Builds the dashboard page into main\web_app.html.gz.
+    Собирает страницу панели в main\web_app.html.gz.
 
 .DESCRIPTION
-    Joins the sources in web\src in a fixed order and gzips the result. The
-    firmware embeds that file, so the page costs flash instead of RAM.
+    Объединяет исходники из web\src в фиксированном порядке и сжимает результат gzip. Прошивка
+    встраивает этот файл, поэтому страница расходует флеш-память, а не RAM.
 
-    Order matters: it is the order of the <script> and <style> blocks in the
-    page, from the head shell to the boot call at the end.
+    Порядок важен: это порядок блоков <script> и <style> на
+    странице, от оболочки в head до вызова загрузки в конце.
 
-    The output is written with no BOM and with LF line ends.
+    Результат записывается без BOM и с переводами строк LF.
 #>
 [CmdletBinding()]
 param(
@@ -59,8 +59,8 @@ $ms = [System.IO.MemoryStream]::new()
 $gz = [System.IO.Compression.GZipStream]::new($ms, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 $gz.Write($raw, 0, $raw.Length)
 $gz.Dispose()
-# Take the bytes before disposing the stream: reading $ms.Length afterwards
-# returned 0 and the report always said "(0%)".
+# Берём байты до освобождения потока: чтение $ms.Length после этого
+# возвращало 0, и отчёт всегда показывал "(0%)".
 $gzBytes = $ms.ToArray()
 [System.IO.File]::WriteAllBytes($outGz, $gzBytes)
 $ms.Dispose()
@@ -68,7 +68,7 @@ $ms.Dispose()
 $ratio = 100.0 * $gzBytes.Length / $raw.Length
 
 if (-not $KeepUncompressed) {
-    # The page is embedded gzipped only; keep the sources as the truth.
+    # Страница встраивается только в gzip-сжатом виде; истиной остаются исходники.
     Remove-Item -LiteralPath $outHtml -Force
 }
 

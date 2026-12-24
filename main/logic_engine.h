@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : logic_engine.h
+// Файл    : logic_engine.h
 //--------------------------------------------------------------
 // Движок визуальной логики: граф блоков, исполняемый синхронно
 // каждые LOGIC_TICK_MS (5 мс). Схема хранится в NVS (переживает
@@ -27,7 +27,7 @@
 #define LOGIC_MAX_WIRES  256
 #define LOGIC_TICK_MS    5
 #define LOGIC_MAX_DELAY_MS 2000
-#define LOGIC_MAX_TIMER_S 86400  /* delay timer: up to 24 h */
+#define LOGIC_MAX_TIMER_S 86400  /* таймер задержки: до 24 ч */
 #define LG_MAX_IN   8
 #define LG_MAX_OUT  4
 
@@ -45,39 +45,39 @@
 #define LG_TRACE_BLOCKS 8            /* сколько приборов трассируем одновременно */
 
 typedef enum {
-    LG_INPUT = 0,   /* digital input pin -> level (a=pin, b=pull, c=invert) */
-    LG_OUTPUT,      /* level -> digital output pin (a=pin, c=invert) */
-    LG_CONST,       /* constant 0/1 (a=value) */
+    LG_INPUT = 0,   /* цифровой вход -> уровень (a=пин, b=подтяжка, c=инверсия) */
+    LG_OUTPUT,      /* уровень -> цифровой выход (a=пин, c=инверсия) */
+    LG_CONST,       /* константа 0/1 (a=значение) */
     LG_AND,
     LG_OR,
     LG_NOT,
     LG_XOR,
     LG_NAND,
     LG_NOR,
-    LG_DELAY,       /* delay line (a=ms, d=invert) */
-    LG_SR,          /* set/reset latch (in: set, reset) */
-    LG_COUNTER,     /* count edges to N (a=N, d=edge) */
-    LG_GENERATOR,   /* square wave / burst (a=period, b=pulse, c=count, d=mode/edge) */
-    LG_SEQUENCER,   /* running lights (a=n out, b=step, c=loop/mode, d=edge) */
-    LG_REMOTE,      /* BLE remote command (a=action, b=behavior, c=pulse ms) */
-    LG_SMS_IN,      /* incoming SMS -> pulse (str1 = number, str2 = text) */
-    LG_SMS_OUT,     /* input edge -> send SMS (str1 = number, str2 = text) */
-    LG_CALL_IN,     /* incoming call -> pulse (str1 = number, a = answer/reject, b = hangup s (0 = now),
-                       str2 = expected DTMF code; in0 = hangup edge; out0 = call, out1 = DTMF matched) */
-    LG_CALL_OUT,    /* input edge -> dial (str1 = number, a = duration ms) */
-    LG_ADC_IN,      /* analog input: ADC + divider -> mV (a=pin, b=Rtop, c=Rbot) */
-    LG_COMP,        /* comparator: analog in -> digital out (a=low mV, b=high mV) */
-    LG_ANALOG_OUT,  /* digital in -> DAC 0/mV (a=pin, b=mV when 1) — "Дискр. в ЦАП 2 Бит" */
-    LG_DAC8,        /* 8 digital in -> 8-bit DAC (a=pin) — "Дискр. в ЦАП 8 Бит" */
-    LG_ANALOG_CONST,/* constant analog mV (a=mV) — "Аналог. константа" */
-    LG_ANALOG_RAW,  /* analog mV in -> DAC (a=pin) — "Аналоговый выход" */
-    LG_ANALOG_MATH, /* analog math (a=op: 0 sum, 1 sub, 2 mul, 3 div) */
-    LG_CONST_DEC,   /* decimal constant (a=value) — "Значение десятичное" */
-    LG_PID,         /* thermostat PID (a=setpoint mV, b=hysteresis mV) */
-    LG_CALENDAR,    /* calendar/alarm (a=behavior, b=dow, c=minutes, d=pulse ms) */
-    LG_DELAY_TIMER, /* delay timer in seconds (a=seconds, b=mode, d=invert) */
-    LG_EVENT,       /* system event (a=event, b=mode, c=verify ms, d=pulse ms) */
-    LG_GRAPH,       /* lookup/graph: analog X -> Y по точкам (a=число точек, b=режим,
+    LG_DELAY,       /* линия задержки (a=мс, d=инверсия) */
+    LG_SR,          /* триггер set/reset (входы: set, reset) */
+    LG_COUNTER,     /* считает фронты до N (a=N, d=фронт) */
+    LG_GENERATOR,   /* меандр / серия импульсов (a=период, b=импульс, c=число, d=режим/фронт) */
+    LG_SEQUENCER,   /* бегущие огни (a=число выходов, b=шаг, c=цикл/режим, d=фронт) */
+    LG_REMOTE,      /* команда BLE-пульта (a=действие, b=поведение, c=импульс в мс) */
+    LG_SMS_IN,      /* входящая SMS -> импульс (str1 = номер, str2 = текст) */
+    LG_SMS_OUT,     /* фронт входа -> отправить SMS (str1 = номер, str2 = текст) */
+    LG_CALL_IN,     /* входящий вызов -> импульс (str1 = номер, a = принять/отклонить, b = завершение через с (0 = сразу),
+                       str2 = ожидаемый DTMF-код; in0 = фронт завершения вызова; out0 = вызов, out1 = DTMF совпал) */
+    LG_CALL_OUT,    /* фронт входа -> набрать номер (str1 = номер, a = длительность в мс) */
+    LG_ADC_IN,      /* аналоговый вход: АЦП + делитель -> мВ (a=пин, b=верхний резистор, c=нижний резистор) */
+    LG_COMP,        /* компаратор: аналоговый вход -> цифровой выход (a=низкий мВ, b=высокий мВ) */
+    LG_ANALOG_OUT,  /* цифровой вход -> ЦАП 0/мВ (a=пин, b=мВ при 1) — "Дискр. в ЦАП 2 Бит" */
+    LG_DAC8,        /* 8 цифровых входов -> 8-битный ЦАП (a=пин) — "Дискр. в ЦАП 8 Бит" */
+    LG_ANALOG_CONST,/* постоянное аналоговое напряжение (a=мВ) — "Аналог. константа" */
+    LG_ANALOG_RAW,  /* аналоговый вход в мВ -> ЦАП (a=пин) — "Аналоговый выход" */
+    LG_ANALOG_MATH, /* аналоговая математика (a=оп: 0 сумма, 1 вычитание, 2 умножение, 3 деление) */
+    LG_CONST_DEC,   /* десятичная константа (a=значение) — "Значение десятичное" */
+    LG_PID,         /* термостат ПИД (a=уставка в мВ, b=гистерезис в мВ) */
+    LG_CALENDAR,    /* календарь/будильник (a=поведение, b=день недели, c=минуты, d=импульс в мс) */
+    LG_DELAY_TIMER, /* таймер задержки в секундах (a=секунды, b=режим, d=инверсия) */
+    LG_EVENT,       /* системное событие (a=событие, b=режим, c=проверка в мс, d=импульс в мс) */
+    LG_GRAPH,       /* таблица/график: аналоговый X -> Y по точкам (a=число точек, b=режим,
                      * str2 = "x1,y1;x2,y2;..." мВ; выход 0 = Y, выход 1 = ошибка) */
     LG_SCOPE,       /* осциллограф: 2 аналог. входа, без выходов (отображение). */
     LG_PID_A,       /* ПИ с аналоговым выходом: как LG_PID, но выход = 0/3300 мВ. */
@@ -91,65 +91,65 @@ typedef enum {
     LG_SWITCH_D,    /* коммутатор дискретный: 2 аналоговых входа + 3-й
                      * дискретный; вход 0 → аналог. вход 1, вход 1 → вход 2 */
     LG_REMOTE_TG,   /* пульт по командам Telegram: как LG_REMOTE + выход 1 — связь с ботом (1/0) */
-    LG_REMOTE_EM,   /* пульт по командам из тела email (IMAP): как LG_REMOTE_TG, выход 1 — связь с IMAP (1/0) */
+    LG_REMOTE_EM,   /* пульт по командам из тела письма (IMAP): как LG_REMOTE_TG, выход 1 — связь с IMAP (1/0) */
     LG_INDICATOR,   /* аналоговый вход → крупный цифровой индикатор на блоке; выходов нет */
     LG_TYPE_MAX
 } logic_type_t;
 
-/* Edge selectors for trigger inputs. */
+/* Селекторы фронта для входов триггеров. */
 #define LG_EDGE_RISE 0
 #define LG_EDGE_FALL 1
 #define LG_EDGE_ANY  2
 
-/* Remote behaviors (b): set / clear / toggle / pulse. */
+/* Поведение пульта (b): установить / сбросить / переключить / импульс. */
 #define LG_REM_SET    0
 #define LG_REM_CLEAR  1
 #define LG_REM_TOGGLE 2
 #define LG_REM_PULSE  3
 
-/* Call actions (a of LG_CALL_IN). */
+/* Действия при вызове (a в LG_CALL_IN). */
 #define LG_CALL_REJECT 0
 #define LG_CALL_ANSWER 1
 
-/* Generator d-flags: bit0 = mode (0 continuous, 1 burst), bits 1-2 = edge. */
+/* Флаги d генератора: бит0 = режим (0 непрерывный, 1 серия), биты 1-2 = фронт. */
 #define LG_GEN_CONT   0
 #define LG_GEN_BURST  1
 #define LG_GEN_MODE(x)  ((x) & 1)
 #define LG_GEN_EDGE(x)  (((x) >> 1) & 3)
 
-/* Sequencer c-flags: bit0 = loop (0 forward, 1 ping-pong), bit1 = mode
- * (0 run while start=1, 1 toggle on edge). d = edge (toggle mode). */
+/* Флаги c секвенсора: бит0 = цикл (0 вперёд, 1 туда-обратно), бит1 = режим
+ * (0 работает, пока start=1, 1 переключение по фронту). d = фронт (режим переключения). */
 #define LG_SEQ_LOOP(x)   ((x) & 1)
 #define LG_SEQ_TOGGLE(x) (((x) >> 1) & 1)
 
 typedef struct {
     uint8_t type;
-    int16_t x, y;          /* editor position */
-    int32_t a, b, c;       /* per-type parameters */
-    uint8_t d;             /* per-type flags (edge, mode, invert, divider) */
-    int32_t e;             /* ADC calibration, permille (1000 = 1.000) */
-  char name[16];         /* optional user label */
-  char str1[32];         /* phone number / SMS match text */
-  char str2[64];         /* SMS body text */
+    int16_t x, y;          /* позиция в редакторе */
+    int32_t a, b, c;       /* параметры для каждого типа */
+    uint8_t d;             /* флаги для каждого типа (фронт, режим, инверсия, делитель) */
+    int32_t e;             /* калибровка АЦП, промилле (1000 = 1.000) */
+  char name[16];         /* необязательная пользовательская метка */
+  char str1[32];         /* номер телефона / текст для совпадения SMS */
+  char str2[64];         /* текст SMS */
   char str3[24];         /* текст «добавить» для дискретного входа = 1 (по умолчанию ДА) */
   char str4[24];         /* текст «добавить» для дискретного входа = 0 (по умолчанию НЕТ) */
   } logic_block_t;
 
 typedef struct {
-    uint8_t from_blk, from_port;   /* source output */
-    uint8_t to_blk,   to_port;     /* destination input */
+    uint8_t from_blk, from_port;   /* выход источника */
+    uint8_t to_blk,   to_port;     /* вход назначения */
 } logic_wire_t;
 
-/* Live snapshot for the page: output/input levels per block + pulse peaks. */
+/* Живой снимок для страницы: уровни выходов/входов по блокам + пики импульсов. */
 typedef struct {
     bool running;
     int  block_count;
     int  wire_count;
-    uint32_t eval_us;   /* duration of the last evaluate_tick, microseconds */
+    uint32_t eval_us;   /* длительность последнего evaluate_tick, микросекунды */
     uint8_t out[LOGIC_MAX_BLOCKS][LG_MAX_OUT];
     uint8_t in[LOGIC_MAX_BLOCKS][LG_MAX_IN];
-    uint8_t peaked[LOGIC_MAX_BLOCKS][LG_MAX_OUT];   /* latched 1 since last poll */
-    uint32_t out_mv[LOGIC_MAX_BLOCKS][LG_MAX_OUT];  /* analog mV (0 = digital) */
+    uint8_t peaked[LOGIC_MAX_BLOCKS][LG_MAX_OUT];   /* защёлкнута в 1 с последнего опроса */
+    uint32_t out_mv[LOGIC_MAX_BLOCKS][LG_MAX_OUT];  /* аналог в мВ (0 = цифровой) */
 } logic_live_t;
 
 void logic_engine_init(void);
@@ -159,7 +159,7 @@ int  logic_block_inputs_of(const logic_block_t *b);
 int  logic_block_outputs(uint8_t type);
 const char *logic_type_name(uint8_t type);
 
-/* Replace the whole graph and commit it to NVS. */
+/* Заменить всю схему и зафиксировать её в NVS. */
 esp_err_t logic_save(const logic_block_t *blocks, int nb,
                      const logic_wire_t *wires, int nw, bool running);
 esp_err_t logic_clear(void);
@@ -171,7 +171,7 @@ esp_err_t logic_reboot_prepare(bool keep_state);
 /* OTA: временно полностью паркует задачу логики (PSRAM недоступна при записи flash). */
 void logic_ota_pause(bool on);
 bool logic_ota_wait_idle(uint32_t timeout_ms);
-/* ADC calibration: measure the raw ADC, set coeff = measured/raw (permille). */
+/* Калибровка АЦП: измерить сырое значение АЦП, задать coeff = измеренное/сырое (промилле). */
 esp_err_t logic_calibrate(int index, uint32_t measured_mv);
 /* Живая правка блока на запущенной программе: параметры/имя/позиция меняются на
  * месте и пишутся в NVS без сброса состояния блоков и без перенастройки GPIO.
@@ -184,7 +184,7 @@ esp_err_t logic_live_update(int index, const logic_block_t *blk);
  * и сохранённые в NVS состояния. Настройки блоков и связи не меняются. */
 esp_err_t logic_reset_state(void);
 
-/* A paired remote fired open/close/stop (0/1/2). */
+/* Связанный пульт сработал: открыть/закрыть/стоп (0/1/2). */
 void logic_remote_event(uint8_t action);
 /* Telegram-команда пульта: 0 открыть, 1 закрыть, 2 стоп (для блоков LG_REMOTE_TG). */
 void logic_telegram_event(uint8_t action);
@@ -198,7 +198,7 @@ bool logic_email_custom(const char *sender, const char *text);
 int  logic_email_command_count(void);
 bool logic_email_command_get(int idx, char *out, size_t cap);
 
-/* Modem events. */
+/* События модема. */
 void logic_sms_incoming(const char *from, const char *text);
 bool logic_call_incoming(const char *number, int *action, uint32_t *duration_s);
 /* Принят DTMF-код из линии (URC +DTMF): накапливается в текущем звонке и
@@ -206,11 +206,11 @@ bool logic_call_incoming(const char *number, int *action, uint32_t *duration_s);
 void logic_dtmf_incoming(char digit);
 /* Принятые DTMF-коды текущего звонка (для страницы). Возвращает длину. */
 int logic_dtmf_text(char *out, size_t cap);
-/* The modem registers a sender for LG_SMS_OUT blocks. */
+/* Модем регистрирует отправителя для блоков LG_SMS_OUT. */
 typedef esp_err_t (*logic_sms_sender_t)(const char *number, const char *text);
 void logic_set_sms_sender(logic_sms_sender_t fn);
 
-/* The modem registers dial/hangup for LG_CALL_OUT blocks. */
+/* Модем регистрирует набор/сброс для блоков LG_CALL_OUT. */
 typedef esp_err_t (*logic_call_sender_t)(const char *number);
 typedef esp_err_t (*logic_hangup_sender_t)(void);
 void logic_set_call_senders(logic_call_sender_t dial, logic_hangup_sender_t hangup);
@@ -225,7 +225,7 @@ void logic_set_notify_sender(logic_notify_sender_t fn);
 /* Результат отправки для блока idx: 0 — отправлено, 1 — ошибка, 2 — сервис не настроен. */
 void logic_notify_done(uint8_t idx, uint8_t result);
 
-/* Thread-safe snapshot for the API. Returns 0 on success. */
+/* Потокобезопасный снимок для API. Возвращает 0 при успехе. */
 esp_err_t logic_snapshot(logic_block_t *blocks, logic_wire_t *wires,
                          logic_live_t *live);
 
@@ -237,5 +237,5 @@ int logic_trace_get(int index, int n, int16_t *ch1, int16_t *ch2, uint8_t *dig);
 /* Тип трассируемого блока: LG_SCOPE / LG_ANALYZER или 0. */
 uint8_t logic_trace_type(int index);
 
-/* Valid free pins. Returns true if the pin may be used by a block. */
+/* Допустимые свободные выводы. Возвращает true, если вывод можно использовать в блоке. */
 bool logic_pin_valid(int pin, bool for_output);

@@ -1,6 +1,6 @@
 //==============================================================
 // tcalldash — веб-дашборд LilyGO T-Call V1.4 (ESP32 + SIM800L)
-// File    : notify.c
+// Файл    : notify.c
 //--------------------------------------------------------------
 // Уведомления (Telegram-бот, почта SMTP, MQTT-клиент).
 //
@@ -141,8 +141,8 @@ static void cfg_defaults(notify_cfg_t *c)
     c->em_link = NOTE_LINK_WIFI;
     c->em_period = NOTE_PERIOD_NONE;
     c->em_events = NOTE_EVENTS_ALL;
-    c->em_port = 465;                    /* SSL (implicit TLS), как в примере */
-    c->em_imap_port = 993;               /* IMAP over TLS */
+    c->em_port = 465;                    /* SSL (неявный TLS), как в примере */
+    c->em_imap_port = 993;               /* IMAP поверх TLS */
     c->em_imap_period = 1;               /* проверка почты раз в минуту */
     c->mq_link = NOTE_LINK_WIFI;
     c->mq_events = NOTE_EVENTS_ALL;
@@ -844,7 +844,7 @@ static bool tg_http(const notify_cfg_t *c, const char *text, char *err, size_t c
     return true;
 }
 
-/* --- Почта через Wi-Fi: SMTP over TLS (implicit TLS, порт 465). */
+/* --- Почта через Wi-Fi: SMTP поверх TLS (неявный TLS, порт 465). */
 static int smtp_line(esp_tls_t *tls, char *line, size_t cap, uint32_t timeout_ms)
 {
     size_t used = 0;
@@ -954,7 +954,7 @@ static bool em_smtp(const notify_cfg_t *c, const char *subject, const char *html
     if (!smtp_cmd(tls, "EHLO tcalldash", "250", err, cap)) {
         goto out;
     }
-    /* AUTH PLAIN: base64(0 + user + 0 + pass) */
+    /* AUTH PLAIN: base64(0 + пользователь + 0 + пароль) */
     {
         uint8_t raw[200];
         const size_t ul = strlen(c->em_user), pl = strlen(c->em_pass);
@@ -1047,7 +1047,7 @@ out:
     return ok;
 }
 
-/* --- MQTT через Wi-Fi: минимальный MQTT 3.1.1 по TCP (connect → publish → disconnect). */
+/* --- MQTT через Wi-Fi: минимальный MQTT 3.1.1 по TCP (подключение → публикация → отключение). */
 static void mq_str(uint8_t *b, size_t *pos, size_t cap, const char *s)
 {
     const size_t n = s ? strlen(s) : 0;
@@ -1119,7 +1119,7 @@ static bool mq_tcp(const notify_cfg_t *c, const char *topic, const char *payload
 
     uint8_t buf[512];
     size_t p = 0;
-    uint8_t flags = 0x02;   /* clean session */
+    uint8_t flags = 0x02;   /* чистая сессия */
     const bool has_user = c->mq_user[0] != '\0';
     const bool has_pass = c->mq_pass[0] != '\0';
     if (has_user) flags |= 0x80;
@@ -1131,19 +1131,19 @@ static bool mq_tcp(const notify_cfg_t *c, const char *topic, const char *payload
     flags |= 0x04 | 0x20;
     buf[p++] = 0x10;         /* CONNECT */
     const size_t rh = p;
-    p += 4;                  /* резерв под remaining length (1–4 байта) */
+    p += 4;                  /* резерв под оставшуюся длину (remaining length, 1–4 байта) */
     /* Переменный заголовок MQTT. */
     buf[p++] = 0; buf[p++] = 4;
     memcpy(buf + p, "MQTT", 4); p += 4;
     buf[p++] = 4;            /* уровень протокола 4 (3.1.1) */
     buf[p++] = flags;
-    buf[p++] = 0; buf[p++] = 60;   /* keepalive 60 с */
+    buf[p++] = 0; buf[p++] = 60;   /* время удержания соединения (keepalive) — 60 с */
     mq_str(buf, &p, sizeof(buf), c->mq_client[0] ? c->mq_client : "tcalldash");
     mq_str(buf, &p, sizeof(buf), wt);
     mq_str(buf, &p, sizeof(buf), wm);
     if (has_user) mq_str(buf, &p, sizeof(buf), c->mq_user);
     if (has_pass) mq_str(buf, &p, sizeof(buf), c->mq_pass);
-    /* Длина CONNECT: remaining length — переменная (1–4 байта, MQTT 3.1.1). */
+    /* Длина CONNECT: оставшаяся длина (remaining length) — переменная (1–4 байта, MQTT 3.1.1). */
     size_t ctotal;
     {
         const size_t rest = p - (rh + 4);
@@ -1170,14 +1170,14 @@ static bool mq_tcp(const notify_cfg_t *c, const char *topic, const char *payload
         snprintf(err, cap, "MQTT: брокер не ответил CONNACK");
         return false;
     }
-    /* PUBLISH: topic + payload. Остаточная длина MQTT — переменная (1–4 байта):
+    /* PUBLISH: тема (topic) + полезная нагрузка (payload). Остаточная длина MQTT — переменная (1–4 байта):
      * сообщение состояния (~400 байт) в один байт не влезает. */
     {
         uint8_t pb[600];
         size_t q = 0;
         pb[q++] = (uint8_t)(0x30 | (retain ? 0x01 : 0x00));
         const size_t rh2 = q;
-        q += 4;                 /* резерв под remaining length */
+        q += 4;                 /* резерв под оставшуюся длину */
         const size_t pl = payload ? strlen(payload) : 0;
         mq_str(pb, &q, sizeof(pb), topic);
         if (q + pl + 1 > sizeof(pb)) {
@@ -1860,7 +1860,7 @@ void notify_init(void)
     }
     refresh_status();
     /* Стек 16 КБ: TLS-рукопожатие (mbedTLS) в esp_http_client/esp_tls требует
-     * заметно больше 8 КБ — при 8 КБ был stack overflow и паника. */
+     * заметно больше 8 КБ — при 8 КБ происходило переполнение стека и паника. */
     xTaskCreate(notify_task, "notify", 16384, NULL, 2, NULL);
     /* Изолированные фоновые приёмники интернет-пультов. 12 КБ — с запасом
      * под TLS-рукопожатие; оба цикла независимы друг от друга и от отправки. */
