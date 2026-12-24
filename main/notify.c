@@ -1713,9 +1713,6 @@ static void notify_task(void *arg)
             tg_remote_network_changed();
             em_remote_network_changed();
         }
-        /* Приём команд Telegram-пульта (getUpdates по активному каналу): короткий шаг в этой же задаче. */
-        tg_remote_poll(&c);
-        em_remote_poll(&c);
         /* Связь с почтовым сервером: лёгкий TLS-зонд раз в 10 с. Результат
          * попадает и в чип SMTP (refresh_status), а не только в блок логики. */
         if (c.em_host[0] && c.em_user[0] && c.em_pass[0] && c.em_to[0]) {
@@ -1818,6 +1815,36 @@ static void notify_task(void *arg)
     }
 }
 
+/* Приём команд идёт в отдельных задачах, чтобы долгий/зависший сетевой
+ * запрос в одной из них (или в задаче отправки уведомлений) не останавливал
+ * второй пульт и остальную логику. Раньше оба опроса жили в notify_task:
+ * один залипший TLS-вызов блокировал и Telegram, и EML, хотя BLE работал. */
+static void tg_rx_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        notify_cfg_t c;
+        lock();
+        c = s_cfg;
+        unlock();
+        tg_remote_poll(&c);
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
+static void em_rx_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        notify_cfg_t c;
+        lock();
+        c = s_cfg;
+        unlock();
+        em_remote_poll(&c);
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
 void notify_init(void)
 {
     if (!s_lock) {
@@ -1835,6 +1862,14 @@ void notify_init(void)
     /* Стек 16 КБ: TLS-рукопожатие (mbedTLS) в esp_http_client/esp_tls требует
      * заметно больше 8 КБ — при 8 КБ был stack overflow и паника. */
     xTaskCreate(notify_task, "notify", 16384, NULL, 2, NULL);
+    /* Изолированные фоновые приёмники интернет-пультов. 12 КБ — с запасом
+     * под TLS-рукопожатие; оба цикла независимы друг от друга и от отправки. */
+    if (xTaskCreate(tg_rx_task, "tg_rx", 12288, NULL, 2, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "tg_rx task not created");
+    }
+    if (xTaskCreate(em_rx_task, "em_rx", 12288, NULL, 2, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "em_rx task not created");
+    }
 }
 
 /* Тест канала из карточки: заголовок 🧪 ✅, тело — блок состояния. */
