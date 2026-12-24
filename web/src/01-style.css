@@ -786,9 +786,9 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
  * добавлял 4+7 px и отодвигал график от заголовка. Убираем зазор ~втрое. */
 .lg-block.scope .lg-params:empty { padding: 0; }
 .lg-block.scope .head { padding-bottom: 5px; }
-.lg-block .scope-units { display: flex; gap: 8px; padding: 0 8px 0 24px; margin-bottom: 3px; }
-.lg-block .scope-units select { flex: 1; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
-.lg-block .scope-units input[type=number] { flex: 1; min-width: 0; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
+.lg-block .scope-units { display: flex; gap: 5px; padding: 0 8px 0 20px; margin-bottom: 3px; }
+.lg-block .scope-units select { flex: 1; min-width: 0; padding: 2px 3px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
+.lg-block .scope-units input[type=number] { flex: 1; min-width: 0; padding: 2px 3px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
 .lg-block .scope-units .sb-lbl { width: 26px; font-size: 10px; color: var(--text-3); line-height: 22px; }
 .lg-block .scope-bottom { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 6px; }
 .lg-block .scope-bottom .sb-legend { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }

@@ -796,9 +796,9 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
  * добавлял 4+7 px и отодвигал график от заголовка. Убираем зазор ~втрое. */
 .lg-block.scope .lg-params:empty { padding: 0; }
 .lg-block.scope .head { padding-bottom: 5px; }
-.lg-block .scope-units { display: flex; gap: 8px; padding: 0 8px 0 24px; margin-bottom: 3px; }
-.lg-block .scope-units select { flex: 1; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
-.lg-block .scope-units input[type=number] { flex: 1; min-width: 0; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
+.lg-block .scope-units { display: flex; gap: 5px; padding: 0 8px 0 20px; margin-bottom: 3px; }
+.lg-block .scope-units select { flex: 1; min-width: 0; padding: 2px 3px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
+.lg-block .scope-units input[type=number] { flex: 1; min-width: 0; padding: 2px 3px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
 .lg-block .scope-units .sb-lbl { width: 26px; font-size: 10px; color: var(--text-3); line-height: 22px; }
 .lg-block .scope-bottom { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 6px; }
 .lg-block .scope-bottom .sb-legend { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
@@ -1311,7 +1311,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.26</span>
+      <span class="pill ok">версия 3.4.27</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6131,7 +6131,7 @@ var LG_DESC = [
   'Задержка таймер: как «Задержка», но в ЧЧ:ММ:СС (до 24 ч); вход «сигнал»',
   'Событие: следит за состоянием (USB, заряд, WiFi, время, перезагрузка, модем, GPRS, SIM); выход — «факт наличия» (уровень) или импульс («Импульс, мс»)',
   'График: линеаризация «вход, мВ» → «Y, мВ» по точкам X,Y; выход «ошибка» — некорректные точки',
-  'Осциллограф: рисует два аналоговых входа как бегущие графики (только отображение)',
+  'Осциллограф: два аналоговых входа, только отображение. В строке «верх» за каждой границей — формат канала (#### / ###.# / ##.## / #.###), в строке «низ» — единица измерения (мВ / В / мА / А / % / °C); формат задаёт число знаков и неявный делитель, единица — только подпись. Снизу — шкала времени в секундах и «стоп».',
   'ПИ аналоговый: ПИ-регулятор 0…3300 мВ (нагрев/охлаждение); выходы: «выход, мВ», «ошибка регулирования», «достигнут баланс»',
   'Фильтр инерц.: сглаживает «вход, мВ» за время инерции; выход «сигнал, мВ (сглаженный)»',
   'Анализатор 4 канала: рисует 4 цифровых канала как бегущие импульсы (только отображение)',
@@ -7230,31 +7230,38 @@ function renderBlocks() {
         esc(indicatorText(b, portInMv(i, 0))) + '</span><span class="ind-unit">' + esc(indicatorUnit(b)) + '</span></div>';
     }
     if (b.type === LG.SCOPE) {
-      var SU = ['мВ', 'В', 'А', '%', '°C'];
       var bd = scopeParseBounds(b.s2);
-      var unitSel = function (key, val) {
+      var sch1 = scopeChannel(b, 0), sch2 = scopeChannel(b, 1);
+      var fmtSel = function (ch, val) {
         var o = '';
-        for (var ui = 0; ui < SU.length; ui++) {
-          o += '<option value="' + ui + '"' + (Number(val) === ui ? ' selected' : '') + '>' + SU[ui] + '</option>';
+        for (var fi = 0; fi < IND_FORMATS.length; fi++) {
+          o += '<option value="' + fi + '"' + (Number(val) === fi ? ' selected' : '') + '>' + IND_FORMATS[fi].f + '</option>';
         }
-        return '<select data-scope-unit="' + key + '" data-bi="' + i + '" title="Единица измерения ' + (key === 0 ? 'входа 1' : 'входа 2') + '">' + o + '</select>';
+        return '<select data-scope-fmt="' + ch + '" data-bi="' + i + '" title="Формат входа ' + (ch + 1) + ': число знаков и неявный делитель 1/10/100/1000">' + o + '</select>';
       };
-      /* Верх/низ в отображаемых единицах (храним в мВ). */
-      var disp = function (mv, u) { if (u === 1 || u === 2) return (mv / 1000).toFixed(1); return Math.round(mv); };
-      var boundSel = function (idx, u) {
-        return '<input type="number" data-scope-bound="' + idx + '" data-bi="' + i + '" value="' + disp(bd[idx], u) + '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка ' + (idx % 2 === 0 ? 'входа 1' : 'входа 2') + '">';
+      var unitSel = function (ch, val) {
+        var o = '';
+        for (var ui = 0; ui < IND_UNITS.length; ui++) {
+          o += '<option value="' + ui + '"' + (Number(val) === ui ? ' selected' : '') + '>' + IND_UNITS[ui] + '</option>';
+        }
+        return '<select data-scope-unit="' + ch + '" data-bi="' + i + '" title="Единица измерения входа ' + (ch + 1) + ' — только подпись, без пересчёта">' + o + '</select>';
+      };
+      var boundSel = function (idx, ch) {
+        var c = ch === 0 ? sch1 : sch2;
+        return '<input type="number" data-scope-bound="' + idx + '" data-bi="' + i + '" value="' + scopeInputValue(bd[idx], c) +
+          '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка входа ' + (ch + 1) + ' (' + IND_FORMATS[c.fmt].f + ', ' + IND_UNITS[c.unit] + ')">';
       };
       var timeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление)">' +
         timeScaleOptions(b.c) +
         '</select>';
+      var scopeStop = '<label class="anl-freeze" title="Остановить развертку (заморозить график для рассмотрения)"><input type="checkbox" data-anl-freeze data-bi="' + i + '"' + (b.d ? ' checked' : '') + '> стоп</label>';
       scopeChart =
-        '<div class="scope-units"><span class="sb-lbl">верх</span>' + boundSel(0, b.a) + boundSel(1, b.b) + '</div>' +
-        '<div class="scope-units"><span class="sb-lbl">низ</span>' + boundSel(2, b.a) + boundSel(3, b.b) + '</div>' +
+        '<div class="scope-units"><span class="sb-lbl">верх</span>' + boundSel(0, 0) + fmtSel(0, sch1.fmt) + boundSel(1, 1) + fmtSel(1, sch2.fmt) + '</div>' +
+        '<div class="scope-units"><span class="sb-lbl">низ</span>' + boundSel(2, 0) + unitSel(0, sch1.unit) + boundSel(3, 1) + unitSel(1, sch2.unit) + '</div>' +
         '<canvas class="scope-chart" data-scope="' + i + '" height="150"></canvas>' +
         '<div class="scope-bottom">' +
-          '<span class="sb-legend"><i style="background:#d98600"></i>вход 1</span>' +
-          '<span class="sb-units">' + unitSel(0, b.a) + timeSel + unitSel(1, b.b) + '</span>' +
-          '<span class="sb-legend"><i style="background:#0a67c2"></i>вход 2</span>' +
+          '<span class="sb-units">' + timeSel + '</span>' +
+          scopeStop +
         '</div>';
     } else if (b.type === LG.ANALYZER) {
       var anlTimeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление)">' +
@@ -7679,6 +7686,10 @@ function loadLogic() {
         var oldUnitMap = [0, 1, 3, 4, 5];
         bd = 8 + (oldD >= 0 && oldD <= 4 ? oldUnitMap[oldD] : 0);
       }
+      if (b.type === LG.SCOPE) {
+        ba = scopePackLegacy(ba);
+        bb = scopePackLegacy(bb);
+      }
       return { type: b.type, x: b.x || 0, y: b.y || 0, a: ba, b: bb, c: b.c, d: bd,
                e: be, name: b.name || '', s1: bs1, s2: b.s2 || '', s3: bs3, s4: bs4 };
     });
@@ -7724,7 +7735,7 @@ function tracePoll() {
   for (var i = 0; i < L.blocks.length; i++) {
     var t = L.blocks[i].type;
     if (t !== LG.SCOPE && t !== LG.ANALYZER) continue;
-    if (t === LG.ANALYZER && L.blocks[i].d) continue;   /* «стоп»: не обновляем */
+    if (L.blocks[i].d) continue;   /* «стоп» (анализатор и осциллограф): не обновляем */
     traceFetch(i);
   }
 }
@@ -7861,28 +7872,53 @@ function analyzerDraw(i, h) {
   ctx.fillText('сейчас', w - pad.r - 22, ch - pad.b + 4);
 }
 
-/* Единицы осциллографа: 0 мВ, 1 В, 2 А, 3 %, 4 °C.
- * В/А: мВ / 1000; °C: мВ / 10; мВ и % — без пересчёта. */
-function scopeUnitSuffix(u) {
-  return ['мВ', 'В', 'А', '%', '°C'][u || 0];
+/* Осциллограф: формат и единица канала упакованы в a/b (32 + формат*8 + единица).
+ * Старые a/b=0..4 (единица без формата) декодируются и мигрируются:
+ * V/A → #.###, °C → ###.#, мВ/% → ####. */
+var SCOPE_PACK = 32;
+function scopePackCode(fmt, unit) {
+  var f = Math.round(Number(fmt) || 0), u = Math.round(Number(unit) || 0);
+  if (!(f >= 0) || f > 3) f = 0;
+  if (!(u >= 0) || u >= IND_UNITS.length) u = 0;
+  return SCOPE_PACK + f * 8 + u;
 }
-function scopeConv(mv, u) {
-  if (u === 1 || u === 2) return mv / 1000;   /* В/А: /1000, десятые */
-  if (u === 4) return mv / 10;                /* °C: /10, десятые */
-  return mv;                                  /* мВ, %: без пересчёта */
-}
-/* Обратное преобразование: отображаемое значение → сырое целое. */
-function scopeFromDisplay(v, u) {
-  if (u === 1 || u === 2) return v * 1000;
-  if (u === 4) return v * 10;
-  return v;
-}
-/* Формат подписи оси: для В/А/°C — десятые с запятой, всегда с разрядом ("33,0"), иначе целое. */
-function scopeAxisFmt(v, u) {
-  if (u === 1 || u === 2 || u === 4) {
-    return (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
+function scopeChannel(b, ch) {
+  var code = Number(ch === 0 ? (b && b.a) : (b && b.b)) || 0;
+  if (code >= SCOPE_PACK && code < SCOPE_PACK + 32) {
+    var p = code - SCOPE_PACK;
+    var f = Math.floor(p / 8), u = p % 8;
+    return { fmt: f > 3 ? 0 : f, unit: u >= IND_UNITS.length ? 0 : u };
   }
-  return String(Math.round(v));
+  var old = Math.round(code);
+  if (old < 0 || old > 4) old = 0;
+  var legacyFmt = (old === 1 || old === 2) ? 3 : (old === 4 ? 1 : 0);
+  var legacyUnit = [0, 1, 3, 4, 5][old];
+  return { fmt: legacyFmt, unit: legacyUnit };
+}
+function scopePackLegacy(code) {
+  if (Number(code) >= SCOPE_PACK) return Number(code);
+  var sc = scopeChannel({ a: code, b: 0 }, 0);
+  return scopePackCode(sc.fmt, sc.unit);
+}
+function scopeUnitSuffix(u) {
+  return IND_UNITS[Number(u)] || IND_UNITS[0];
+}
+/* Подпись оси по формату выбранного канала (значения храним в мВ). */
+function scopeAxisFmt(v, fmt) {
+  var fd = IND_FORMATS[Number(fmt)] || IND_FORMATS[0];
+  var n = Number(v) || 0, neg = n < 0;
+  var p = (Math.abs(n) / fd.div).toFixed(fd.dec).split('.');
+  if (p[0].length > fd.intd) return '----';
+  var txt = fd.dec > 0 ? p[0] + ',' + p[1] : p[0];
+  return neg ? '-' + txt : txt;
+}
+function scopeInputValue(mv, ch) {
+  var fd = IND_FORMATS[ch.fmt] || IND_FORMATS[0];
+  return (Number(mv) / fd.div).toFixed(fd.dec);
+}
+function scopeFromInput(v, ch) {
+  var fd = IND_FORMATS[ch.fmt] || IND_FORMATS[0];
+  return Math.round((Number(v) || 0) * fd.div);
 }
 /* Красивый максимум шкалы (1/2/5 * 10^n), не ниже значения. */
 function scopeNiceMax(v) {
@@ -7913,10 +7949,10 @@ function scopeDraw(i, h) {
   var canvas = document.querySelector('.lg-block[data-i="' + i + '"] .scope-chart');
   if (!canvas) return;
   var b = L.blocks[i];
-  var u1 = Number(b.a) || 0, u2 = Number(b.b) || 0;
+  var c1 = scopeChannel(b, 0), c2 = scopeChannel(b, 1);
   var bd = scopeParseBounds(b.s2);
-  var t1 = scopeConv(bd[0], u1), b1 = scopeConv(bd[2], u1);   /* верх/низ входа 1 в единицах */
-  var t2 = scopeConv(bd[1], u2), b2 = scopeConv(bd[3], u2);   /* верх/низ входа 2 */
+  var t1 = bd[0], b1 = bd[2];   /* верх/низ входа 1, сырые мВ */
+  var t2 = bd[1], b2 = bd[3];   /* верх/низ входа 2, сырые мВ */
   if (t1 <= b1) t1 = b1 + 1;
   if (t2 <= b2) t2 = b2 + 1;
   var s = setupCanvas(canvas);
@@ -7929,8 +7965,7 @@ function scopeDraw(i, h) {
 
   /* Трасса с платы: отсчёт каждые 40 мс (LG_TRACE_MS), окно = full секунд. */
   var winSamples = Math.round(full * 1000 / TRACE_MS);
-  var v1 = h.h1.map(function (v) { return scopeConv(v, u1); });
-  var v2 = h.h2.map(function (v) { return scopeConv(v, u2); });
+  var v1 = h.h1, v2 = h.h2;
   var n = v1.length;
   var plotH = ch - pad.t - pad.b;
   /* Новый отсчёт всегда у правого края, старые уходят влево. */
@@ -7988,12 +8023,12 @@ function scopeDraw(i, h) {
   ctx.fillStyle = 'rgba(217,134,0,.95)';
   ctx.textAlign = 'right';
   for (var r = 0; r <= 4; r++) {
-    ctx.fillText(scopeAxisFmt(t1 - (t1 - b1) * r / 4, u1) + scopeUnitSuffix(u1), pad.l - 4, pad.t + plotH * r / 4);
+    ctx.fillText(scopeAxisFmt(t1 - (t1 - b1) * r / 4, c1.fmt) + scopeUnitSuffix(c1.unit), pad.l - 4, pad.t + plotH * r / 4);
   }
   ctx.fillStyle = 'rgba(10,103,194,.85)';
   ctx.textAlign = 'left';
   for (var q = 0; q <= 4; q++) {
-    ctx.fillText(scopeAxisFmt(t2 - (t2 - b2) * q / 4, u2) + scopeUnitSuffix(u2), w - pad.r + 4, pad.t + plotH * q / 4);
+    ctx.fillText(scopeAxisFmt(t2 - (t2 - b2) * q / 4, c2.fmt) + scopeUnitSuffix(c2.unit), w - pad.r + 4, pad.t + plotH * q / 4);
   }
 
   /* Ось времени: слева "-Nс/-N мин" (вся шкала), справа "сейчас". */
@@ -8107,7 +8142,7 @@ function addBlock(t, px, py) {
   if (t === LG.EVENT || t === LG.CALENDAR) d = 15;   /* импульс, мс */
   if (t === LG.CALENDAR) a = 2;                      /* default: импульс */
   if (t === LG.GRAPH) { a = 2; c = 1; s2 = '0,0;3300,3300'; }   /* default: продлевать края */
-  if (t === LG.SCOPE) { a = 0; b = 0; c = 20; s2 = '3300,3300,0,0'; }   /* default: мВ/мВ, шкала 20с, оба канала 0..3300 мВ */
+  if (t === LG.SCOPE) { a = scopePackCode(0, 0); b = scopePackCode(0, 0); c = 20; s2 = '3300,3300,0,0'; }   /* ####, мВ, 20с, 0..3300 */
   if (t === LG.ANALYZER) { c = 20; }                              /* default: шкала 20с */
   if (t === LG.PID_A) { b = 5; c = 6; d = 10; }             /* default: гистерезис 5, время 6с, Kp 10 */
   if (t === LG.PID) { b = 5; c = 6; d = 10; s1 = '10'; }    /* default: гистерезис 5, время 6с, Kp 10, ШИМ 10с */
@@ -8748,9 +8783,25 @@ function bindLogicUI() {
       var bi2 = Number(t.dataset.bi);
       var key2 = Number(t.dataset.scopeUnit);
       if (bi2 >= 0 && bi2 < L.blocks.length) {
-        if (key2 === 0) L.blocks[bi2].a = Number(t.value);
-        else L.blocks[bi2].b = Number(t.value);
+        var cc2 = scopeChannel(L.blocks[bi2], key2);
+        var code2 = scopePackCode(cc2.fmt, Number(t.value));
+        if (key2 === 0) L.blocks[bi2].a = code2;
+        else L.blocks[bi2].b = code2;
         if (L.running) queueLive(bi2); else L.dirty = true;
+        renderCanvas();
+        clearScopeHist();
+      }
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute('data-scope-fmt')) {
+      var bif = Number(t.dataset.bi);
+      var chf = Number(t.dataset.scopeFmt);
+      if (bif >= 0 && bif < L.blocks.length) {
+        var ccf = scopeChannel(L.blocks[bif], chf);
+        var codef = scopePackCode(Number(t.value), ccf.unit);
+        if (chf === 0) L.blocks[bif].a = codef;
+        else L.blocks[bif].b = codef;
+        if (L.running) queueLive(bif); else L.dirty = true;
         renderCanvas();
         clearScopeHist();
       }
@@ -8762,8 +8813,8 @@ function bindLogicUI() {
       if (bi3 >= 0 && bi3 < L.blocks.length) {
         var bb = L.blocks[bi3];
         var bd3 = scopeParseBounds(bb.s2);
-        var unit3 = idx3 % 2 === 0 ? Number(bb.a) : Number(bb.b);
-        bd3[idx3] = scopeFromDisplay(Number(t.value) || 0, unit3);
+        var ch3 = idx3 % 2;
+        bd3[idx3] = scopeFromInput(Number(t.value) || 0, scopeChannel(bb, ch3));
         bb.s2 = scopeSerialBounds(bd3);
         if (L.running) queueLive(bi3); else L.dirty = true;
         clearScopeHist();
