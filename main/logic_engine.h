@@ -67,8 +67,8 @@ typedef enum {
     LG_CALL_OUT,    /* input edge -> dial (str1 = number, a = duration ms) */
     LG_ADC_IN,      /* analog input: ADC + divider -> mV (a=pin, b=Rtop, c=Rbot) */
     LG_COMP,        /* comparator: analog in -> digital out (a=low mV, b=high mV) */
-    LG_ANALOG_OUT,  /* digital in -> DAC 0/mV (a=pin, b=mV when 1) — "ЦАП 2 бит" */
-    LG_DAC8,        /* 8 digital in -> 8-bit DAC (a=pin) */
+    LG_ANALOG_OUT,  /* digital in -> DAC 0/mV (a=pin, b=mV when 1) — "Дискр. в ЦАП 2 Бит" */
+    LG_DAC8,        /* 8 digital in -> 8-bit DAC (a=pin) — "Дискр. в ЦАП 8 Бит" */
     LG_ANALOG_CONST,/* constant analog mV (a=mV) — "Аналог. константа" */
     LG_ANALOG_RAW,  /* analog mV in -> DAC (a=pin) — "Аналоговый выход" */
     LG_ANALOG_MATH, /* analog math (a=op: 0 sum, 1 sub, 2 mul, 3 div) */
