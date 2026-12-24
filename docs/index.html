@@ -1289,7 +1289,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.21</span>
+      <span class="pill ok">версия 3.4.22</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -2274,9 +2274,10 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   function makeDemo() {
     function blk(type, x, y, a, b, c, d, e, s1, s2) {
       var txt = type === LG.SMS_OUT || type === LG.TG_OUT || type === LG.EML_OUT;
+      var sms = type === LG.SMS_OUT;
       return { type: type, x: x, y: y, a: a || 0, b: b || 0, c: c || 0, d: d || 0,
                e: e || 0, name: '', s1: s1 || '', s2: s2 || '',
-               s3: txt ? 'ДА' : '', s4: txt ? 'НЕТ' : '' };
+               s3: txt ? (sms ? 'Yes' : 'ДА') : '', s4: txt ? (sms ? 'No' : 'НЕТ') : '' };
     }
     var blocks = [
       blk(LG.GENERATOR, 30, 30, 2000, 1000, 0, 0),   /* 0: 1 с вкл / 1 с выкл — на месте */
@@ -6091,7 +6092,7 @@ var LG_DESC = [
   'Бегущий огонь: 1–4 выхода по шагам (длительность «Шаг, мс»), режимы цикла и пуска; вход «запуск»',
   'Пульт BT: реагирует на BLE-команду; действие — включить/отключить/переключить/импульс («Импульс, мс»); выход «сигнал»',
   'Пульт SMS: импульс 500 мс при входящей SMS; фильтры по номеру и тексту (пусто = любой)',
-  'Текст в SMS: отправка SMS по фронту входа «запуск отправки»; перед отправкой проверка готовности модема (включает и ждёт); выходы: «СМС отправлена», «ошибка», «SIM зарегистрирована»; количество попыток. Дополнить текст (галочки под «добавить»): верхняя — дискретный вход (при 1 — текст из первого поля справа, при 0 — из второго; по умолчанию «: ДА» / «: НЕТ»); нижняя с единицами — аналоговый вход «: значение единица» (мВ и % без пересчёта, В и А — мВ / 1000, °C — мВ / 10; В, А и °C до десятых с запятой). При двух галочках сначала дискретное, затем аналоговое.',
+  'Текст в SMS: отправка SMS по фронту входа «запуск отправки»; перед отправкой проверка готовности модема (включает и ждёт); выходы: «СМС отправлена», «ошибка», «SIM зарегистрирована»; количество попыток. Только латиница, цифры и ASCII-символы — кириллица запрещена. Дополнить текст (галочки под «добавить»): верхняя — дискретный вход (при 1 — текст из первого поля, при 0 — из второго; по умолчанию «: Yes» / «: No»); нижняя с единицами — аналоговый вход «: значение единица» (латинские единицы mV, V, A, %, C; mV и % без пересчёта, V и A — мВ / 1000, C — мВ / 10; V, A и C до десятых с запятой). При двух галочках сначала дискретное, затем аналоговое.',
   'Вызов вх.: реакция на входящий звонок (фильтр по номеру); действие «отбить»/«принять», «До отбоя, с» и ожидаемый код DTMF; выходы: «звонок», «код совпал»; вход «отбой»',
   'Вызов исх.: звонок на номер по фронту входа «запуск набора»; проверка готовности модема (включает и ждёт); выходы: «вызов состоялся», «ошибка вызова», «вызов отклонен», «SIM зарегистрирована»; длительность (с) и количество попыток',
   'Аналоговый вход: АЦП + делитель + калибровка + сглаживание; выход «напряжение, мВ» (при включённом делителе — до делителя)',
@@ -6299,22 +6300,37 @@ function isTextMessageBlock(t) {
   return t === LG.SMS_OUT || t === LG.TG_OUT || t === LG.EML_OUT;
 }
 
+/* SIM800L принимает в исходящей SMS только ASCII (латиница/цифры/знаки).
+ * Для «Текст в SMS» не-ASCII символы не вводим и не сохраняем. */
+function smsAsciiBad(v) {
+  return /[^\x00-\x7F]/.test(String(v || ''));
+}
+function smsAsciiClean(v) {
+  return String(v || '').replace(/[^\x00-\x7F]/g, '');
+}
+function smsAsciiBadBlock(b) {
+  return !!b && b.type === LG.SMS_OUT &&
+    (smsAsciiBad(b.s2) || smsAsciiBad(b.s3) || smsAsciiBad(b.s4));
+}
+var smsAsciiWarnAt = 0;
+
 /* Число с единицей для аналогового дополнения к тексту. Формат совпадает
  * с C-функцией build_text_message() в logic_engine.c:
  * мВ и % — целые без пересчёта, В/А — мВ/1000, °C — мВ/10; В/А/°C — один
  * знак после запятой. Возвращает строку без ведущего ": ". */
-function textAnalogValue(mv, unit) {
+function textAnalogValue(mv, unit, latin) {
   var v = Math.round(Number(mv) || 0);
   if (v < 0) v = 0;
   var u = Number(unit) || 0;
   if (u < 0 || u > 4) u = 0;
   if (u === 1 || u === 2) {
     var tenths = Math.floor((v + 50) / 100);
-    return Math.floor(tenths / 10) + ',' + (tenths % 10) + ' ' + (u === 1 ? 'В' : 'А');
+    return Math.floor(tenths / 10) + ',' + (tenths % 10) + ' ' +
+      (u === 1 ? (latin ? 'V' : 'В') : (latin ? 'A' : 'А'));
   }
-  if (u === 4) return Math.floor(v / 10) + ',' + (v % 10) + ' °C';
+  if (u === 4) return Math.floor(v / 10) + ',' + (v % 10) + (latin ? ' C' : ' °C');
   if (u === 3) return v + ' %';
-  return v + ' мВ';
+  return v + (latin ? ' mV' : ' мВ');
 }
 
 /* Что сейчас будет добавлено к тексту при отправке. Входы: 1 — дискретный,
@@ -6323,8 +6339,9 @@ function textAddPreviewAt(bi) {
   var b = (L && L.blocks) ? L.blocks[bi] : null;
   if (!b || !isTextMessageBlock(b.type)) return '';
   var s = '';
-  if (b.a) s += ': ' + (portInDigital(bi, 1) ? (b.s3 || 'ДА') : (b.s4 || 'НЕТ'));
-  if (b.c) s += ': ' + textAnalogValue(portInMv(bi, 2), b.d);
+  var sms = b.type === LG.SMS_OUT;
+  if (b.a) s += ': ' + (portInDigital(bi, 1) ? (b.s3 || (sms ? 'Yes' : 'ДА')) : (b.s4 || (sms ? 'No' : 'НЕТ')));
+  if (b.c) s += ': ' + textAnalogValue(portInMv(bi, 2), b.d, sms);
   return s;
 }
 
@@ -6409,7 +6426,7 @@ function logicParams(b) {
     ];
     case LG.SMS_OUT: return [
       { k: 's1', label: 'Номер', kind: 'phone', allowEmpty: true, tip: 'номер получателя (пусто — SMS не отправится)' },
-      { k: 's2', label: 'Текст', kind: 'text', tip: 'текст сообщения (до 63 байт). При включённых галочках ниже к тексту добавляются значения входов.' },
+      { k: 's2', label: 'Текст', kind: 'text', smsAscii: true, tip: 'текст сообщения (до 63 байт). Только латиница, цифры и ASCII-символы — кириллица в исходящей SMS запрещена. При включённых галочках ниже к тексту добавляются значения входов.' },
       { k: 'b', label: 'Количество попыток', kind: 'num', tip: 'сколько всего попыток отправить при сбое (1 — без повторов)', min: 1, max: 10, step: 1 }
     ].concat(textValueParams());
     case LG.TG_OUT:
@@ -6598,7 +6615,10 @@ function paramControl(spec, val, block, idx, panel) {
     h = '<input type="text" data-k="' + spec.k + '" value="' + esc(v || '') + '" title="' + tip + '" placeholder="user@mail.ru" maxlength="31">';
   } else if (spec.kind === 'tgcmdtext') {
     h = '<input type="text" data-k="' + spec.k + '" value="' + esc(v || '') + '" title="' + tip + '" placeholder="например: ВОРОТА" maxlength="31">';  } else if (spec.kind === 'text') {
-    h = '<input type="text" data-k="' + spec.k + '" value="' + (v || '') + '" title="' + tip + '">';
+    var smsBad = spec.smsAscii && smsAsciiBad(v);
+    h = '<input type="text" data-k="' + spec.k + '"' + (spec.smsAscii ? ' data-sms-ascii="1"' : '') +
+        (smsBad ? ' class="invalid"' : '') + ' value="' + esc(v || '') + '" title="' +
+        (smsBad ? 'Только латиница/ASCII: кириллица в SMS запрещена. ' : '') + tip + '">';
   } else if (spec.kind === 'dtmf') {
     h = '<input type="text" data-k="' + spec.k + '" data-dtmf="1" value="' + (v || '') + '" title="' + tip + '" placeholder="0-9 * #" maxlength="31">';
   } else if (spec.kind === 'live-dtmf') {
@@ -6709,27 +6729,38 @@ function paramControl(spec, val, block, idx, panel) {
   } else if (spec.kind === 'graphpoints') {
     h = '<input type="text" data-k="' + spec.k + '" value="' + (v || '') + '" title="' + tip + '" style="width:100%">';
   } else if (spec.kind === 'textadd') {
-    var TU = ['мВ', 'В', 'А', '%', '°C'];
+    var sms = block && block.type === LG.SMS_OUT;
+    var TU = sms ? ['mV', 'V', 'A', '%', 'C'] : ['мВ', 'В', 'А', '%', '°C'];
     var tu = Number(block && block.d) || 0;
     var uopts = '';
     for (var uj = 0; uj < TU.length; uj++) {
       uopts += '<option value="' + uj + '"' + (tu === uj ? ' selected' : '') + '>' + TU[uj] + '</option>';
     }
-    var tdTip = 'Добавлять к тексту значение дискретного входа. В полях справа задаются свои тексты для 1 и 0 (по умолчанию ДА и НЕТ). Если включены оба входа, сначала дискретное, затем аналоговое.';
-    var taTip = 'Добавлять к тексту значение аналогового входа: «: 12,3 В». Единицы как у осциллографа: мВ и % — без пересчёта; В и А — мВ / 1000; °C — мВ / 10. В, А и °C округляются до десятых (запятая). При двух галочках аналоговое идёт после дискретного.';
-    var tunitTip = 'Единица аналогового значения: мВ и % — без пересчёта; В и А — мВ / 1000; °C — мВ / 10. В, А и °C — один знак после запятой (запятая).';
+    var tdTip = sms
+      ? 'Добавлять к тексту значение дискретного входа. Для SMS только латиница/ASCII: поля справа — свои тексты для 1 и 0 (по умолчанию Yes и No). Если включены оба входа, сначала дискретное, затем аналоговое.'
+      : 'Добавлять к тексту значение дискретного входа. В полях справа задаются свои тексты для 1 и 0 (по умолчанию ДА и НЕТ). Если включены оба входа, сначала дискретное, затем аналоговое.';
+    var taTip = sms
+      ? 'Добавлять к тексту значение аналогового входа: «: 12,3 V». Для SMS только ASCII-единицы: mV и % — без пересчёта; V и A — мВ / 1000; C — мВ / 10. V, A и C округляются до десятых (запятая). При двух галочках аналоговое идёт после дискретного.'
+      : 'Добавлять к тексту значение аналогового входа: «: 12,3 В». Единицы как у осциллографа: мВ и % — без пересчёта; В и А — мВ / 1000; °C — мВ / 10. В, А и °C округляются до десятых (запятая). При двух галочках аналоговое идёт после дискретного.';
+    var tunitTip = sms
+      ? 'Единица аналогового значения для SMS (латиница/ASCII): mV и % — без пересчёта; V и A — мВ / 1000; C — градусы, мВ / 10. V, A и C — один знак после запятой (запятая).'
+      : 'Единица аналогового значения: мВ и % — без пересчёта; В и А — мВ / 1000; °C — мВ / 10. В, А и °C — один знак после запятой (запятая).';
     var taddTitle = tdTip + ' ' + taTip;
     var tprev = textAddPreviewAt(idx);
-    var tda = (block && block.s3) ? block.s3 : 'ДА';
-    var tnet = (block && block.s4) ? block.s4 : 'НЕТ';
+    var tda = (block && block.s3) ? block.s3 : (sms ? 'Yes' : 'ДА');
+    var tnet = (block && block.s4) ? block.s4 : (sms ? 'No' : 'НЕТ');
     h = '<div class="tp-add' + (panel ? ' tp-add-inline' : '') + '">' +
         '<div class="tp-add-head"><span class="lbl" title="' + taddTitle + '">добавить</span>' +
         '<input type="text" class="tp-add-preview" data-live="textadd" data-bi="' + idx + '" readonly tabindex="-1" value="' +
         esc(tprev) + '" title="Что будет добавлено к тексту (обновляется онлайн): ' + esc(tprev || 'ничего') + '"></div>' +
         '<div class="tp-opt"><label title="' + tdTip + '"><input type="checkbox" data-k="a" aria-label="Дискретный вход"' +
         ((block && block.a) ? ' checked' : '') + '></label>' +
-        '<input type="text" class="tp-disc-val" data-k="s3" value="' + esc(tda) + '" maxlength="11" aria-label="Текст при 1" title="Свой текст для добавления при дискретном входе = 1. По умолчанию: ДА">' +
-        '<input type="text" class="tp-disc-val" data-k="s4" value="' + esc(tnet) + '" maxlength="11" aria-label="Текст при 0" title="Свой текст для добавления при дискретном входе = 0. По умолчанию: НЕТ"></div>' +
+        '<input type="text" class="tp-disc-val' + (sms && smsAsciiBad(tda) ? ' invalid' : '') +
+        '" data-k="s3"' + (sms ? ' data-sms-ascii="1"' : '') + ' value="' + esc(tda) + '" maxlength="11" aria-label="Текст при 1" title="' +
+        (sms ? 'Только латиница/ASCII. ' : '') + 'Свой текст для добавления при дискретном входе = 1. По умолчанию: ' + (sms ? 'Yes' : 'ДА') + '">' +
+        '<input type="text" class="tp-disc-val' + (sms && smsAsciiBad(tnet) ? ' invalid' : '') +
+        '" data-k="s4"' + (sms ? ' data-sms-ascii="1"' : '') + ' value="' + esc(tnet) + '" maxlength="11" aria-label="Текст при 0" title="' +
+        (sms ? 'Только латиница/ASCII. ' : '') + 'Свой текст для добавления при дискретном входе = 0. По умолчанию: ' + (sms ? 'No' : 'НЕТ') + '"></div>' +
         '<div class="tp-opt"><label title="' + taTip + '"><input type="checkbox" data-k="c" aria-label="Аналоговый вход"' +
         ((block && block.c) ? ' checked' : '') + '></label>' +
         '<select data-k="d" title="' + tunitTip + '">' + uopts + '</select></div>' +
@@ -7519,8 +7550,12 @@ function loadLogic() {
       var bb = b.b;
       if ((b.type === LG.SMS_OUT || b.type === LG.CALL_OUT) && !(bb >= 1)) bb = 1;
       var btxt = isTextMessageBlock(b.type);
-      var bs3 = b.s3 || (btxt ? 'ДА' : '');
-      var bs4 = b.s4 || (btxt ? 'НЕТ' : '');
+      var bsms = b.type === LG.SMS_OUT;
+      var bs3 = b.s3 || (btxt ? (bsms ? 'Yes' : 'ДА') : '');
+      var bs4 = b.s4 || (btxt ? (bsms ? 'No' : 'НЕТ') : '');
+      /* Старый дефолт SMS-блока был кириллицей — заменяем на ASCII-дефолт. */
+      if (bsms && bs3 === 'ДА') bs3 = 'Yes';
+      if (bsms && bs4 === 'НЕТ') bs4 = 'No';
       return { type: b.type, x: b.x || 0, y: b.y || 0, a: ba, b: bb, c: b.c, d: bd,
                e: b.e, name: b.name || '', s1: bs1, s2: b.s2 || '', s3: bs3, s4: bs4 };
     });
@@ -7873,8 +7908,25 @@ function phoneGuard() {
   }
   return true;
 }
+
+/* SMS-текст и значения для дискретного входа — только ASCII. Ошибка в
+ * существующей схеме (например, после обновления) блокирует сохранение/пуск. */
+function smsAsciiGuard() {
+  for (var i = 0; i < L.blocks.length; i++) {
+    var b = L.blocks[i];
+    if (b.type !== LG.SMS_OUT || !smsAsciiBadBlock(b)) continue;
+    toast('Недопустимый текст SMS',
+          'Блок №' + i + ' «Текст в SMS»: только латиница, цифры и ASCII-символы. Исправьте поле «Текст» и значения Yes/No.',
+          'bad');
+    selectBlock(i);
+    return false;
+  }
+  return true;
+}
+
 function saveLogic() {
   if (!phoneGuard()) return Promise.resolve();
+  if (!smsAsciiGuard()) return Promise.resolve();
   if (L.running) {
     /* Полное сохранение сбросило бы состояние блоков — на запущенной программе
      * оно не выполняется: живые изменения уже сохранены. */
@@ -7936,7 +7988,8 @@ function addBlock(t, px, py) {
   if (t === LG.PID_A) { b = 5; c = 6; d = 10; }             /* default: гистерезис 5, время 6с, Kp 10 */
   if (t === LG.PID) { b = 5; c = 6; d = 10; s1 = '10'; }    /* default: гистерезис 5, время 6с, Kp 10, ШИМ 10с */
   if (t === LG.LPF) { a = 1000; }                             /* default: инерция 1000 мс */
-  if (isTextMessageBlock(t)) { s3 = 'ДА'; s4 = 'НЕТ'; }
+  if (t === LG.SMS_OUT) { s3 = 'Yes'; s4 = 'No'; }
+  else if (isTextMessageBlock(t)) { s3 = 'ДА'; s4 = 'НЕТ'; }
   L.blocks.push({ type: t, x: x, y: y, a: a, b: b, c: c, d: d, e: 0, name: '', s1: s1, s2: s2, s3: s3, s4: s4 });
   L.dirty = true;
   selectBlock(L.blocks.length - 1);
@@ -8106,6 +8159,14 @@ function liveBlockJson(i) {
 
 function queueLive(i) {
   if (!L.running || i < 0 || i >= L.blocks.length) return;
+  if (smsAsciiBadBlock(L.blocks[i])) {
+    var qnow = Date.now();
+    if (qnow - smsAsciiWarnAt > 1200) {
+      smsAsciiWarnAt = qnow;
+      toast('Недопустимый текст SMS', 'Только латиница, цифры и ASCII-символы — изменение не применено.', 'bad');
+    }
+    return;
+  }
   L.livePending[i] = true;
   if (L.liveTimer) clearTimeout(L.liveTimer);
   L.liveTimer = setTimeout(flushLive, 300);
@@ -8243,7 +8304,7 @@ function bindLogicUI() {
       post('/api/logic/reset', 'Сброс состояний');
       return;
     }
-    if (!phoneGuard()) return;
+    if (!phoneGuard() || !smsAsciiGuard()) return;
     var go = function () { L.running = true; syncRunButtons(); clearScopeHist(); selectBlock(L.selected); post('/api/logic/run', 'Пуск'); };
     if (L.dirty) saveLogic().then(go); else go();
   });
@@ -8506,6 +8567,19 @@ function bindLogicUI() {
         t.value = clean;
       }
     }
+    if (t.dataset && t.dataset.smsAscii !== undefined) {
+      /* SMS-блок: кириллица/любые не-ASCII не вводятся. */
+      var smsClean = smsAsciiClean(t.value);
+      if (smsClean !== t.value) {
+        t.value = smsClean;
+        t.classList.remove('invalid');
+        var smsNow = Date.now();
+        if (smsNow - smsAsciiWarnAt > 1200) {
+          smsAsciiWarnAt = smsNow;
+          toast('Только латиница/ASCII', 'В исходящей SMS кириллица недопустима — символ не введён.', 'warn');
+        }
+      }
+    }
     var phoneBad = false;
     if (t.dataset && t.dataset.phone !== undefined) {
       /* Номер: подсветка; значение применяем, сохранение/пуск проверит phoneGuard. */
@@ -8589,6 +8663,14 @@ function bindLogicUI() {
       return;
     }
     if (!t.getAttribute || !t.getAttribute('data-k')) return;
+    if (t.dataset && t.dataset.smsAscii !== undefined) {
+      var smsCh = smsAsciiClean(t.value);
+      if (smsCh !== t.value) {
+        t.value = smsCh;
+        toast('Только латиница/ASCII', 'Кириллица и не-ASCII символы в SMS запрещены.', 'warn');
+      }
+      t.classList.remove('invalid');
+    }
     var blk2 = t.closest('.lg-block');
     var idx2 = blk2 ? Number(blk2.dataset.i) : L.selected;
     if (idx2 >= 0 && idx2 < L.blocks.length && L.running &&

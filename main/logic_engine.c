@@ -914,6 +914,20 @@ static int modem_action_step(bstate_t *b, uint8_t kind, bool edge, int64_t now_m
     return ACT_S_NONE;
 }
 
+/* Только ASCII: SIM800L в текстовом режиме не отправляет кириллицу. */
+static bool text_ascii_only(const char *s)
+{
+    if (!s) {
+        return true;
+    }
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p > 0x7F) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Текст для SMS/TG/EML с необязательными значениями входов.
  * Порт 1 — дискретный (1 => str3, 0 => str4; пусто => ДА/НЕТ), порт 2 — аналоговый (мВ).
  * Формат: "<текст>[: ДА|: НЕТ][: <значение> <единица>]". При двух галочках
@@ -930,8 +944,11 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
     if (blk->a) {
         size_t n = strlen(out);
         if (n < cap) {
-            const char *on = blk->str3[0] ? blk->str3 : "ДА";
-            const char *off = blk->str4[0] ? blk->str4 : "НЕТ";
+            const bool sms = blk->type == LG_SMS_OUT;
+            const char *on = (blk->str3[0] && (!sms || text_ascii_only(blk->str3)))
+                                 ? blk->str3 : (sms ? "Yes" : "ДА");
+            const char *off = (blk->str4[0] && (!sms || text_ascii_only(blk->str4)))
+                                  ? blk->str4 : (sms ? "No" : "НЕТ");
             snprintf(out + n, cap - n, ": %s", b->in[1] ? on : off);
         }
     }
@@ -943,20 +960,22 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
             if (unit > 4) {
                 unit = 0;
             }
+            const bool sms = blk->type == LG_SMS_OUT;
             if (unit == 1 || unit == 2) {
                 /* мВ / 1000, округление до десятых -> десятые доли */
                 const uint32_t tenths = (mv + 50u) / 100u;
                 snprintf(out + n, cap - n, ": %lu,%lu %s",
                          (unsigned long)(tenths / 10u), (unsigned long)(tenths % 10u),
-                         unit == 1 ? "В" : "А");
+                         unit == 1 ? (sms ? "V" : "В") : (sms ? "A" : "А"));
             } else if (unit == 4) {
                 /* °C: мВ / 10, один знак после запятой */
-                snprintf(out + n, cap - n, ": %lu,%lu °C",
+                snprintf(out + n, cap - n, sms ? ": %lu,%lu C" : ": %lu,%lu °C",
                          (unsigned long)(mv / 10u), (unsigned long)(mv % 10u));
             } else if (unit == 3) {
                 snprintf(out + n, cap - n, ": %lu %%", (unsigned long)mv);
             } else {
-                snprintf(out + n, cap - n, ": %lu мВ", (unsigned long)mv);
+                snprintf(out + n, cap - n, sms ? ": %lu mV" : ": %lu мВ",
+                         (unsigned long)mv);
             }
         }
     }
@@ -1036,7 +1055,11 @@ static void evaluate_tick(void)
             if (rc == ACT_S_RUN) {
                 char text[160];
                 build_text_message(blk, b, text, sizeof(text));
-                if (!(s_sms_sender && blk->str1[0]) ||
+                if (!text_ascii_only(text)) {
+                    /* Кириллица/любые не-ASCII в SMS не отправляются. */
+                    b->act_state = 0;
+                    rc = ACT_S_FAIL;
+                } else if (!(s_sms_sender && blk->str1[0]) ||
                     s_sms_sender(blk->str1, text) != ESP_OK) {
                     rc = action_retry_or_fail(b, now_ms);
                 }

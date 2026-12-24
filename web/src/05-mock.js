@@ -89,9 +89,10 @@
   function makeDemo() {
     function blk(type, x, y, a, b, c, d, e, s1, s2) {
       var txt = type === LG.SMS_OUT || type === LG.TG_OUT || type === LG.EML_OUT;
+      var sms = type === LG.SMS_OUT;
       return { type: type, x: x, y: y, a: a || 0, b: b || 0, c: c || 0, d: d || 0,
                e: e || 0, name: '', s1: s1 || '', s2: s2 || '',
-               s3: txt ? 'ДА' : '', s4: txt ? 'НЕТ' : '' };
+               s3: txt ? (sms ? 'Yes' : 'ДА') : '', s4: txt ? (sms ? 'No' : 'НЕТ') : '' };
     }
     var blocks = [
       blk(LG.GENERATOR, 30, 30, 2000, 1000, 0, 0),   /* 0: 1 с вкл / 1 с выкл — на месте */
