@@ -826,6 +826,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 }
 .tp-opt { display: flex; align-items: center; gap: 8px; }
 .tp-opt select { width: 74px; }
+.tp-opt select.tp-fmt-sel { width: 75px; padding: 2px 2px; font-size: 10.5px; }
+.tp-opt select.tp-unit-sel { width: 46px; padding: 2px 1px; font-size: 10.5px; }
 .lp .tp-opt input.tp-disc-val { flex: 1 1 0; width: 0; min-width: 0; padding: 3px 5px; text-align: center; font-size: 11.5px; }
 /* Нижняя панель: все параметры текстовых блоков в одну строку, в общем стиле .lp. */
 .tp-add.tp-add-inline { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 12px; }

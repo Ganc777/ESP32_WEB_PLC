@@ -936,9 +936,9 @@ static bool text_ascii_only(const char *s)
 /* Текст для SMS/TG/EML с необязательными значениями входов.
  * Порт 1 — дискретный (1 => str3, 0 => str4; пусто => ДА/НЕТ), порт 2 — аналоговый (мВ).
  * Формат: "<текст>[: ДА|: НЕТ][: <значение> <единица>]". При двух галочках
- * сначала идёт дискретное значение, затем аналоговое. Единицы и округление
- * совпадают с осциллографом: мВ/% без пересчёта, В и А — мВ/1000,
- * °C — мВ/10; В/А/°C — один знак после запятой. */
+ * сначала идёт дискретное значение, затем аналоговое. Формат (e): #### / ###.# /
+ * ##.## / #.### — число знаков и неявный делитель 1/10/100/1000; единица (d)
+ * только подписывается (для SMS — латиницей). */
 static void build_text_message(const logic_block_t *blk, const bstate_t *b,
                                char *out, size_t cap)
 {
@@ -961,26 +961,49 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
         size_t n = strlen(out);
         if (n < cap) {
             const uint32_t mv = b->in_mv[2];
-            uint8_t unit = (uint8_t)blk->d;
-            if (unit > 4) {
-                unit = 0;
+            int fmt = blk->e;
+            /* d = 8 + индекс новой единицы; старые d=0..4 (без мА)
+             * мигрируются: 2(A)→3, 3(%)→4, 4(°C)→5. Для старой схемы
+             * формат подбираем по единице: V/A → #.###, °C → ###.#. */
+            uint8_t d = blk->d;
+            if (d < 8) {
+                fmt = (d == 1 || d == 2) ? 3 : (d == 4 ? 1 : 0);
+            }
+            if (fmt < 0 || fmt > 3) {
+                fmt = 0;
+            }
+            uint8_t unit = 0;
+            if (d >= 8 && d <= 13) {
+                unit = (uint8_t)(d - 8);
+            } else if (d == 1) {
+                unit = 1;
+            } else if (d == 2) {
+                unit = 3;
+            } else if (d == 3) {
+                unit = 4;
+            } else if (d == 4) {
+                unit = 5;
             }
             const bool sms = blk->type == LG_SMS_OUT;
-            if (unit == 1 || unit == 2) {
-                /* мВ / 1000, округление до десятых -> десятые доли */
-                const uint32_t tenths = (mv + 50u) / 100u;
+            static const char *sms_units[] = { "mV", "V", "mA", "A", "%", "C" };
+            static const char *ru_units[]  = { "мВ", "В", "мА", "А", "%", "°C" };
+            const char *uname = (sms ? sms_units : ru_units)[unit];
+            static const uint32_t divs[] = { 1, 10, 100, 1000 };
+            static const uint32_t int_max[] = { 9999, 999, 99, 9 };
+            const uint32_t ip = mv / divs[fmt];
+            if (ip > int_max[fmt]) {
+                snprintf(out + n, cap - n, ": ---- %s", uname);
+            } else if (fmt == 1) {
                 snprintf(out + n, cap - n, ": %lu,%lu %s",
-                         (unsigned long)(tenths / 10u), (unsigned long)(tenths % 10u),
-                         unit == 1 ? (sms ? "V" : "В") : (sms ? "A" : "А"));
-            } else if (unit == 4) {
-                /* °C: мВ / 10, один знак после запятой */
-                snprintf(out + n, cap - n, sms ? ": %lu,%lu C" : ": %lu,%lu °C",
-                         (unsigned long)(mv / 10u), (unsigned long)(mv % 10u));
-            } else if (unit == 3) {
-                snprintf(out + n, cap - n, ": %lu %%", (unsigned long)mv);
+                         (unsigned long)ip, (unsigned long)(mv % 10u), uname);
+            } else if (fmt == 2) {
+                snprintf(out + n, cap - n, ": %lu,%02lu %s",
+                         (unsigned long)ip, (unsigned long)(mv % 100u), uname);
+            } else if (fmt == 3) {
+                snprintf(out + n, cap - n, ": %lu,%03lu %s",
+                         (unsigned long)ip, (unsigned long)(mv % 1000u), uname);
             } else {
-                snprintf(out + n, cap - n, sms ? ": %lu mV" : ": %lu мВ",
-                         (unsigned long)mv);
+                snprintf(out + n, cap - n, ": %lu %s", (unsigned long)ip, uname);
             }
         }
     }
