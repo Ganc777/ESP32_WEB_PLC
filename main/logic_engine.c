@@ -916,7 +916,7 @@ static int modem_action_step(bstate_t *b, uint8_t kind, bool edge, int64_t now_m
 
 /* Текст для SMS/TG/EML с необязательными значениями входов.
  * Порт 1 — дискретный (1 => ДА, 0 => НЕТ), порт 2 — аналоговый (мВ).
- * Формат: "<текст>[:ДА|:НЕТ][:<значение> <единица>]". При двух галочках
+ * Формат: "<текст>[: ДА|: НЕТ][: <значение> <единица>]". При двух галочках
  * сначала идёт дискретное значение, затем аналоговое. Единицы и округление
  * совпадают с осциллографом: мВ/% без пересчёта, В и А — мВ/1000,
  * °C — мВ/10; В/А/°C — один знак после запятой. */
@@ -930,7 +930,7 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
     if (blk->a) {
         size_t n = strlen(out);
         if (n < cap) {
-            snprintf(out + n, cap - n, ":%s", b->in[1] ? "ДА" : "НЕТ");
+            snprintf(out + n, cap - n, ": %s", b->in[1] ? "ДА" : "НЕТ");
         }
     }
     if (blk->c) {
@@ -944,17 +944,17 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
             if (unit == 1 || unit == 2) {
                 /* мВ / 1000, округление до десятых -> десятые доли */
                 const uint32_t tenths = (mv + 50u) / 100u;
-                snprintf(out + n, cap - n, ":%lu,%lu %s",
+                snprintf(out + n, cap - n, ": %lu,%lu %s",
                          (unsigned long)(tenths / 10u), (unsigned long)(tenths % 10u),
                          unit == 1 ? "В" : "А");
             } else if (unit == 4) {
                 /* °C: мВ / 10, один знак после запятой */
-                snprintf(out + n, cap - n, ":%lu,%lu °C",
+                snprintf(out + n, cap - n, ": %lu,%lu °C",
                          (unsigned long)(mv / 10u), (unsigned long)(mv % 10u));
             } else if (unit == 3) {
-                snprintf(out + n, cap - n, ":%lu %%", (unsigned long)mv);
+                snprintf(out + n, cap - n, ": %lu %%", (unsigned long)mv);
             } else {
-                snprintf(out + n, cap - n, ":%lu мВ", (unsigned long)mv);
+                snprintf(out + n, cap - n, ": %lu мВ", (unsigned long)mv);
             }
         }
     }

@@ -814,6 +814,18 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .lg-block .lg-params { padding: 4px 8px 7px; display: flex; flex-direction: column; gap: 5px; }
 .lp { display: flex; align-items: center; gap: 6px; }
 .lp .lbl { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+/* Текстовые блоки: заголовок «добавить», онлайн-предпросмотр и две галочки. */
+.tp-add { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.tp-add-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tp-add-head .lbl { flex: 0 0 auto; font-size: 12px; font-weight: 600; color: var(--text); }
+.tp-add-preview {
+  flex: 1 1 auto; width: auto; min-width: 0; height: 24px; padding: 3px 6px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2);
+  color: var(--text); font-size: 11.5px; line-height: 1.2;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tp-opt { display: flex; align-items: center; gap: 8px; }
+.tp-opt select { width: 74px; }
 /* Карточка резервного копирования: чекбоксы одним столбиком. */
 .bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
