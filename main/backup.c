@@ -328,6 +328,8 @@ esp_err_t backup_get(httpd_req_t *req)
             cJSON_AddNumberToObject(o, "d", b->d);
             cJSON_AddNumberToObject(o, "e", (double)b->e);
             cJSON_AddStringToObject(o, "name", b->name);
+            cJSON_AddStringToObject(o, "s3", b->str3);
+            cJSON_AddStringToObject(o, "s4", b->str4);
             if (f.secrets) {
                 /* Телефоны/тексты из логических блоков — тоже секреты. */
                 cJSON_AddStringToObject(o, "s1", b->str1);
@@ -412,6 +414,8 @@ static void parse_block(const cJSON *it, logic_block_t *b)
     jstr(it, "name", b->name, sizeof(b->name));
     jstr(it, "s1", b->str1, sizeof(b->str1));
     jstr(it, "s2", b->str2, sizeof(b->str2));
+    jstr(it, "s3", b->str3, sizeof(b->str3));
+    jstr(it, "s4", b->str4, sizeof(b->str4));
 }
 
 esp_err_t backup_post(httpd_req_t *req)

@@ -826,6 +826,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 }
 .tp-opt { display: flex; align-items: center; gap: 8px; }
 .tp-opt select { width: 74px; }
+.lp .tp-opt input.tp-disc-val { flex: 1 1 0; width: 0; min-width: 0; padding: 3px 5px; text-align: center; font-size: 11.5px; }
 /* Карточка резервного копирования: чекбоксы одним столбиком. */
 .bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }

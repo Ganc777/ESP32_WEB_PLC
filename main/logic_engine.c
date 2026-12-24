@@ -915,7 +915,7 @@ static int modem_action_step(bstate_t *b, uint8_t kind, bool edge, int64_t now_m
 }
 
 /* Текст для SMS/TG/EML с необязательными значениями входов.
- * Порт 1 — дискретный (1 => ДА, 0 => НЕТ), порт 2 — аналоговый (мВ).
+ * Порт 1 — дискретный (1 => str3, 0 => str4; пусто => ДА/НЕТ), порт 2 — аналоговый (мВ).
  * Формат: "<текст>[: ДА|: НЕТ][: <значение> <единица>]". При двух галочках
  * сначала идёт дискретное значение, затем аналоговое. Единицы и округление
  * совпадают с осциллографом: мВ/% без пересчёта, В и А — мВ/1000,
@@ -930,7 +930,9 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
     if (blk->a) {
         size_t n = strlen(out);
         if (n < cap) {
-            snprintf(out + n, cap - n, ": %s", b->in[1] ? "ДА" : "НЕТ");
+            const char *on = blk->str3[0] ? blk->str3 : "ДА";
+            const char *off = blk->str4[0] ? blk->str4 : "НЕТ";
+            snprintf(out + n, cap - n, ": %s", b->in[1] ? on : off);
         }
     }
     if (blk->c) {
@@ -1972,8 +1974,30 @@ void logic_engine_init(void)
         uint32_t gen = 0;
         const bool gen_ok = nvs_get_u32(h, "gen", &gen) == ESP_OK;
         s_cfg_gen = gen_ok ? gen : 0;
-        const bool blob_ok = nvs_get_blob(h, "blk", s_cfg.blocks, &blk_len) == ESP_OK &&
-                             blk_len == (size_t)nb * sizeof(logic_block_t);
+        /* v3.4.19 и раньше: logic_block_t = 140 байт; в 3.4.20 добавлены
+         * str3/str4 (24+24). Старые blob «blk» и обёртки bNNN читаем и
+         * расширяем на месте, чтобы обновление не стирало схемы. */
+        const size_t old_block_size = sizeof(logic_block_t) - sizeof(((logic_block_t *)0)->str3)
+                                      - sizeof(((logic_block_t *)0)->str4);
+        bool blob_ok = false;
+        const esp_err_t blk_err = nvs_get_blob(h, "blk", s_cfg.blocks, &blk_len);
+        if (blk_err == ESP_OK && nb >= 0 && nb <= LOGIC_MAX_BLOCKS) {
+            const size_t nb_sz = (size_t)nb;
+            if (blk_len == nb_sz * sizeof(logic_block_t)) {
+                blob_ok = true;
+            } else if (nb_sz > 0 && blk_len == nb_sz * old_block_size) {
+                unsigned char *base = (unsigned char *)s_cfg.blocks;
+                for (int i = nb - 1; i >= 0; i--) {
+                    unsigned char *src = base + (size_t)i * old_block_size;
+                    unsigned char *dst = base + (size_t)i * sizeof(logic_block_t);
+                    memmove(dst, src, old_block_size);
+                    memset(dst + old_block_size, 0, sizeof(logic_block_t) - old_block_size);
+                }
+                blob_ok = true;
+                ESP_LOGW(TAG, "logic: migrated NVS block layout %u -> %u bytes",
+                         (unsigned)old_block_size, (unsigned)sizeof(logic_block_t));
+            }
+        }
         const bool wire_ok = nvs_get_blob(h, "wires", s_cfg.wires, &wire_len) == ESP_OK &&
                               wire_len == (size_t)nw * sizeof(logic_wire_t);
         /* Поверх общего blob — отдельные блоки, их обновляют live-правки.
@@ -1990,17 +2014,31 @@ void logic_engine_init(void)
                 blk_key(i, key, sizeof(key));
                 if (gen_ok) {
                     logic_blk_ovl_t ov;
+                    memset(&ov, 0, sizeof(ov));
                     size_t len = sizeof(ov);
-                    if (nvs_get_blob(h, key, &ov, &len) == ESP_OK && len == sizeof(ov) &&
-                        ov.gen == gen && ov.blk.type < LG_TYPE_MAX) {
-                        s_cfg.blocks[i] = ov.blk;
+                    if (nvs_get_blob(h, key, &ov, &len) == ESP_OK) {
+                        const size_t old_ov_len = sizeof(uint32_t) + old_block_size;
+                        if (len == old_ov_len) {
+                            memset((unsigned char *)&ov + len, 0, sizeof(ov) - len);
+                        }
+                        if ((len == sizeof(ov) || len == old_ov_len) &&
+                            ov.gen == gen && ov.blk.type < LG_TYPE_MAX) {
+                            s_cfg.blocks[i] = ov.blk;
+                        }
                     }
                 } else {
                     logic_block_t tmp;
+                    memset(&tmp, 0, sizeof(tmp));
                     size_t len = sizeof(tmp);
-                    if (nvs_get_blob(h, key, &tmp, &len) == ESP_OK && len == sizeof(tmp) &&
-                        tmp.type < LG_TYPE_MAX) {
-                        s_cfg.blocks[i] = tmp;
+                    if (nvs_get_blob(h, key, &tmp, &len) == ESP_OK) {
+                        if (len == old_block_size) {
+                            memset((unsigned char *)&tmp + len, 0, sizeof(tmp) - len);
+                        }
+                        if ((len == sizeof(tmp) || len == old_block_size) && tmp.type < LG_TYPE_MAX) {
+                            s_cfg.blocks[i] = tmp;
+                        } else {
+                            all_keys = false;
+                        }
                     } else {
                         all_keys = false;
                     }

@@ -74,7 +74,7 @@
     CONST_DEC:26, PID:27, CALENDAR:28, DELAY_TIMER:29, EVENT:30, GRAPH:31,
     SCOPE:32, PID_A:33, LPF:34, ANALYZER:35, TG_OUT:36, EML_OUT:37, SWITCH:38, SWITCH_D:39
   };
-  var LG_IN = [1,1,0,2,2,1,2,2,2,1,2,2,2,1,0,0,1,0,1,0,1,1,8,0,1,2,0,1,0,1,0,1,2,1,1,4,1,1,2,3];
+  var LG_IN = [1,1,0,2,2,1,2,2,2,1,2,2,2,1,0,0,3,0,1,0,1,1,8,0,1,2,0,1,0,1,0,1,2,1,1,4,3,3,2,3];
   var LG_OUT = [1,1,1,1,1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1,1,1,1,3,3,1,1,2,0,3,1,0,3,3,1,1];
 
   var ENG = {
@@ -88,8 +88,10 @@
    * АЦП (симуляция) -> фильтр -> 2-й вход осциллографа. */
   function makeDemo() {
     function blk(type, x, y, a, b, c, d, e, s1, s2) {
+      var txt = type === LG.SMS_OUT || type === LG.TG_OUT || type === LG.EML_OUT;
       return { type: type, x: x, y: y, a: a || 0, b: b || 0, c: c || 0, d: d || 0,
-               e: e || 0, name: '', s1: s1 || '', s2: s2 || '' };
+               e: e || 0, name: '', s1: s1 || '', s2: s2 || '',
+               s3: txt ? 'ДА' : '', s4: txt ? 'НЕТ' : '' };
     }
     var blocks = [
       blk(LG.GENERATOR, 30, 30, 2000, 1000, 0, 0),   /* 0: 1 с вкл / 1 с выкл — на месте */
@@ -482,7 +484,7 @@
         if (body && body.blocks) {
           ENG.blocks = body.blocks.map(function (b) {
             return { type: b.type, x: b.x, y: b.y, a: b.a, b: b.b, c: b.c, d: b.d, e: b.e,
-                     name: b.name || '', s1: b.s1 || '', s2: b.s2 || '',
+                     name: b.name || '', s1: b.s1 || '', s2: b.s2 || '', s3: b.s3 || '', s4: b.s4 || '',
                      out: [0, 0, 0, 0], mv: [0, 0, 0, 0], pk: [0, 0, 0, 0] };
           });
           ENG.wires = (body.wires || []).map(function (w) {
@@ -495,7 +497,7 @@
       ensureBlocks();
       var snap = ENG.blocks.map(function (b) {
         return { type: b.type, x: b.x, y: b.y, a: b.a, b: b.b, c: b.c, d: b.d, e: b.e,
-                 name: b.name || '', s1: b.s1 || '', s2: b.s2 || '',
+                 name: b.name || '', s1: b.s1 || '', s2: b.s2 || '', s3: b.s3 || '', s4: b.s4 || '',
                  out: (b.out || [0, 0, 0, 0]).slice(),
                  mv: (b.mv || [0, 0, 0, 0]).slice(),
                  pk: (b.pk || [0, 0, 0, 0]).slice() };
@@ -529,7 +531,7 @@
         var lvU = lv[lvj], lvD = ENG.blocks[Number(lvU.id)];
         lvD.x = lvU.x; lvD.y = lvU.y; lvD.a = lvU.a; lvD.b = lvU.b; lvD.c = lvU.c;
         lvD.d = lvU.d; lvD.e = lvU.e; lvD.name = lvU.name || '';
-        lvD.s1 = lvU.s1 || ''; lvD.s2 = lvU.s2 || '';
+        lvD.s1 = lvU.s1 || ''; lvD.s2 = lvU.s2 || ''; lvD.s3 = lvU.s3 || ''; lvD.s4 = lvU.s4 || '';
       }
       return resp({ ok: true });
     }

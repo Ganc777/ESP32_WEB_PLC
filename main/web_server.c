@@ -2650,6 +2650,8 @@ static void parse_logic_block(const cJSON *it, logic_block_t *b)
     json_str(it, "name", b->name, sizeof(b->name));
     json_str(it, "s1", b->str1, sizeof(b->str1));
     json_str(it, "s2", b->str2, sizeof(b->str2));
+    json_str(it, "s3", b->str3, sizeof(b->str3));
+    json_str(it, "s4", b->str4, sizeof(b->str4));
 }
 
 static esp_err_t logic_get(httpd_req_t *req)
@@ -2668,22 +2670,24 @@ static esp_err_t logic_get(httpd_req_t *req)
     int used = snprintf(body, sizeof(body),
                         "{\"running\":%d,\"eval_us\":%u,\"dtmf\":\"%s\",\"blocks\":[",
                         live.running ? 1 : 0, (unsigned)live.eval_us, dtmf_esc);
-    for (int i = 0; i < live.block_count && used + 400 < (int)sizeof(body); i++) {
-        char nm[48], s1[96], s2[192];
+    for (int i = 0; i < live.block_count && used + 650 < (int)sizeof(body); i++) {
+        char nm[48], s1[96], s2[192], s3[80], s4[80];
         json_escape_into(nm, sizeof(nm), blocks[i].name);
         json_escape_into(s1, sizeof(s1), blocks[i].str1);
         json_escape_into(s2, sizeof(s2), blocks[i].str2);
+        json_escape_into(s3, sizeof(s3), blocks[i].str3);
+        json_escape_into(s4, sizeof(s4), blocks[i].str4);
         used += snprintf(body + used, sizeof(body) - used,
                          "%s{\"id\":%d,\"type\":%u,\"x\":%d,\"y\":%d,"
                          "\"a\":%d,\"b\":%d,\"c\":%d,\"d\":%u,\"e\":%d,"
-                         "\"name\":\"%s\",\"s1\":\"%s\",\"s2\":\"%s\","
+                         "\"name\":\"%s\",\"s1\":\"%s\",\"s2\":\"%s\",\"s3\":\"%s\",\"s4\":\"%s\","
                          "\"out\":[%u,%u,%u,%u],\"pk\":[%u,%u,%u,%u],"
                          "\"mv\":[%u,%u,%u,%u]}",
                          i ? "," : "", i, (unsigned)blocks[i].type,
                          (int)blocks[i].x, (int)blocks[i].y, (int)blocks[i].a,
                          (int)blocks[i].b, (int)blocks[i].c, (unsigned)blocks[i].d,
                          (int)blocks[i].e,
-                         nm, s1, s2,
+                         nm, s1, s2, s3, s4,
                          (unsigned)live.out[i][0], (unsigned)live.out[i][1],
                          (unsigned)live.out[i][2], (unsigned)live.out[i][3],
                          (unsigned)live.peaked[i][0], (unsigned)live.peaked[i][1],

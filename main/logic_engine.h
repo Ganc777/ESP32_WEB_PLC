@@ -127,10 +127,12 @@ typedef struct {
     int32_t a, b, c;       /* per-type parameters */
     uint8_t d;             /* per-type flags (edge, mode, invert, divider) */
     int32_t e;             /* ADC calibration, permille (1000 = 1.000) */
-    char name[16];         /* optional user label */
-    char str1[32];         /* phone number / SMS match text */
-    char str2[64];         /* SMS body text */
-} logic_block_t;
+  char name[16];         /* optional user label */
+  char str1[32];         /* phone number / SMS match text */
+  char str2[64];         /* SMS body text */
+  char str3[24];         /* текст «добавить» для дискретного входа = 1 (по умолчанию ДА) */
+  char str4[24];         /* текст «добавить» для дискретного входа = 0 (по умолчанию НЕТ) */
+  } logic_block_t;
 
 typedef struct {
     uint8_t from_blk, from_port;   /* source output */
