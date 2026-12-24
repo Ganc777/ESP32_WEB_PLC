@@ -305,7 +305,7 @@ esp_err_t time_sync_init(void)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "NTP not started: %s", esp_err_to_name(err));
     }
-    xTaskCreate(clock_task, "clock", 4096, NULL, 3, NULL);
+    xTaskCreate(clock_task, "clock", 3072, NULL, 3, NULL);
     return ESP_OK;
 }
 

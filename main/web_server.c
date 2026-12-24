@@ -330,7 +330,7 @@ static esp_err_t status_get(httpd_req_t *req)
     /* static намеренно: этот endpoint опрашивается каждые 400 мс, а
      * sys_info_t на стеке HTTP-задачи (плюс форматирование JSON) рискует
      * переполнить стек. */
-    static sys_info_t info;
+    EXT_RAM_BSS_ATTR static sys_info_t info;
     telemetry_get(&info);
 
     /* telemetry_to_json уже закрывает документ '}', а light, events и
@@ -412,7 +412,7 @@ static esp_err_t tasks_get(httpd_req_t *req)
 static esp_err_t history_get(httpd_req_t *req)
 {
     (void)req;
-    static sys_info_t info;
+    EXT_RAM_BSS_ATTR static sys_info_t info;
     telemetry_get(&info);
     char body[640];
     int n = snprintf(body, sizeof(body),
@@ -3012,7 +3012,7 @@ esp_err_t web_server_start(void)
     cfg.lru_purge_enable = true;
     /* Обработчики рендерят JSON в этой задаче; большие структуры статичны, а
      * запас покрывает машинерию snprintf и цепочку вызовов httpd. */
-    cfg.stack_size = 8192;
+    cfg.stack_size = 6144;
     cfg.recv_wait_timeout = 8;
     cfg.send_wait_timeout = 8;
 

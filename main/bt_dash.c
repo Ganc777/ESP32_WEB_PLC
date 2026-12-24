@@ -99,7 +99,7 @@ static bool link_live(const ble_addr_t *peer);
 static int64_t seen_age_us(const char *addr);
 
 /* ---- состояние ---------------------------------------------------------- */
-static bt_status_t s_status;
+static EXT_RAM_BSS_ATTR bt_status_t s_status;
 static SemaphoreHandle_t s_lock;
 static volatile bool s_synced;
 static volatile bool s_scanning;
@@ -288,7 +288,7 @@ static void note_connect_fail(const char *addr, int status)
         eventlog_add(EVT_DISCONNECT, addr, "BLE", "устройство потеряло пару — сопрягите заново", -1);
     }
 }
-static char s_ble_name[32];
+static EXT_RAM_BSS_ATTR char s_ble_name[32];
 
 typedef struct {
     bool used;
@@ -402,7 +402,7 @@ static EXT_RAM_BSS_ATTR struct {
 } s_names[MAX_SEEN];
 static int s_bond_count;
 
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     bool active;
     ble_addr_t peer;
     char addr[18];
@@ -412,7 +412,7 @@ static struct {
     int64_t started_us;
 } s_pair;
 
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     bool active;
     ble_addr_t peer;
     char addr[18];
@@ -1322,7 +1322,7 @@ typedef struct {
     uint8_t props;
 } peer_chr_t;
 
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     peer_chr_t chr[MAX_PEER_CHRS];
     int count;
     int cur;
@@ -1450,7 +1450,7 @@ static void bt_scan_kick(void);
 /* Только SC (SC-only) намеренно: пир, который ничего не отвечает при обмене ключами LE
  * Secure Connections, — пульт только с устаревшим сопряжением (legacy). Он помечается, чтобы UI перестал
  * предлагать сопряжение вместо очередного таймаута. */
-static char s_legacy_addr[4][18];
+static EXT_RAM_BSS_ATTR char s_legacy_addr[4][18];
 
 bool bt_is_legacy_only(const char *addr)
 {
@@ -2660,7 +2660,7 @@ void bt_init(void)
     }
     nimble_port_freertos_init(host_task);
     s_status.state = 2;
-    xTaskCreate(status_task, "bt_status", 8192, NULL, 4, NULL);
+    xTaskCreate(status_task, "bt_status", 4096, NULL, 4, NULL);
 #if NIMBLE_BLE_SM
     ESP_LOGI(TAG, "NimBLE SM compiled in (legacy=%d sc=%d)", MYNEWT_VAL(BLE_SM_LEGACY), MYNEWT_VAL(BLE_SM_SC));
 #else

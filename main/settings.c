@@ -35,11 +35,11 @@ static const char *TAG = "settings";
 
 /* Небольшой мьютекс для одного писателя: записи редки, чтения часты. */
 static SemaphoreHandle_t s_lock;
-static sysdash_wifi_cfg_t s_wifi;
-static sysdash_ntp_cfg_t  s_ntp;
-static sysdash_apn_cfg_t  s_apn;
-static sysdash_inputs_t   s_inputs;
-static sysdash_call_t     s_calls[SYS_MAX_CALLS];
+EXT_RAM_BSS_ATTR static sysdash_wifi_cfg_t s_wifi;
+EXT_RAM_BSS_ATTR static sysdash_ntp_cfg_t  s_ntp;
+EXT_RAM_BSS_ATTR static sysdash_apn_cfg_t  s_apn;
+EXT_RAM_BSS_ATTR static sysdash_inputs_t   s_inputs;
+EXT_RAM_BSS_ATTR static sysdash_call_t     s_calls[SYS_MAX_CALLS];
 static int                s_call_count;
 /* ~3.4 KiB: держим таблицу пультов в PSRAM, а не в тесной DRAM. */
 EXT_RAM_BSS_ATTR static sysdash_device_t s_devs[SYS_MAX_BT_DEVICES];

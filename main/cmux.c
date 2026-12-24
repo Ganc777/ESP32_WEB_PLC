@@ -262,7 +262,7 @@ void cmux_init(void)
         return;
     }
     s_task_idle = true;
-    if (xTaskCreate(cmux_rx_task, "cmux", 4096, NULL, 5, NULL) != pdPASS) {
+    if (xTaskCreate(cmux_rx_task, "cmux", 3072, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "no task for CMUX");
         return;
     }

@@ -34,12 +34,12 @@ static volatile bool s_checked;   /* был хотя бы один фактич�
 #define TG_RX_BUF 4096
 EXT_RAM_BSS_ATTR static char s_rxbuf[TG_RX_BUF];
 
-/* Состояние опроса (только одна задача — notify_task). */
+/* Состояние опроса (только одна задача — tg_rx_task). */
 static bool     s_seen_init;
 static uint8_t  s_seen_rx;
-static char     s_seen_token[96];
-static char     s_seen_chat[24];
-static tg_proxy_cfg_t s_seen_proxy;
+EXT_RAM_BSS_ATTR static char     s_seen_token[96];
+EXT_RAM_BSS_ATTR static char     s_seen_chat[24];
+EXT_RAM_BSS_ATTR static tg_proxy_cfg_t s_seen_proxy;
 static bool     s_skip = true;      /* первый запрос после старта/смены настроек — не выполнять накопившиеся обновления */
 static long long s_offset;          /* следующий ожидаемый update_id */
 static int64_t  s_next_ms;

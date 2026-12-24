@@ -48,10 +48,10 @@ static volatile bool s_checked;
 static bool s_cfg_init;
 static uint8_t s_rx;
 static uint8_t s_period;
-static char s_host[64];
+EXT_RAM_BSS_ATTR static char s_host[64];
 static uint16_t s_port;
-static char s_user[64];
-static char s_pass[64];
+EXT_RAM_BSS_ATTR static char s_user[64];
+EXT_RAM_BSS_ATTR static char s_pass[64];
 
 static bool s_skip = true;
 static uint32_t s_uidvalidity;

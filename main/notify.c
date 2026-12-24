@@ -59,10 +59,10 @@ static const char *TAG = "notify";
 #define NOTIFY_MSG_MAX  1500
 
 /* ------------------------------------------------------------ конфигурация */
-static notify_cfg_t s_cfg;
+EXT_RAM_BSS_ATTR static notify_cfg_t s_cfg;
 static bool s_cfg_ready;
 static SemaphoreHandle_t s_lock;
-static notify_status_t s_st[NOTIFY_CH_COUNT];
+EXT_RAM_BSS_ATTR static notify_status_t s_st[NOTIFY_CH_COUNT];
 static volatile bool s_em_online;   /* связь с почтовым сервером (TLS + приветствие 220) */
 static volatile bool s_em_checked;  /* уже был хотя бы один SMTP-зонд */
 /* Последняя реальная попытка MQTT (периодика, событие или тест). В отличие от
@@ -70,7 +70,7 @@ static volatile bool s_em_checked;  /* уже был хотя бы один SMTP
  * «Активен» при любом интернете и скрывал ошибку отправки. */
 static volatile bool s_mq_checked;
 static volatile bool s_mq_online;
-static char s_mq_text[96];
+EXT_RAM_BSS_ATTR static char s_mq_text[96];
 static volatile bool s_proxy_test_pending;
 static QueueHandle_t s_q;
 
