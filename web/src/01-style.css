@@ -817,7 +817,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 /* Текстовые блоки: заголовок «добавить», онлайн-предпросмотр и две галочки. */
 .tp-add { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .tp-add-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.tp-add-head .lbl { flex: 0 0 auto; font-size: 12px; font-weight: 600; color: var(--text); }
+.tp-add-head .lbl { flex: 0 0 auto; }
 .tp-add-preview {
   flex: 1 1 auto; width: auto; min-width: 0; height: 24px; padding: 3px 6px;
   border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2);
@@ -827,6 +827,15 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .tp-opt { display: flex; align-items: center; gap: 8px; }
 .tp-opt select { width: 74px; }
 .lp .tp-opt input.tp-disc-val { flex: 1 1 0; width: 0; min-width: 0; padding: 3px 5px; text-align: center; font-size: 11.5px; }
+/* Нижняя панель: все параметры текстовых блоков в одну строку, в общем стиле .lp. */
+.tp-add.tp-add-inline { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 12px; }
+.tp-add-inline .tp-add-head { flex: 0 0 auto; }
+.tp-add-inline .tp-add-preview { flex: 0 0 180px; width: 180px; }
+.tp-add-inline .tp-opt { flex: 0 0 auto; }
+.lp .tp-add-inline .tp-opt input.tp-disc-val { flex: 0 0 72px; width: 72px; }
+.lg-params.lg-params-text { flex-wrap: nowrap; align-items: center; gap: 12px; overflow-x: auto; }
+.lg-params.lg-params-text > .lp { flex: 0 0 auto; }
+.lg-params.lg-params-text .lp > input[type=text] { width: 230px; }
 /* Карточка резервного копирования: чекбоксы одним столбиком. */
 .bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }

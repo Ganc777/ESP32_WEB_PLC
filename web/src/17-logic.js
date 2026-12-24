@@ -492,7 +492,7 @@ function pinOptions(list, v) {
   }).join('');
 }
 
-function paramControl(spec, val, block, idx) {
+function paramControl(spec, val, block, idx, panel) {
   var v = (val === undefined || val === null) ? 0 : val, h = '';
   var tip = spec.tip || '';
   if (spec.min !== undefined && spec.max !== undefined) tip += ' (' + spec.min + '–' + spec.max + ')';
@@ -665,7 +665,7 @@ function paramControl(spec, val, block, idx) {
     var tprev = textAddPreviewAt(idx);
     var tda = (block && block.s3) ? block.s3 : 'ДА';
     var tnet = (block && block.s4) ? block.s4 : 'НЕТ';
-    h = '<div class="tp-add">' +
+    h = '<div class="tp-add' + (panel ? ' tp-add-inline' : '') + '">' +
         '<div class="tp-add-head"><span class="lbl" title="' + taddTitle + '">добавить</span>' +
         '<input type="text" class="tp-add-preview" data-live="textadd" data-bi="' + idx + '" readonly tabindex="-1" value="' +
         esc(tprev) + '" title="Что будет добавлено к тексту (обновляется онлайн): ' + esc(tprev || 'ничего') + '"></div>' +
@@ -1332,10 +1332,11 @@ function selectBlock(i) {
   if (L.running) ttl += ' — программа запущена (изменения применяются сразу)';
   if (title) title.textContent = ttl;
   if (body) {
+    body.className = 'lg-params' + (isTextMessageBlock(L.blocks[i].type) ? ' lg-params-text' : '');
     var specs = logicParams(L.blocks[i]);
     var h = '';
     for (var s = 0; s < specs.length; s++) {
-      h += '<div class="lp">' + paramControl(specs[s], L.blocks[i][specs[s].k], L.blocks[i], i) + '</div>';
+      h += '<div class="lp">' + paramControl(specs[s], L.blocks[i][specs[s].k], L.blocks[i], i, true) + '</div>';
     }
     if (L.blocks[i].type === LG.ADC_IN) {
       var coeff = (L.blocks[i].e || 1000) / 1000;
@@ -1359,12 +1360,6 @@ function selectBlock(i) {
       var pidDef = L.blocks[i].type === LG.PID_A ? 'уставка 0, гистерезис 5 мВ, время 6 с, Kp 10, нагрев' : 'уставка 0, гистерезис 5 мВ, время 6 с, Kp 10, ШИМ 10 с, нагрев';
       h += '<div class="form-actions" style="margin-top:2px">' +
            '<button class="btn small" id="pidReset" title="Вернуть оптимальные значения (' + pidDef + ')">Сброс</button></div>';
-    }
-    if (isTextMessageBlock(L.blocks[i].type)) {
-      h += '<div class="faint" style="white-space:normal;line-height:1.35">' +
-           'Дополнить текст (галочки под «добавить»): верхняя — дискретный вход (при 1 — текст из первого поля справа, при 0 — из второго; по умолчанию «: ДА» / «: НЕТ»); нижняя с единицами — аналоговый вход «: 12,3 В». ' +
-           'Единицы как у осциллографа: мВ и % без пересчёта, В и А — мВ / 1000, °C — мВ / 10; В, А и °C округляются до десятых (запятая). ' +
-           'Поле справа от «добавить» показывает, что будет добавлено, онлайн. Если включены оба — сначала дискретное, затем аналоговое. Без галочек текст не меняется.</div>';
     }
     body.innerHTML = h || (L.blocks[i].type === LG.SCOPE
       ? '<span class="faint" style="white-space:normal">Входы — целые числа без знака. Единицы: мВ и % без пересчёта, В и А — мВ / 1000, °C — мВ / 10; В, А и °C — десятые с запятой. Значение за пределами «верх/низ» рисуется пунктиром.</span>'
