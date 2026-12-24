@@ -60,7 +60,7 @@ var LG_DESC = [
   'Коммутатор дискр.: два аналоговых входа и третий дискретный; при 0 на дискретном входе на выход идёт вход 1, при 1 — вход 2',
   'Пульт TG: как «Пульт BT», но команды приходят от Telegram-бота: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)',
   'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)',
-  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----.'
+  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----. Справа список единиц: мВ, В, мА, А, %, °C — выбранная единица только показывается справа от значения и не меняет пересчёт формата.'
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
@@ -286,6 +286,12 @@ var IND_FORMATS = [
   { f: '##.##', intd: 2, dec: 2, div: 100 },
   { f: '#.###', intd: 1, dec: 3, div: 1000 }
 ];
+var IND_UNITS = ['мВ', 'В', 'мА', 'А', '%', '°C'];
+function indicatorUnit(b) {
+  var u = Math.round(Number(b && b.d));
+  if (!(u >= 0) || u >= IND_UNITS.length) u = 0;
+  return IND_UNITS[u];
+}
 function indicatorFormatDef(b) {
   var f = b && b.s1;
   for (var i = 0; i < IND_FORMATS.length; i++) {
@@ -751,6 +757,12 @@ function paramControl(spec, val, block, idx, panel) {
       h += '<option value="' + IND_FORMATS[fi].f + '"' +
         (IND_FORMATS[fi].f === indDef.f ? ' selected' : '') + '>' + IND_FORMATS[fi].f + '</option>';
     }
+    var indU = Math.round(Number(block && block.d));
+    if (!(indU >= 0) || indU >= IND_UNITS.length) indU = 0;
+    h += '</select><select data-k="d" title="Единица измерения — только обозначение на табло; пересчёт задаёт формат">';
+    for (var ui2 = 0; ui2 < IND_UNITS.length; ui2++) {
+      h += '<option value="' + ui2 + '"' + (ui2 === indU ? ' selected' : '') + '>' + IND_UNITS[ui2] + '</option>';
+    }
     h += '</select></div>';
   } else if (spec.kind === 'scopescale') {
     var SC = [50, 100, 200, 500, 1000, 3300];
@@ -1116,7 +1128,7 @@ function renderBlocks() {
     var indicatorView = '';
     if (b.type === LG.INDICATOR) {
       indicatorView = '<div class="ind-display" data-ind-display="' + i + '" title="Показание аналогового входа"><span class="ind-val">' +
-        esc(indicatorText(b, portInMv(i, 0))) + '</span></div>';
+        esc(indicatorText(b, portInMv(i, 0))) + '</span><span class="ind-unit">' + esc(indicatorUnit(b)) + '</span></div>';
     }
     if (b.type === LG.SCOPE) {
       var SU = ['мВ', 'В', 'А', '%', '°C'];
@@ -1337,6 +1349,8 @@ function updateLive() {
     if (ibi >= 0 && ibi < L.blocks.length) {
       var ivv = ive.querySelector('.ind-val');
       if (ivv) ivv.textContent = indicatorText(L.blocks[ibi], portInMv(ibi, 0));
+      var ivu = ive.querySelector('.ind-unit');
+      if (ivu) ivu.textContent = indicatorUnit(L.blocks[ibi]);
     }
   }
   /* live read-only value fields (comparator input / ADC voltage) */

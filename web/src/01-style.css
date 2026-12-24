@@ -841,6 +841,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .ind-display {
   margin: 4px 8px 0; padding: 4px 7px 3px; border: 1px solid #26364d; border-radius: 7px;
   background: #0b1420; overflow: hidden; text-align: center;
+  display: flex; align-items: baseline; justify-content: center; gap: 5px;
 }
 .ind-val {
   display: block; font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
@@ -848,10 +849,13 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   color: #62c8ff; text-shadow: 0 0 7px rgba(70, 180, 255, .38);
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
+.ind-unit { font-size: 13px; font-weight: 600; color: #62c8ff; white-space: nowrap; }
 .ind-fmt { display: flex; flex: 1 1 auto; min-width: 0; }
 .lg-block .ind-fmt { width: 100%; flex: 0 0 auto; }
 #logicEditBody .ind-fmt { width: 160px; flex: 0 0 160px; }
-.ind-fmt select { flex: 1 1 auto; width: 100%; min-width: 0; padding: 3px 6px; font-size: 11px; }
+.ind-fmt { gap: 3px; }
+.ind-fmt select { flex: 1 1 0; width: 0; min-width: 0; padding: 3px 3px; font-size: 11px; }
+.ind-fmt select:first-child { flex: 1.35 1 0; }
 /* Карточка резервного копирования: чекбоксы одним столбиком. */
 .bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
