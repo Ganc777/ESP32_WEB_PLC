@@ -344,11 +344,14 @@ int logic_block_inputs(uint8_t type)
 {
     switch (type) {
     case LG_INPUT: case LG_OUTPUT: case LG_DELAY: case LG_NOT:
-    case LG_SEQUENCER: case LG_SMS_OUT: case LG_COMP: case LG_ANALOG_OUT:
+    case LG_SEQUENCER: case LG_COMP: case LG_ANALOG_OUT:
     case LG_CALL_OUT: case LG_CALL_IN: case LG_ANALOG_RAW: case LG_PID: case LG_DELAY_TIMER:
     case LG_GRAPH: case LG_PID_A: case LG_LPF:
-    case LG_TG_OUT: case LG_EML_OUT:
         return 1;
+    case LG_SMS_OUT:
+    case LG_TG_OUT:
+    case LG_EML_OUT:
+        return 3;   /* запуск, дискретный вход (ДА/НЕТ), аналоговый вход */
     case LG_SCOPE:
         return 2;   /* два аналоговых входа */
     case LG_ANALYZER:
@@ -431,7 +434,7 @@ const char *logic_type_name(uint8_t type)
     static const char *const names[] = {
         "Дискр. вход", "Дискр. выход", "Значение бинарное", "И", "ИЛИ", "НЕ", "ИСКЛ-ИЛИ",
         "И-НЕ", "ИЛИ-НЕ", "Задержка", "Защёлка", "Счётчик",
-        "Генератор", "Бегущий огонь", "Пульт BT", "Пульт СМС", "Текст в СМС", "Вызов вх.",
+        "Генератор", "Бегущий огонь", "Пульт BT", "Пульт SMS", "Текст в SMS", "Вызов вх.",
         "Вызов исх.", "Аналог. вход", "Компаратор", "Дискр. в ЦАП", "ЦАП 8 бит",
         "Значение аналоговое", "Аналог. выход", "Арифметика", "Значение десятичное",
         "ПИ дискретный", "Календарь", "Задержка таймер", "Событие", "График", "Осциллограф", "ПИ аналоговый", "Фильтр инерц.", "Анализатор 4 канала",
@@ -911,6 +914,52 @@ static int modem_action_step(bstate_t *b, uint8_t kind, bool edge, int64_t now_m
     return ACT_S_NONE;
 }
 
+/* Текст для SMS/TG/EML с необязательными значениями входов.
+ * Порт 1 — дискретный (1 => ДА, 0 => НЕТ), порт 2 — аналоговый (мВ).
+ * Формат: "<текст>[:ДА|:НЕТ][:<значение> <единица>]". При двух галочках
+ * сначала идёт дискретное значение, затем аналоговое. Единицы и округление
+ * совпадают с осциллографом: мВ/% без пересчёта, В и А — мВ/1000,
+ * °C — мВ/10; В/А/°C — один знак после запятой. */
+static void build_text_message(const logic_block_t *blk, const bstate_t *b,
+                               char *out, size_t cap)
+{
+    if (!out || cap == 0) {
+        return;
+    }
+    snprintf(out, cap, "%s", blk->str2);
+    if (blk->a) {
+        size_t n = strlen(out);
+        if (n < cap) {
+            snprintf(out + n, cap - n, ":%s", b->in[1] ? "ДА" : "НЕТ");
+        }
+    }
+    if (blk->c) {
+        size_t n = strlen(out);
+        if (n < cap) {
+            const uint32_t mv = b->in_mv[2];
+            uint8_t unit = (uint8_t)blk->d;
+            if (unit > 4) {
+                unit = 0;
+            }
+            if (unit == 1 || unit == 2) {
+                /* мВ / 1000, округление до десятых -> десятые доли */
+                const uint32_t tenths = (mv + 50u) / 100u;
+                snprintf(out + n, cap - n, ":%lu,%lu %s",
+                         (unsigned long)(tenths / 10u), (unsigned long)(tenths % 10u),
+                         unit == 1 ? "В" : "А");
+            } else if (unit == 4) {
+                /* °C: мВ / 10, один знак после запятой */
+                snprintf(out + n, cap - n, ":%lu,%lu °C",
+                         (unsigned long)(mv / 10u), (unsigned long)(mv % 10u));
+            } else if (unit == 3) {
+                snprintf(out + n, cap - n, ":%lu %%", (unsigned long)mv);
+            } else {
+                snprintf(out + n, cap - n, ":%lu мВ", (unsigned long)mv);
+            }
+        }
+    }
+}
+
 static void evaluate_tick(void)
 {
     /* 1. собрать входы из связей (источник = предыдущий выход). */
@@ -983,8 +1032,10 @@ static void evaluate_tick(void)
             const bool edge = edge_detect(b->prev_in[0], i0, LG_EDGE_RISE);
             int rc = modem_action_step(b, 1, edge && b->act_state == 0, now_ms);
             if (rc == ACT_S_RUN) {
+                char text[160];
+                build_text_message(blk, b, text, sizeof(text));
                 if (!(s_sms_sender && blk->str1[0]) ||
-                    s_sms_sender(blk->str1, blk->str2) != ESP_OK) {
+                    s_sms_sender(blk->str1, text) != ESP_OK) {
                     rc = action_retry_or_fail(b, now_ms);
                 }
             }
@@ -1003,9 +1054,11 @@ static void evaluate_tick(void)
             const int64_t now_ms = now_us / 1000LL;
             if (edge_detect(b->prev_in[0], i0, LG_EDGE_RISE)) {
                 const uint8_t ch = (blk->type == LG_TG_OUT) ? 0 : 1;
+                char text[160];
+                build_text_message(blk, b, text, sizeof(text));
                 if (!s_notify_sender) {
                     b->nfn_until_ms = now_ms + 500;   /* модуль уведомлений не подключён */
-                } else if (!s_notify_sender(ch, blk->str2, (uint8_t)i)) {
+                } else if (!s_notify_sender(ch, text, (uint8_t)i)) {
                     b->err_until_ms = now_ms + 500;   /* очередь уведомлений заполнена */
                 }
             }
