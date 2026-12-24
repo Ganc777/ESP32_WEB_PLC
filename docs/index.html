@@ -847,7 +847,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .lg-params.lg-params-text > .lp { flex: 0 0 auto; }
 .lg-params.lg-params-text .lp > input[type=text] { width: 230px; }
 
-/* Блок «Индикатор»: крупное табло по ширине обычного блока и строка из трёх списков. */
+/* Блок «Индикатор»: крупное табло по ширине обычного блока и одно поле формата. */
 .ind-display {
   margin: 4px 8px 0; padding: 4px 7px 3px; border: 1px solid #26364d; border-radius: 7px;
   background: #0b1420; overflow: hidden; text-align: center;
@@ -858,13 +858,10 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   color: #62c8ff; text-shadow: 0 0 7px rgba(70, 180, 255, .38);
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.ind-cfg { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; }
-.lg-block .ind-cfg { width: 100%; flex: 0 0 auto; }
-#logicEditBody .ind-cfg { width: 240px; flex: 0 0 240px; }
-.ind-cfg select {
-  flex: 1 1 0; width: 0; min-width: 0; padding: 2px 1px;
-  font-size: 10.5px; text-align: center;
-}
+.ind-fmt { display: flex; flex: 1 1 auto; min-width: 0; }
+.lg-block .ind-fmt { width: 100%; flex: 0 0 auto; }
+#logicEditBody .ind-fmt { width: 160px; flex: 0 0 160px; }
+.ind-fmt select { flex: 1 1 auto; width: 100%; min-width: 0; padding: 3px 6px; font-size: 11px; }
 /* Карточка резервного копирования: чекбоксы одним столбиком. */
 .bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
@@ -1308,7 +1305,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.23</span>
+      <span class="pill ok">версия 3.4.24</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6138,7 +6135,7 @@ var LG_DESC = [
   'Коммутатор дискр.: два аналоговых входа и третий дискретный; при 0 на дискретном входе на выход идёт вход 1, при 1 — вход 2',
   'Пульт TG: как «Пульт BT», но команды приходят от Telegram-бота: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)',
   'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)',
-  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Количество цифр всего — 1–4 (ведущие нули); делитель — без деления (-1), 10, 100 или 1000; разрядов после запятой — 0, 1, 2 или 3. Если число не помещается — ----.'
+  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----.'
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
@@ -6354,28 +6351,32 @@ function textAnalogValue(mv, unit, latin) {
   return v + (latin ? ' mV' : ' мВ');
 }
 
-/* Показание блока «Индикатор»: вход в мВ делится на выбранный делитель
- * (-1/0 — без деления), округляется до выбранного числа знаков после
- * запятой и занимает ровно N цифровых разрядов (с ведущими нулями).
- * Если знаков не хватает — «----». Запятая разрядом не считается. */
+/* Формат индикатора — один список. Маска задаёт и число знаков после
+ * запятой, и неявный делитель (10^знаков), и допустимую ширину целой части.
+ * #### — 4 целых; ###.# — 3+1 (мВ/10); ##.## — 2+2 (мВ/100);
+ * #.### — 1+3 (мВ/1000). Ведущие нули не выводятся; не влезло — ----. */
+var IND_FORMATS = [
+  { f: '####', intd: 4, dec: 0, div: 1 },
+  { f: '###.#', intd: 3, dec: 1, div: 10 },
+  { f: '##.##', intd: 2, dec: 2, div: 100 },
+  { f: '#.###', intd: 1, dec: 3, div: 1000 }
+];
+function indicatorFormatDef(b) {
+  var f = b && b.s1;
+  for (var i = 0; i < IND_FORMATS.length; i++) {
+    if (IND_FORMATS[i].f === f) return IND_FORMATS[i];
+  }
+  /* Миграция настроек 3.4.23: три поля задавали число знаков c. */
+  var oldDec = Math.round(Number(b && b.c));
+  if (!(oldDec >= 0) || oldDec > 3) oldDec = 0;
+  return IND_FORMATS[oldDec];
+}
 function indicatorText(b, mv) {
-  var n = Math.round(Number(b.a));
-  if (!(n >= 1)) n = 4;
-  if (n > 4) n = 4;
-  var div = Number(b.b);
-  if (div !== 10 && div !== 100 && div !== 1000) div = 1;
-  var dec = Math.round(Number(b.c));
-  if (!(dec >= 0)) dec = 0;
-  if (dec > 3) dec = 3;
-  var intDigits = n - dec;
-  if (intDigits < 1) return '----';
-  var v = Math.max(0, Number(mv) || 0) / div;
-  var s = v.toFixed(dec);
-  var p = s.split('.');
-  if (p[0].length > intDigits) return '----';
-  var ip = p[0];
-  while (ip.length < intDigits) ip = '0' + ip;
-  return dec > 0 ? ip + ',' + p[1] : ip;
+  var fd = indicatorFormatDef(b);
+  var v = Math.max(0, Number(mv) || 0) / fd.div;
+  var p = v.toFixed(fd.dec).split('.');
+  if (p[0].length > fd.intd) return '----';
+  return fd.dec > 0 ? p[0] + ',' + p[1] : p[0];
 }
 
 /* Что сейчас будет добавлено к тексту при отправке. Входы: 1 — дискретный,
@@ -6594,7 +6595,7 @@ function logicParams(b) {
     ];
     case LG.SCOPE: return [];   /* единицы и шкала — в самом блоке (подпись осей) */
     case LG.ANALYZER: return [];   /* шкала времени — в самом блоке */
-    case LG.INDICATOR: return [{ k: 'a', label: '', kind: 'indicatorcfg' }];
+    case LG.INDICATOR: return [{ k: 's1', label: '', kind: 'indicatorfmt' }];
     default: return [];
   }
 }
@@ -6818,34 +6819,14 @@ function paramControl(spec, val, block, idx, panel) {
       h += '<option value="' + ui + '"' + (Number(v) === ui ? ' selected' : '') + '>' + SU[ui] + '</option>';
     }
     h += '</select>';
-  } else if (spec.kind === 'indicatorcfg') {
-    var indN = Math.round(Number(block && block.a));
-    if (!(indN >= 1)) indN = 4;
-    if (indN > 4) indN = 4;
-    var indDiv = Number(block && block.b);
-    if (indDiv !== 10 && indDiv !== 100 && indDiv !== 1000) indDiv = -1;
-    var indDec = Math.round(Number(block && block.c));
-    if (!(indDec >= 0) || indDec > 3) indDec = 0;
-    var indSel = function (k, title, opts) {
-      var html = '<select data-k="' + k + '" title="' + title + '">';
-      for (var oi = 0; oi < opts.length; oi++) {
-        html += '<option value="' + opts[oi][0] + '"' +
-          (opts[oi][2] !== undefined && Number(opts[oi][0]) === Number(opts[oi][2]) ? ' selected' : '') +
-          '>' + opts[oi][1] + '</option>';
-      }
-      return html + '</select>';
-    };
-    var indDigits = [];
-    for (var id = 1; id <= 4; id++) indDigits.push([id, String(id), id === indN ? id : undefined]);
-    var indDivs = [[-1, '-1', indDiv === -1 ? -1 : undefined], [10, '10', indDiv === 10 ? 10 : undefined],
-                   [100, '100', indDiv === 100 ? 100 : undefined], [1000, '1000', indDiv === 1000 ? 1000 : undefined]];
-    var indDecs = [[3, '0,000', indDec === 3 ? 3 : undefined], [2, '0,00', indDec === 2 ? 2 : undefined],
-                   [1, '0,0', indDec === 1 ? 1 : undefined], [0, '0', indDec === 0 ? 0 : undefined]];
-    h = '<div class="ind-cfg">' +
-        indSel('a', 'Количество цифр индикатора всего (1–4), с ведущими нулями; запятая не считается разрядом', indDigits) +
-        indSel('b', 'Делитель показаний: -1 — без деления; 10, 100 или 1000', indDivs) +
-        indSel('c', 'Разрядов после запятой: 0,000 / 0,00 / 0,0 / 0', indDecs) +
-        '</div>';
+  } else if (spec.kind === 'indicatorfmt') {
+    var indDef = indicatorFormatDef(block);
+    h = '<div class="ind-fmt"><select data-k="s1" title="Формат индикатора: #### — 4 целых; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Всего не более 4 цифр; ведущие нули не показываются.">';
+    for (var fi = 0; fi < IND_FORMATS.length; fi++) {
+      h += '<option value="' + IND_FORMATS[fi].f + '"' +
+        (IND_FORMATS[fi].f === indDef.f ? ' selected' : '') + '>' + IND_FORMATS[fi].f + '</option>';
+    }
+    h += '</select></div>';
   } else if (spec.kind === 'scopescale') {
     var SC = [50, 100, 200, 500, 1000, 3300];
     h = '<select data-k="' + spec.k + '">';
@@ -6854,7 +6835,7 @@ function paramControl(spec, val, block, idx, panel) {
     }
     h += '</select>';
   }
-  if (spec.kind === 'textadd' || spec.kind === 'indicatorcfg') return h;
+  if (spec.kind === 'textadd' || spec.kind === 'indicatorfmt') return h;
   return '<label class="lbl" title="' + tip + '">' + spec.label + '</label>' + h;
 }
 
@@ -7631,6 +7612,11 @@ function loadLogic() {
       var bd = b.d, bs1 = b.s1 || '', ba = b.a;
       if ((b.type === LG.PID_A || b.type === LG.PID) && !bd) bd = 10;
       if (b.type === LG.PID && !bs1) bs1 = '10';
+      /* Индикатор 3.4.23: три поля (a,b,c) → одна маска формата в s1. */
+      if (b.type === LG.INDICATOR &&
+          !IND_FORMATS.some(function (x) { return x.f === bs1; })) {
+        bs1 = indicatorFormatDef(b).f;
+      }
       /* Календарь: остались только «Импульс» (2) и «Переключить» (3);
        * старые «включить/отключить» (0/1) переводим в импульс. */
       if (b.type === LG.CALENDAR && ba !== 2 && ba !== 3) ba = 2;
@@ -8068,7 +8054,7 @@ function addBlock(t, px, py) {
   if (t === LG.CALL_IN) { a = 1; b = 5; }                /* default: принять, отбой через 5 с после ответа */
   if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* default: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
-  if (t === LG.INDICATOR) { a = 4; b = -1; c = 0; }   /* 4 цифры, без деления, 0 знаков */
+  if (t === LG.INDICATOR) { a = 0; b = 0; c = 0; s1 = '####'; }   /* формат по умолчанию */
   if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 15;   /* импульс, мс */
   if (t === LG.GENERATOR) b = 15;           /* импульс, мс */
   if (t === LG.EVENT || t === LG.CALENDAR) d = 15;   /* импульс, мс */
