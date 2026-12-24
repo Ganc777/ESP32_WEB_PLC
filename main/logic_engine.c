@@ -352,6 +352,8 @@ int logic_block_inputs(uint8_t type)
     case LG_TG_OUT:
     case LG_EML_OUT:
         return 3;   /* запуск, дискретный вход (ДА/НЕТ), аналоговый вход */
+    case LG_INDICATOR:
+        return 1;   /* аналоговый вход, мВ */
     case LG_SCOPE:
         return 2;   /* два аналоговых входа */
     case LG_ANALYZER:
@@ -426,6 +428,9 @@ int logic_block_outputs(uint8_t type)
     if (type == LG_SCOPE || type == LG_ANALYZER) {
         return 0;
     }
+    if (type == LG_INDICATOR) {
+        return 0;
+    }
     return 1;   /* в т.ч. ЦАП 2 бит / ЦАП 8 бит / Аналоговый выход: выход дублирует выставленное мВ */
 }
 
@@ -439,7 +444,7 @@ const char *logic_type_name(uint8_t type)
         "Значение аналоговое", "Аналог. выход", "Арифметика", "Значение десятичное",
         "ПИ дискретный", "Календарь", "Задержка таймер", "Событие", "График", "Осциллограф", "ПИ аналоговый", "Фильтр инерц.", "Анализатор 4 канала",
         "Текст в TG", "Текст в EML", "Коммутатор", "Коммутатор дискр.", "Пульт TG",
-        "Пульт EML"
+        "Пульт EML", "Индикатор"
     };
     if (type >= LG_TYPE_MAX) {
         return "?";

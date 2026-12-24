@@ -8,15 +8,15 @@ var LG = {
   DELAY: 9, SR: 10, COUNTER: 11, GENERATOR: 12, SEQUENCER: 13, REMOTE: 14,
   SMS_IN: 15, SMS_OUT: 16, CALL_IN: 17, CALL_OUT: 18,
   ADC_IN: 19, COMP: 20, ANALOG_OUT: 21, DAC8: 22, ANALOG_CONST: 23, ANALOG_RAW: 24,
-  ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40, REMOTE_EM: 41
+  ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40, REMOTE_EM: 41, INDICATOR: 42
 };
 var LG_NAMES = ['Дискр. вход', 'Дискр. выход', 'Значение бинарное', 'И', 'ИЛИ', 'НЕ', 'ИСКЛ-ИЛИ',
   'И-НЕ', 'ИЛИ-НЕ', 'Задержка', 'Защёлка', 'Счётчик', 'Генератор', 'Бегущий огонь',
   'Пульт BT', 'Пульт SMS', 'Текст в SMS', 'Вызов вх.', 'Вызов исх.', 'Аналог. вход',
   'Компаратор', 'Дискр. в ЦАП', 'ЦАП 8 бит', 'Значение аналоговое', 'Аналог. выход',
-  'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML'];
-var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 3, 3, 2, 3, 0, 0];
-var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2];
+  'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML', 'Индикатор'];
+var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 3, 3, 2, 3, 0, 0, 1];
+var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2, 0];
 var LG_DESC = [
   'Цифровой вход: читает GPIO (подтяжка, инверсия); выход — «уровень»',
   'Цифровой выход: пишет уровень на GPIO (в т.ч. GPIO13 LED) или «Виртуальный» — сквозная передача по схеме; вход — «уровень»',
@@ -59,7 +59,8 @@ var LG_DESC = [
   'Коммутатор: два аналоговых входа и один выход; выбор «большее/меньшее» — на выход идёт большее или меньшее из двух входных значений (мВ)',
   'Коммутатор дискр.: два аналоговых входа и третий дискретный; при 0 на дискретном входе на выход идёт вход 1, при 1 — вход 2',
   'Пульт TG: как «Пульт BT», но команды приходят от Telegram-бота: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)',
-  'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)'
+  'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)',
+  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Количество цифр всего — 1–4 (ведущие нули); делитель — без деления (-1), 10, 100 или 1000; разрядов после запятой — 0, 1, 2 или 3. Если число не помещается — ----.'
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
@@ -273,6 +274,30 @@ function textAnalogValue(mv, unit, latin) {
   if (u === 4) return Math.floor(v / 10) + ',' + (v % 10) + (latin ? ' C' : ' °C');
   if (u === 3) return v + ' %';
   return v + (latin ? ' mV' : ' мВ');
+}
+
+/* Показание блока «Индикатор»: вход в мВ делится на выбранный делитель
+ * (-1/0 — без деления), округляется до выбранного числа знаков после
+ * запятой и занимает ровно N цифровых разрядов (с ведущими нулями).
+ * Если знаков не хватает — «----». Запятая разрядом не считается. */
+function indicatorText(b, mv) {
+  var n = Math.round(Number(b.a));
+  if (!(n >= 1)) n = 4;
+  if (n > 4) n = 4;
+  var div = Number(b.b);
+  if (div !== 10 && div !== 100 && div !== 1000) div = 1;
+  var dec = Math.round(Number(b.c));
+  if (!(dec >= 0)) dec = 0;
+  if (dec > 3) dec = 3;
+  var intDigits = n - dec;
+  if (intDigits < 1) return '----';
+  var v = Math.max(0, Number(mv) || 0) / div;
+  var s = v.toFixed(dec);
+  var p = s.split('.');
+  if (p[0].length > intDigits) return '----';
+  var ip = p[0];
+  while (ip.length < intDigits) ip = '0' + ip;
+  return dec > 0 ? ip + ',' + p[1] : ip;
 }
 
 /* Что сейчас будет добавлено к тексту при отправке. Входы: 1 — дискретный,
@@ -491,6 +516,7 @@ function logicParams(b) {
     ];
     case LG.SCOPE: return [];   /* единицы и шкала — в самом блоке (подпись осей) */
     case LG.ANALYZER: return [];   /* шкала времени — в самом блоке */
+    case LG.INDICATOR: return [{ k: 'a', label: '', kind: 'indicatorcfg' }];
     default: return [];
   }
 }
@@ -714,6 +740,34 @@ function paramControl(spec, val, block, idx, panel) {
       h += '<option value="' + ui + '"' + (Number(v) === ui ? ' selected' : '') + '>' + SU[ui] + '</option>';
     }
     h += '</select>';
+  } else if (spec.kind === 'indicatorcfg') {
+    var indN = Math.round(Number(block && block.a));
+    if (!(indN >= 1)) indN = 4;
+    if (indN > 4) indN = 4;
+    var indDiv = Number(block && block.b);
+    if (indDiv !== 10 && indDiv !== 100 && indDiv !== 1000) indDiv = -1;
+    var indDec = Math.round(Number(block && block.c));
+    if (!(indDec >= 0) || indDec > 3) indDec = 0;
+    var indSel = function (k, title, opts) {
+      var html = '<select data-k="' + k + '" title="' + title + '">';
+      for (var oi = 0; oi < opts.length; oi++) {
+        html += '<option value="' + opts[oi][0] + '"' +
+          (opts[oi][2] !== undefined && Number(opts[oi][0]) === Number(opts[oi][2]) ? ' selected' : '') +
+          '>' + opts[oi][1] + '</option>';
+      }
+      return html + '</select>';
+    };
+    var indDigits = [];
+    for (var id = 1; id <= 4; id++) indDigits.push([id, String(id), id === indN ? id : undefined]);
+    var indDivs = [[-1, '-1', indDiv === -1 ? -1 : undefined], [10, '10', indDiv === 10 ? 10 : undefined],
+                   [100, '100', indDiv === 100 ? 100 : undefined], [1000, '1000', indDiv === 1000 ? 1000 : undefined]];
+    var indDecs = [[3, '0,000', indDec === 3 ? 3 : undefined], [2, '0,00', indDec === 2 ? 2 : undefined],
+                   [1, '0,0', indDec === 1 ? 1 : undefined], [0, '0', indDec === 0 ? 0 : undefined]];
+    h = '<div class="ind-cfg">' +
+        indSel('a', 'Количество цифр индикатора всего (1–4), с ведущими нулями; запятая не считается разрядом', indDigits) +
+        indSel('b', 'Делитель показаний: -1 — без деления; 10, 100 или 1000', indDivs) +
+        indSel('c', 'Разрядов после запятой: 0,000 / 0,00 / 0,0 / 0', indDecs) +
+        '</div>';
   } else if (spec.kind === 'scopescale') {
     var SC = [50, 100, 200, 500, 1000, 3300];
     h = '<select data-k="' + spec.k + '">';
@@ -722,7 +776,7 @@ function paramControl(spec, val, block, idx, panel) {
     }
     h += '</select>';
   }
-  if (spec.kind === 'textadd') return h;
+  if (spec.kind === 'textadd' || spec.kind === 'indicatorcfg') return h;
   return '<label class="lbl" title="' + tip + '">' + spec.label + '</label>' + h;
 }
 
@@ -752,7 +806,7 @@ function isAnalogSrc(type) {
 
 function isAnalogSink(type) {
   return type === LG.COMP || type === LG.ANALOG_RAW || type === LG.ANALOG_MATH || type === LG.PID || type === LG.GRAPH || type === LG.SCOPE || type === LG.PID_A || type === LG.LPF ||
-         type === LG.SWITCH;
+         type === LG.SWITCH || type === LG.INDICATOR;
 }
 
 /* Порт-ориентированный вариант: у «Коммутатора дискр.» входы A/B аналоговые,
@@ -861,6 +915,7 @@ function inputPortTitle(type, port) {
     case LG.ANALOG_MATH: return port === 0 ? 'A, мВ' : 'B, мВ';
     case LG.DAC8: return 'бит ' + port;
     case LG.SCOPE: case LG.ANALYZER: return 'канал ' + (port + 1);
+    case LG.INDICATOR: return 'вход, мВ';
     default: return 'вход ' + (port + 1);
   }
 }
@@ -1074,6 +1129,11 @@ function renderBlocks() {
       }
     }
     var scopeChart = '';
+    var indicatorView = '';
+    if (b.type === LG.INDICATOR) {
+      indicatorView = '<div class="ind-display" data-ind-display="' + i + '" title="Показание аналогового входа"><span class="ind-val">' +
+        esc(indicatorText(b, portInMv(i, 0))) + '</span></div>';
+    }
     if (b.type === LG.SCOPE) {
       var SU = ['мВ', 'В', 'А', '%', '°C'];
       var bd = scopeParseBounds(b.s2);
@@ -1117,7 +1177,7 @@ function renderBlocks() {
       '<div class="head"><span class="tname">' + logicNameHtml(b.type) + '</span>' +
       '<input class="lg-name" data-bi="' + i + '" value="' + esc(b.name || '') + '" placeholder="№' + i + '" title="Имя блока (необязательно)">' +
       '<span class="del" data-del="' + i + '" title="Удалить блок и его связи">✕</span></div>' +
-      '<div class="lg-params">' + (params || '') + '</div>' + scopeChart;
+      indicatorView + '<div class="lg-params">' + (params || '') + '</div>' + scopeChart;
     cont.appendChild(el);
   }
   /* measure, then add ports */
@@ -1283,6 +1343,16 @@ function updateLive() {
       var lvl = L.live && L.live[i] ? L.live[i][p] : 0;
       var pk = L.peak && L.peak[i] ? L.peak[i][p] : 0;
       outs[p].className = 'lg-port out' + (pk ? ' pulsed lvl1' : (lvl ? ' lvl1' : ' lvl0'));
+    }
+  }
+  /* Крупные цифровые табло: значение аналогового входа с учётом делителя. */
+  var indViews = cont.querySelectorAll('[data-ind-display]');
+  for (var iv = 0; iv < indViews.length; iv++) {
+    var ive = indViews[iv];
+    var ibi = Number(ive.dataset.indDisplay);
+    if (ibi >= 0 && ibi < L.blocks.length) {
+      var ivv = ive.querySelector('.ind-val');
+      if (ivv) ivv.textContent = indicatorText(L.blocks[ibi], portInMv(ibi, 0));
     }
   }
   /* live read-only value fields (comparator input / ADC voltage) */
@@ -1920,6 +1990,7 @@ function addBlock(t, px, py) {
   if (t === LG.CALL_IN) { a = 1; b = 5; }                /* default: принять, отбой через 5 с после ответа */
   if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* default: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
+  if (t === LG.INDICATOR) { a = 4; b = -1; c = 0; }   /* 4 цифры, без деления, 0 знаков */
   if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 15;   /* импульс, мс */
   if (t === LG.GENERATOR) b = 15;           /* импульс, мс */
   if (t === LG.EVENT || t === LG.CALENDAR) d = 15;   /* импульс, мс */
@@ -1956,7 +2027,7 @@ var LG_PALETTE = [
   { g: 'Логика и вычисления', ic: LG_ICONS.math, types: [
     LG.AND, LG.OR, LG.NOT, LG.XOR, LG.NAND, LG.NOR,
     LG.COMP, LG.ANALOG_MATH, LG.GRAPH, LG.LPF, LG.SWITCH, LG.SWITCH_D,
-    LG.PID, LG.PID_A, LG.SCOPE, LG.ANALYZER
+    LG.PID, LG.PID_A, LG.SCOPE, LG.ANALYZER, LG.INDICATOR
   ] },
   { g: 'Время таймеры и генераторы', ic: LG_ICONS.clock, types: [
     LG.DELAY, LG.DELAY_TIMER, LG.SR, LG.COUNTER,

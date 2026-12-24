@@ -836,6 +836,25 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .lg-params.lg-params-text { flex-wrap: nowrap; align-items: center; gap: 12px; overflow-x: auto; }
 .lg-params.lg-params-text > .lp { flex: 0 0 auto; }
 .lg-params.lg-params-text .lp > input[type=text] { width: 230px; }
+
+/* Блок «Индикатор»: крупное табло по ширине обычного блока и строка из трёх списков. */
+.ind-display {
+  margin: 4px 8px 0; padding: 4px 7px 3px; border: 1px solid #26364d; border-radius: 7px;
+  background: #0b1420; overflow: hidden; text-align: center;
+}
+.ind-val {
+  display: block; font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
+  font-size: 32px; font-weight: 700; line-height: 1.12; letter-spacing: 2px;
+  color: #62c8ff; text-shadow: 0 0 7px rgba(70, 180, 255, .38);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.ind-cfg { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; }
+.lg-block .ind-cfg { width: 100%; flex: 0 0 auto; }
+#logicEditBody .ind-cfg { width: 240px; flex: 0 0 240px; }
+.ind-cfg select {
+  flex: 1 1 0; width: 0; min-width: 0; padding: 2px 1px;
+  font-size: 10.5px; text-align: center;
+}
 /* Карточка резервного копирования: чекбоксы одним столбиком. */
 .bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
