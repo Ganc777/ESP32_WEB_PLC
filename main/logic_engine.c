@@ -90,6 +90,7 @@ typedef struct {
     uint32_t seq_phase;
     int64_t rem_until_ms;
     uint8_t  rem_state;
+    uint8_t  rem_pending;   /* импульс команды ещё не был обработан тиком логики */
     int64_t hangup_at_ms;
     int64_t dtmf_until_ms;   /* CALL_IN: импульс «код DTMF совпал» */
     /* Действия модема из логики (SMS_OUT / CALL_OUT). */
@@ -1052,7 +1053,14 @@ static void evaluate_tick(void)
         case LG_REMOTE_TG:
         case LG_REMOTE_EM: {
             if (blk->b == LG_REM_PULSE) {
-                b->out[0] = (now_us < (int64_t)b->rem_until_ms * 1000) ? 1 : 0;
+                /* Команда могла прийти между тиками, а её импульс короче
+                 * периода оценки. Гарантируем хотя бы один тик с уровнем 1. */
+                if (b->rem_pending) {
+                    b->rem_pending = 0;
+                    b->out[0] = 1;
+                } else {
+                    b->out[0] = (now_us < (int64_t)b->rem_until_ms * 1000) ? 1 : 0;
+                }
             } else {
                 b->out[0] = b->rem_state;
             }
@@ -2335,6 +2343,9 @@ void logic_set_running(bool on)
     if (on) {
         configure_pins();
     } else {
+        for (int i = 0; i < s_nb; i++) {
+            s_b[i].rem_pending = 0;
+        }
         release_pins();   /* освободить выходные выводы для страницы GPIO */
         persist_save();   /* запомнить защёлки при остановке */
     }
@@ -2647,12 +2658,19 @@ static void remote_apply_behavior(int i, int64_t now_ms)
     const uint32_t dur = (uint32_t)s_b[i].blk.c > 0 ? (uint32_t)s_b[i].blk.c : 200;
     if (behavior == LG_REM_SET) {
         s_b[i].rem_state = 1;
+        s_b[i].rem_pending = 0;
     } else if (behavior == LG_REM_CLEAR) {
         s_b[i].rem_state = 0;
+        s_b[i].rem_pending = 0;
     } else if (behavior == LG_REM_TOGGLE) {
         s_b[i].rem_state = (uint8_t)(s_b[i].rem_state ? 0 : 1);
+        s_b[i].rem_pending = 0;
     } else {
         s_b[i].rem_until_ms = now_ms + dur;
+        /* Пока логика работает, команда обязана попасть хотя бы в один тик
+         * оценки — иначе короткий импульс (например, 15 мс) теряется при
+         * загруженной задаче логики. На остановленной логике не копим. */
+        s_b[i].rem_pending = s_running ? 1 : 0;
     }
 }
 
