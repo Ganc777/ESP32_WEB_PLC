@@ -1311,7 +1311,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.33</span>
+      <span class="pill ok">версия 3.4.34</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6446,8 +6446,8 @@ function logicParams(b) {
       { k: 'd', label: 'Фронт', kind: 'edge', tip: 'по какому фронту считать' }
     ];
     case LG.GENERATOR: return [
-      { k: 'a', label: 'Период, мс', kind: 'num', tip: 'полный период сигнала', min: 15, max: 3600000, step: 1 },
-      { k: 'b', label: 'Импульс, мс', kind: 'num', tip: 'длительность высокого уровня', min: 15, max: 3600000, step: 1 },
+      { k: 'a', label: 'Период, мс', kind: 'num', tip: 'полный период сигнала', min: 50, max: 3600000, step: 1 },
+      { k: 'b', label: 'Импульс, мс', kind: 'num', tip: 'длительность высокого уровня (не меньше 50 мс)', min: 50, max: 3600000, step: 1 },
       { k: 'c', label: 'Число (0=∞)', kind: 'num', tip: 'сколько импульсов в пачке', min: 0, max: 1000000, step: 1 },
       { k: 'd', label: 'Режим', kind: 'genmode', tip: 'непрерывно или пачка по фронту' }
     ];
@@ -6463,7 +6463,7 @@ function logicParams(b) {
     case LG.REMOTE: return [
       { k: 'a', label: 'Команда', kind: 'remote', tip: 'какая команда пульта' },
       { k: 'b', label: 'Действие', kind: 'remact', tip: 'включить/отключить/переключить/импульс' },
-      { k: 'c', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса', min: 15, max: 3600000, step: 1 },
+      { k: 'c', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса (не меньше 50 мс)', min: 50, max: 3600000, step: 1 },
       { k: 'e', label: 'Сохранять при сбросе', kind: 'checkbox', tip: 'Сохранять состояние при сбросе (перезагрузке платы) — запись в NVS' }
     ];
     case LG.REMOTE_TG:
@@ -6474,7 +6474,7 @@ function logicParams(b) {
           ? 'Тема письма должна совпадать с командой целиком (без учёта регистра и пробелов по краям): ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или «свой текст»'
           : 'какая команда пульта (ОТКРЫТЬ/ЗАКРЫТЬ/СТОП); «свой текст» — произвольная команда' },
         { k: 'b', label: 'Действие', kind: 'remact', tip: 'включить/отключить/переключить/импульс' },
-        { k: 'c', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса', min: 15, max: 3600000, step: 1 },
+        { k: 'c', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса (не меньше 50 мс)', min: 50, max: 3600000, step: 1 },
         { k: 'e', label: 'Сохранять при сбросе', kind: 'checkbox', tip: 'Сохранять состояние при сбросе (перезагрузке платы) — запись в NVS' }
       ];
       if (eml) {
@@ -6593,7 +6593,7 @@ function logicParams(b) {
       { k: 'a', label: 'Действие', kind: 'calact', tip: 'импульс или переключение выхода при срабатывании' },
       { k: 'b', label: 'Дни недели (пусто=все☑)', kind: 'dow', tip: 'в какие дни срабатывать; если ни один не отмечен — все дни' },
       { k: 'c', label: 'Время', kind: 'time', tip: 'во сколько срабатывать (ЧЧ:ММ)' },
-      { k: 'd', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса', min: 15, max: 3600000, step: 1 },
+      { k: 'd', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса (50–255 мс; поле хранится в байте)', min: 50, max: 255, step: 1 },
       { k: 's1', label: 'Дата (пусто = повтор)', kind: 'text', tip: 'YYYY-MM-DD — одноразовое срабатывание в эту дату' },
       { k: 'e', label: 'Сохранять при сбросе', kind: 'checkbox', tip: 'Сохранять состояние при сбросе (перезагрузке платы) — запись в NVS' }
     ];
@@ -6605,7 +6605,7 @@ function logicParams(b) {
     case LG.EVENT: return [
       { k: 'a', label: 'Событие', kind: 'eventtype', tip: 'какое состояние отслеживать; перезагрузка — только импульс, сработает через 2 мин после запуска' },
       { k: 'b', label: 'Выход', kind: 'eventmode', tip: 'факт наличия (1 пока состояние активно) или импульс по фронту; для перезагрузки — только импульс' },
-      { k: 'd', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса', min: 15, max: 3600000, step: 1 }
+      { k: 'd', label: 'Импульс, мс', kind: 'num', tip: 'длительность импульса (50–255 мс; поле хранится в байте)', min: 50, max: 255, step: 1 }
     ];
     case LG.GRAPH: return [
       { k: 'live-in', label: 'X, мВ', kind: 'live-in', tip: 'текущее значение на входе (обновляется при запущенной программе)' },
@@ -7654,7 +7654,7 @@ function loadLogic() {
   fetchJSON('/api/logic').then(function (d) {
     L.blocks = (d.blocks || []).map(function (b) {
       /* Миграция старых ПИ: Kp (d) не должен быть 0, период ШИМ (s1) не пуст. */
-      var bd = b.d, bs1 = b.s1 || '', ba = b.a;
+      var bd = b.d, bs1 = b.s1 || '', ba = b.a, bc = b.c;
       if ((b.type === LG.PID_A || b.type === LG.PID) && !bd) bd = 10;
       if (b.type === LG.PID && !bs1) bs1 = '10';
       /* Индикатор 3.4.23: три поля (a,b,c) → одна маска формата в s1. */
@@ -7670,6 +7670,19 @@ function loadLogic() {
       /* Количество попыток у «СМС исх.»/«Вызова исх.»: у старых блоков без поля — 1. */
       var bb = b.b;
       if ((b.type === LG.SMS_OUT || b.type === LG.CALL_OUT) && !(bb >= 1)) bb = 1;
+      /* Импульсные блоки: минимум 50 мс, старые схемы поднимаем до него. */
+      if (b.type === LG.REMOTE || b.type === LG.REMOTE_TG || b.type === LG.REMOTE_EM) {
+        if (!(bc >= 50)) bc = 50;
+      }
+      if (b.type === LG.GENERATOR) {
+        if (!(ba >= 50)) ba = 50;
+        if (!(bb >= 50)) bb = 50;
+        if (bb > ba) bb = ba;
+      }
+      if (b.type === LG.CALENDAR || b.type === LG.EVENT) {
+        if (!(bd >= 50)) bd = 50;
+        if (bd > 255) bd = 255;
+      }
       var btxt = isTextMessageBlock(b.type);
       var bsms = b.type === LG.SMS_OUT;
       var bs3 = b.s3 || (btxt ? (bsms ? 'Yes' : 'ДА') : '');
@@ -7690,7 +7703,7 @@ function loadLogic() {
         ba = scopePackLegacy(ba);
         bb = scopePackLegacy(bb);
       }
-      return { type: b.type, x: b.x || 0, y: b.y || 0, a: ba, b: bb, c: b.c, d: bd,
+      return { type: b.type, x: b.x || 0, y: b.y || 0, a: ba, b: bb, c: bc, d: bd,
                e: be, name: b.name || '', s1: bs1, s2: b.s2 || '', s3: bs3, s4: bs4 };
     });
     L.wires = d.wires || [];
@@ -8137,9 +8150,9 @@ function addBlock(t, px, py) {
   if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* по умолчанию: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
   if (t === LG.INDICATOR) { a = 0; b = 0; c = 0; s1 = '####'; }   /* формат по умолчанию */
-  if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 15;   /* импульс, мс */
-  if (t === LG.GENERATOR) b = 15;           /* импульс, мс */
-  if (t === LG.EVENT || t === LG.CALENDAR) d = 15;   /* импульс, мс */
+  if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 50;   /* импульс, мс */
+  if (t === LG.GENERATOR) { a = 100; b = 50; }   /* период 100 мс, импульс 50 мс */
+  if (t === LG.EVENT || t === LG.CALENDAR) d = 50;   /* импульс, мс */
   if (t === LG.CALENDAR) a = 2;                      /* по умолчанию: импульс */
   if (t === LG.GRAPH) { a = 2; c = 1; s2 = '0,0;3300,3300'; }   /* по умолчанию: продлевать края */
   if (t === LG.SCOPE) { a = scopePackCode(0, 0); b = scopePackCode(0, 0); c = 20; s2 = '3300,3300,0,0'; }   /* ####, мВ, 20с, 0..3300 */
@@ -8687,6 +8700,10 @@ function bindLogicUI() {
       if (isNaN(nv)) nv = 0;
       L.blocks[idx][k] = nv;
     }
+    if (L.blocks[idx].type === LG.GENERATOR && L.blocks[idx].b > L.blocks[idx].a) {
+      L.blocks[idx].b = L.blocks[idx].a;
+      if (k === 'b' && t.type === 'number') t.value = String(L.blocks[idx].b);
+    }
     if (!L.running) L.dirty = true;   /* на запущенной сохраняется живьём (queueLive) */
     clearScopeHist();
   }
@@ -8743,6 +8760,16 @@ function bindLogicUI() {
     if (t.dataset && t.dataset.phone !== undefined) {
       /* Номер: подсветка; значение применяем, сохранение/пуск проверит phoneGuard. */
       phoneBad = !phoneMark(t, t.dataset.phone === '1');
+    }
+    if (t.type === 'number') {
+      var numNow = Number(t.value);
+      var minNow = t.min !== '' ? Number(t.min) : -Infinity;
+      var maxNow = t.max !== '' ? Number(t.max) : Infinity;
+      if (t.value.trim() === '' || !isFinite(numNow) || numNow < minNow || numNow > maxNow) {
+        t.classList.add('invalid');
+        return;   /* не применяем недопустимое значение, ждём завершения ввода */
+      }
+      t.classList.remove('invalid');
     }
     var blk = t.closest('.lg-block');
     var idx = blk ? Number(blk.dataset.i) : L.selected;
@@ -8853,6 +8880,16 @@ function bindLogicUI() {
       toast('Логика запущена', 'Остановите программу для внесения изменения', 'warn');
       selectBlock(L.selected);   /* вернуть показанное значение */
       return;
+    }
+    if (t.type === 'number') {
+      var numFix = Number(t.value);
+      var minFix = t.min !== '' ? Number(t.min) : -Infinity;
+      var maxFix = t.max !== '' ? Number(t.max) : Infinity;
+      if (t.value.trim() === '' || !isFinite(numFix)) numFix = isFinite(minFix) ? minFix : 0;
+      if (numFix < minFix) numFix = minFix;
+      if (numFix > maxFix) numFix = maxFix;
+      t.value = String(numFix);
+      t.classList.remove('invalid');
     }
     if (!t.dataset.lgHist) pushHistory();   /* для полей ввода снимок уже сделан по input */
     delete t.dataset.lgHist;

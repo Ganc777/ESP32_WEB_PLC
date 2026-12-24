@@ -468,6 +468,43 @@ bool logic_pin_valid(int pin, bool for_output)
     return false;
 }
 
+/* Минимальная длительность импульса для всех блоков, где она задаётся.
+ * Старые схемы с меньшими значениями поднимаются при загрузке и сохранении. */
+static void normalize_block_pulse(logic_block_t *b)
+{
+    if (!b) {
+        return;
+    }
+    switch (b->type) {
+    case LG_REMOTE:
+    case LG_REMOTE_TG:
+    case LG_REMOTE_EM:
+        if (b->c < LOGIC_PULSE_MIN_MS) {
+            b->c = LOGIC_PULSE_MIN_MS;
+        }
+        break;
+    case LG_GENERATOR:
+        if (b->a < LOGIC_PULSE_MIN_MS) {
+            b->a = LOGIC_PULSE_MIN_MS;
+        }
+        if (b->b < LOGIC_PULSE_MIN_MS) {
+            b->b = LOGIC_PULSE_MIN_MS;
+        }
+        if (b->b > b->a) {
+            b->b = b->a;
+        }
+        break;
+    case LG_CALENDAR:
+    case LG_EVENT:
+        if (b->d < LOGIC_PULSE_MIN_MS) {
+            b->d = LOGIC_PULSE_MIN_MS;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 /* GPIO, который занимает блок логики (для проверки пересечений пинов).
  * Возвращает -1, если блок не занимает GPIO (виртуальный пин, выходы без пина и т.п.). */
 static int block_gpio_pin(const logic_block_t *b)
@@ -2121,6 +2158,7 @@ void logic_engine_init(void)
         }
         if (valid) {
             for (int i = 0; i < nb; i++) {
+                normalize_block_pulse(&s_cfg.blocks[i]);
                 s_b[i].blk = s_cfg.blocks[i];
             }
             for (int i = 0; i < nw; i++) {
@@ -2280,6 +2318,7 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
     memset(s_w, 0, sizeof(s_w));
     for (int i = 0; i < nb; i++) {
         s_b[i].blk = blocks[i];
+        normalize_block_pulse(&s_b[i].blk);
     }
     for (int i = 0; i < nw; i++) {
         s_w[i] = wires[i];
@@ -2548,7 +2587,9 @@ esp_err_t logic_live_update(int index, const logic_block_t *blk)
      * продолжают работать; меняется только конфигурация и NVS.
      * Запись в NVS отложена: логика сохранит блоки одним коммитом после
      * паузы (см. logic_task) — на каждое изменение поля flash не стираем. */
-    s_b[index].blk = *blk;
+    logic_block_t next = *blk;
+    normalize_block_pulse(&next);
+    s_b[index].blk = next;
     s_cfg_dirty = true;
     s_cfg_dirty_us = esp_timer_get_time();
     s_cfg_dirty_mask[index >> 3] |= (uint8_t)(1u << (index & 7));

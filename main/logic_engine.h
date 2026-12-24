@@ -26,6 +26,7 @@
 #define LOGIC_MAX_BLOCKS 128
 #define LOGIC_MAX_WIRES  256
 #define LOGIC_TICK_MS    5
+#define LOGIC_PULSE_MIN_MS 50
 #define LOGIC_MAX_DELAY_MS 2000
 #define LOGIC_MAX_TIMER_S 86400  /* таймер задержки: до 24 ч */
 #define LG_MAX_IN   8
