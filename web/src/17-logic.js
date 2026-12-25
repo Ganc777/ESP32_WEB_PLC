@@ -84,7 +84,7 @@ var LG_W = 168;   /* ширина карточки блока для расчё�
 
 var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], timer: null,
           bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, h: [], scopeHist: {}, anlHist: {},
-          livePending: {}, liveTimer: null };
+            livePending: {}, liveTimer: null, traceCursor: 0 };
 
 /* Сетка редактора логики. Две независимые оси:
  *   v — вертикальные линии, по ним выравнивается/притягивается X (левая грань);
@@ -1797,11 +1797,20 @@ function pollLogic() {
 function tracePoll() {
   if (S.view !== 'logic' || document.hidden) return;
   if (!L.running) return;   /* остановленная программа не тратит трафик на трассы */
-  for (var i = 0; i < L.blocks.length; i++) {
+  /* Не больше трёх трасс одновременно: иначе при нескольких приборах
+   * запросы занимают все HTTP-сокеты платы и /api/logic перестаёт
+   * успевать с ответом (начинаются обрывы соединения и замирание UI). */
+  var budget = 3;
+  var n = L.blocks.length;
+  for (var pass = 0; pass < n && budget > 0; pass++) {
+    var i = (Number(L.traceCursor) || 0) % n;
+    L.traceCursor = (i + 1) % n;
     var t = L.blocks[i].type;
     if (t !== LG.SCOPE && t !== LG.ANALYZER) continue;
     if (L.blocks[i].d) continue;   /* «стоп» (анализатор и осциллограф): не обновляем */
+    if (L.blocks[i]._trBusy) continue;
     traceFetch(i);
+    budget--;
   }
 }
 
