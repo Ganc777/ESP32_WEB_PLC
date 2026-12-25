@@ -31,7 +31,8 @@
 #define LOGIC_MAX_DELAY_MS 2000
 #define LOGIC_MAX_TIMER_S 86400  /* таймер задержки: до 24 ч */
 #define LG_MAX_IN   8
-#define LG_MAX_OUT  10
+#define LG_MAX_OUT  11
+#define LG_COUNTER_OUT_MAX 10
 
 /* «Виртуальный» пин блока «Выход»: GPIO не занимается, сигнал проходит сквозь
  * блок (с возможной инверсией) — для цепочек/преобразователей, когда свободных

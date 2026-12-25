@@ -117,7 +117,7 @@ typedef struct {
  * генератор, счётчик, защёлку, компаратор, состояние пульта и остаток импульса.
  * Этого достаточно, чтобы после перезагрузки программа продолжила с того же шага. */
 #define LOGIC_RESUME_MAGIC   0x4C52534Du   /* 'LRSM' */
-#define LOGIC_RESUME_VERSION 3u
+#define LOGIC_RESUME_VERSION 4u
 typedef struct {
     uint32_t counter;
     uint32_t seq_phase;
@@ -443,10 +443,10 @@ int logic_block_outputs_of(const logic_block_t *b)
     }
     if (b->type == LG_COUNTER) {
         const int n = (int)b->a;
-        if (n >= 1 && n <= LG_MAX_OUT) {
-            return n;   /* выходы 1…N: единица только на достигнутом счёте */
+        if (n >= 1 && n <= LG_COUNTER_OUT_MAX) {
+            return n + 1;   /* порт 0 — аналог, порты 1…N — цифровые */
         }
-        return 1;       /* N > 10: один выход достижения N */
+        return 2;           /* N > 10: аналог + один выход достижения N */
     }
     return logic_block_outputs(b->type);
 }
@@ -1300,13 +1300,15 @@ static void evaluate_tick(void)
             }
             for (int k = 0; k < LG_MAX_OUT; k++) {
                 b->out[k] = 0;
+                b->out_mv[k] = 0;
             }
-            if (n <= (uint32_t)LG_MAX_OUT) {
+            b->out_mv[0] = b->counter;   /* порт 0 — аналоговое значение счёта, мВ */
+            if (n <= (uint32_t)LG_COUNTER_OUT_MAX) {
                 if (b->counter >= 1) {
-                    b->out[b->counter - 1] = 1;   /* только достигнутый счёт */
+                    b->out[b->counter] = 1;   /* порт 0 — аналог, порты 1…N — счёт */
                 }
             } else if (b->counter >= n) {
-                b->out[0] = 1;                    /* один выход достижения N */
+                b->out[1] = 1;                    /* один цифровой выход достижения N */
             }
             break;
         }
@@ -2104,7 +2106,9 @@ void logic_engine_init(void)
         const bool gen_ok = nvs_get_u32(h, "gen", &gen) == ESP_OK;
         s_cfg_gen = gen_ok ? gen : 0;
         int32_t cfg_ver = 0;
-        const bool cfg_ver_absent = nvs_get_i32(h, "cver", &cfg_ver) != ESP_OK;
+        if (nvs_get_i32(h, "cver", &cfg_ver) != ESP_OK) {
+            cfg_ver = 0;
+        }
         /* v3.4.19 и раньше: logic_block_t = 140 байт; в 3.4.20 добавлены
          * str3/str4 (24+24). Старые блобы «blk» и обёртки bNNN читаем и
          * расширяем на месте, чтобы обновление не стирало схемы. */
@@ -2179,13 +2183,24 @@ void logic_engine_init(void)
         /* Однократная миграция старых схем: у счётчика раньше был один
          * выход «счёт достигнут N». Теперь при N ≤ 10 выходы 1…N, поэтому
          * старую связь с порта 0 переносим на последний выход N. */
-        if (cfg_ver_absent && wire_ok && nb >= 0 && nb <= LOGIC_MAX_BLOCKS) {
+        if (cfg_ver < 1 && wire_ok && nb >= 0 && nb <= LOGIC_MAX_BLOCKS) {
             for (int i = 0; i < nw; i++) {
                 const int fb = s_cfg.wires[i].from_blk;
                 if (fb >= 0 && fb < nb && s_cfg.blocks[fb].type == LG_COUNTER &&
                     s_cfg.blocks[fb].a >= 2 && s_cfg.blocks[fb].a <= 10 &&
                     s_cfg.wires[i].from_port == 0) {
                     s_cfg.wires[i].from_port = (uint8_t)(s_cfg.blocks[fb].a - 1);
+                }
+            }
+        }
+        /* Формат 2: у счётчика появился верхний аналоговый выход, поэтому
+         * все прежние цифровые выходы сдвигаются на один порт вниз. */
+        if (cfg_ver < 2 && wire_ok && nb >= 0 && nb <= LOGIC_MAX_BLOCKS) {
+            for (int i = 0; i < nw; i++) {
+                const int fb = s_cfg.wires[i].from_blk;
+                if (fb >= 0 && fb < nb && s_cfg.blocks[fb].type == LG_COUNTER &&
+                    s_cfg.wires[i].from_port < (uint8_t)(LG_MAX_OUT - 1)) {
+                    s_cfg.wires[i].from_port++;
                 }
             }
         }
@@ -2238,11 +2253,11 @@ void logic_engine_init(void)
                      (int)blob_ok, (int)wire_ok, (int)all_keys, (unsigned)s_cfg_gen);
             nvs_erase_all(h);   /* освободить место от старой/повреждённой конфигурации */
         }
-        if (cfg_ver_absent) {
+        if (cfg_ver < 2) {
             if (valid && wire_ok) {
                 nvs_set_blob(h, "wires", s_cfg.wires, (size_t)nw * sizeof(logic_wire_t));
             }
-            nvs_set_i32(h, "cver", 1);
+            nvs_set_i32(h, "cver", 2);
             nvs_commit(h);
         }
         nvs_close(h);
@@ -2620,12 +2635,12 @@ static bool logic_live_port_conflict(int index, const logic_block_t *next)
     const int old_out = logic_block_outputs_of(cur);
     const int new_out = logic_block_outputs_of(next);
     if (cur->type == LG_COUNTER) {
-        const bool old_small = cur->a >= 1 && cur->a <= LG_MAX_OUT;
-        const bool new_small = next->a >= 1 && next->a <= LG_MAX_OUT;
+        const bool old_small = cur->a >= 1 && cur->a <= LG_COUNTER_OUT_MAX;
+        const bool new_small = next->a >= 1 && next->a <= LG_COUNTER_OUT_MAX;
         if (old_small != new_small) {
             for (int i = 0; i < s_nw; i++) {
-                if (s_w[i].from_blk == (uint8_t)index) {
-                    return true;   /* у единственного/последнего выхода меняется смысл */
+                if (s_w[i].from_blk == (uint8_t)index && s_w[i].from_port >= 1) {
+                    return true;   /* у цифрового выхода меняется смысл; аналог порт 0 не меняется */
                 }
             }
         }

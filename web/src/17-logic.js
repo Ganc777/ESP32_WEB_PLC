@@ -29,7 +29,7 @@ var LG_DESC = [
   'ИЛИ-НЕ (NOR): инверсия ИЛИ (2–8 входов)',
   'Задержка: пропускает сигнал с задержкой (мс); задерживает включение/отключение/оба фронта, инверсия',
   'RS-защёлка: входы set/reset (уровни) ставят/сбрасывают выход; «Сохранять при сбросе» — запись в NVS',
-  'Счётчик импульсов до N: вход «счёт» (по фронту), вход «сброс»; при N ≤ 10 — N выходов, единица только на достигнутом счёте; при N > 10 — один выход достижения N',
+  'Счётчик импульсов до N: вход «счёт» (по фронту), вход «сброс»; верхний аналоговый выход — текущее значение счёта, мВ; при N ≤ 10 — N цифровых выходов, единица только на достигнутом счёте; при N > 10 — один цифровой выход достижения N',
   'Генератор: меандр (период/импульс, мс) непрерывно или пачкой; входы «вкл (гейт)» и «старт пачки»',
   'Бегущий огонь: 1–4 выхода по шагам (длительность «Шаг, мс»), режимы цикла и пуска; вход «запуск»',
   'Пульт BT: реагирует на BLE-команду; действие — включить/отключить/переключить/импульс («Импульс, мс»); выход «сигнал»',
@@ -71,6 +71,7 @@ var LG_ADC_PINS = [34, 35, 36, 39];
 var LG_DAC_PINS = [25];
 var LG_MAX_BLOCKS = 128;
 var LG_MAX_WIRES = 256;
+var LG_COUNTER_OUT_MAX = 10;
 
 var LG_W = 168;   /* ширина карточки блока для расчёта портов */
 
@@ -362,6 +363,7 @@ function logicParams(b) {
     ];
     case LG.COUNTER: return [
       { k: 'a', label: 'До N', kind: 'num', tip: 'считать до этого числа', min: 1, max: 1000000, step: 1 },
+      { k: 'live-count', label: 'Текущий счёт', kind: 'live-count', tip: 'текущее значение счёта (обновляется при работе)' },
       { k: 'd', label: 'Фронт', kind: 'edge', tip: 'по какому фронту считать' }
     ];
     case LG.GENERATOR: return [
@@ -587,6 +589,9 @@ function paramControl(spec, val, block, idx, panel) {
   } else if (spec.kind === 'live-out') {
     var m3 = (L.mv && L.mv[idx]) ? (L.mv[idx][0] || 0) : 0;
     h = '<span class="coeff" data-live="adc" data-bi="' + idx + '">' + m3 + ' мВ</span>';
+  } else if (spec.kind === 'live-count') {
+    var mc = (L.mv && L.mv[idx]) ? (L.mv[idx][0] || 0) : 0;
+    h = '<span class="coeff" data-live="count" data-bi="' + idx + '">' + mc + '</span>';
   } else if (spec.kind === 'num') {
     h = '<input type="number" data-k="' + spec.k + '" value="' + v + '" title="' + tip + '"' +
         (spec.min !== undefined ? ' min="' + spec.min + '"' : '') +
@@ -812,8 +817,7 @@ function logicOutCount(b) {
   if (!b) return 0;
   if (b.type === LG.COUNTER) {
     var n = Number(b.a) || 1;
-    if (n >= 1 && n <= 10) return n;
-    return 1;
+    return (n >= 1 && n <= LG_COUNTER_OUT_MAX) ? (n + 1) : 2;
   }
   return LG_OUT[b.type] || 0;
 }
@@ -832,11 +836,11 @@ function logicChangeBlocked(idx, next) {
     }
   }
   if (cur.type === LG.COUNTER) {
-    var oldSmall = cur.a >= 1 && cur.a <= 10;
-    var newSmall = next.a >= 1 && next.a <= 10;
+    var oldSmall = cur.a >= 1 && cur.a <= LG_COUNTER_OUT_MAX;
+    var newSmall = next.a >= 1 && next.a <= LG_COUNTER_OUT_MAX;
     if (oldSmall !== newSmall) {
       for (var j = 0; j < L.wires.length; j++) {
-        if (L.wires[j].from === idx) return true;
+        if (L.wires[j].from === idx && L.wires[j].fromPort >= 1) return true;
       }
     }
   }
@@ -876,6 +880,9 @@ function isAnalogSinkPort(type, port) {
 /* Порт-ориентированный вариант: у Графика и ПИ аналогового смешанные выходы —
  * порт 0 = аналог, остальные — цифра. Для остальных тип одинаков для всех выходов. */
 function isAnalogSrcPort(type, port) {
+  if (type === LG.COUNTER) {
+    return port === 0;   /* верхний выход — текущий счёт, мВ */
+  }
   if (type === LG.GRAPH || type === LG.PID_A) {
     return port === 0;
   }
@@ -929,8 +936,9 @@ function outputPortTitle(type, port, block) {
     case LG.DELAY: case LG.DELAY_TIMER: return 'сигнал (задержанный)';
     case LG.SR: return 'состояние (защёлка)';
     case LG.COUNTER: {
+      if (port === 0) return 'текущее значение счёта, мВ';
       var cn = block ? (Number(block.a) || 1) : 1;
-      return cn <= 10 ? ('счёт достиг ' + (port + 1) + ' из ' + cn) : 'счёт достигнут N';
+      return cn <= LG_COUNTER_OUT_MAX ? ('счёт достиг ' + port + ' из ' + cn) : 'счёт достигнут N';
     }
     case LG.GENERATOR: return 'сигнал (период «Период, мс», импульс «Импульс, мс»)';
     case LG.REMOTE: return 'сигнал (уровень или импульс «Импульс, мс»)';
@@ -1437,6 +1445,8 @@ function updateLive() {
       sp.textContent = m2 + ' мВ';
     } else if (sp.dataset.live === 'dtmf') {
       sp.textContent = L.dtmf || '—';
+    } else if (sp.dataset.live === 'count') {
+      sp.textContent = String((L.mv && L.mv[bi]) ? (L.mv[bi][0] || 0) : 0);
     } else {
       var mv = blockInMv(bi);
       sp.textContent = (mv === null ? '—' : mv + ' мВ');
@@ -1458,6 +1468,8 @@ function updateLive() {
         ps.textContent = pm + ' мВ';
       } else if (ps.dataset.live === 'dtmf') {
         ps.textContent = L.dtmf || '—';
+      } else if (ps.dataset.live === 'count') {
+        ps.textContent = String((L.mv && L.mv[pbi]) ? (L.mv[pbi][0] || 0) : 0);
       } else {
         var pmv = blockInMv(pbi);
         ps.textContent = (pmv === null ? '—' : pmv + ' мВ');
@@ -2114,6 +2126,7 @@ function addBlock(t, px, py) {
   if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* по умолчанию: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
   if (t === LG.INDICATOR) { a = 0; b = 0; c = 0; s1 = '####'; }   /* формат по умолчанию */
+  if (t === LG.COUNTER) a = 1;                  /* по умолчанию считаем до 1 */
   if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 50;   /* импульс, мс */
   if (t === LG.GENERATOR) { a = 100; b = 50; }   /* период 100 мс, импульс 50 мс */
   if (t === LG.EVENT || t === LG.CALENDAR) d = 50;   /* импульс, мс */
