@@ -40,7 +40,7 @@ void led_set_base(bool on);
 static const char *TAG = "logic";
 
 #define NVS_NS        "logic"
-#define DELAY_CAP     (LOGIC_MAX_DELAY_MS / LOGIC_TICK_MS)   /* 400 */
+#define DELAY_CAP     (LOGIC_MAX_DELAY_MS / LOGIC_TICK_MS + 1) /* 401: запас на округление */
 #define DELAY_WORDS   ((DELAY_CAP + 63) / 64)                /* 7 x 64 бит */
 #define TIMER_WORDS   ((LOGIC_MAX_TIMER_S + 63) / 64)        /* 57 x 64 бит */
 #define TIMER_TICKS   (1000 / LOGIC_TICK_MS)                 /* 200 тиков = 1 с */
@@ -1316,9 +1316,14 @@ static void evaluate_tick(void)
                     delay_put(b->delay_hist, b->delay_head, i0);
                     b->delay_head = (uint16_t)((b->delay_head + 1) % DELAY_CAP);
                 }
-                uint16_t want = (uint16_t)(dms / 5u);
+                /* +1 ячейка компенсирует округление момента фронта до тика:
+                 * выборка становится на5мс старше, фактическая задержка ≈500мс. */
+                uint16_t want = (uint16_t)(dms / 5u + 1u);
                 if (want < 1) {
                     want = 1;
+                }
+                if (want > DELAY_CAP) {
+                    want = DELAY_CAP;
                 }
                 const uint16_t idx = (uint16_t)((b->delay_head + DELAY_CAP - want) % DELAY_CAP);
                 out = delay_get(b->delay_hist, idx);
