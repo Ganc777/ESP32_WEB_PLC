@@ -36,6 +36,7 @@ static void ow_config(int pin)
     io.pull_down_en = GPIO_PULLDOWN_DISABLE;
     io.intr_type = GPIO_INTR_DISABLE;
     gpio_config(&io);
+    gpio_set_drive_capability((gpio_num_t)pin, GPIO_DRIVE_CAP_3);
     ow_release(pin);
 }
 
@@ -100,6 +101,43 @@ static uint8_t ow_read_byte(int pin)
     return v;
 }
 
+/* Передаёт байт и сразу после его последнего бита включает сильную
+ * подтяжку (push-pull высокий уровень). Это требуется датчикам в режиме
+ * паразитного питания на время преобразования температуры. */
+static void ow_write_byte_strong(int pin, uint8_t v)
+{
+    for (int i = 0; i < 8; i++) {
+        const uint8_t bit = (uint8_t)(v >> i) & 1u;
+        portENTER_CRITICAL(&s_ow_mux);
+        gpio_set_level((gpio_num_t)pin, 0);
+        if (bit) {
+            esp_rom_delay_us(2);
+            ow_release(pin);
+            esp_rom_delay_us(60);
+        } else {
+            esp_rom_delay_us(60);
+            ow_release(pin);
+            if (i != 7) {
+                esp_rom_delay_us(5);
+            }
+        }
+        if (i == 7) {
+            gpio_set_level((gpio_num_t)pin, 1);
+            gpio_set_direction((gpio_num_t)pin, GPIO_MODE_INPUT_OUTPUT);
+            gpio_set_level((gpio_num_t)pin, 1);
+        }
+        portEXIT_CRITICAL(&s_ow_mux);
+    }
+}
+
+static void ow_strong_release(int pin)
+{
+    portENTER_CRITICAL(&s_ow_mux);
+    gpio_set_level((gpio_num_t)pin, 1);
+    gpio_set_direction((gpio_num_t)pin, GPIO_MODE_INPUT_OUTPUT_OD);
+    portEXIT_CRITICAL(&s_ow_mux);
+}
+
 static uint8_t ow_crc8(const uint8_t *data, size_t len)
 {
     uint8_t crc = 0;
@@ -140,15 +178,20 @@ static bool ow_start_convert(int pin)
         return false;
     }
     ow_write_byte(pin, OW_SKIP_ROM);
-    ow_write_byte(pin, OW_CONVERT_T);
+    ow_write_byte_strong(pin, OW_CONVERT_T);
     return true;
 }
 
 /* Читает scratchpad и возвращает температуру в десятых °C.
  * tenths — округлённое значение со знаком; negative — знак исходного
- * значения (даже если после округления tenths == 0). */
-static bool ow_read_temp(int pin, uint8_t family, int16_t *tenths, bool *negative)
+ * значения (даже если после округления tenths == 0).
+ * reset_default — в регистрах ровно состояние после включения (85 °C и
+ * COUNT_REMAIN/COUNT_PER_C по умолчанию): у старого датчика при недостатке
+ * питания такое чтение означает, что преобразование ещё не завершилось. */
+static bool ow_read_temp(int pin, uint8_t family, int16_t *tenths, bool *negative,
+                         bool *reset_default)
 {
+    *reset_default = false;
     if (!ow_reset(pin)) {
         return false;
     }
@@ -162,8 +205,21 @@ static bool ow_read_temp(int pin, uint8_t family, int16_t *tenths, bool *negativ
         return false;
     }
     const int16_t raw = (int16_t)((uint16_t)sp[0] | ((uint16_t)sp[1] << 8));
-    const float c = (family == OW_FAMILY_B20) ? ((float)raw * 0.0625f)
-                                             : ((float)raw * 0.5f);
+    const bool is_b20 = (family == OW_FAMILY_B20);
+    const int16_t reset_raw = is_b20 ? (int16_t)0x0550 : (int16_t)0x00AA;
+    *reset_default = (raw == reset_raw && sp[6] == 0x0C && sp[7] == 0x10);
+    float c;
+    if (is_b20) {
+        c = (float)raw * 0.0625f;
+    } else {
+        /* DS18S20/DS1820: штатные 9 бит дают 0,5 °C, а COUNT_REMAIN и
+         * COUNT_PER_C позволяют получить расширенное разрешение по формуле
+         * из даташита: TEMP = TEMP_READ - 0,25 + (COUNT_PER_C - COUNT_REMAIN)/COUNT_PER_C. */
+        const int32_t cpc = sp[7] ? sp[7] : 16;
+        const int32_t cr = sp[6];
+        const int32_t temp_read = raw >> 1;
+        c = (float)temp_read - 0.25f + (float)(cpc - cr) / (float)cpc;
+    }
     const bool neg = c < 0.0f;
     const float abs_c = fabsf(c);
     const int32_t a10 = (int32_t)(abs_c * 10.0f + 0.5f);
@@ -182,6 +238,7 @@ static void thermo_task(void *arg)
     (void)arg;
     uint8_t indices[LOGIC_MAX_BLOCKS];
     uint8_t pins[LOGIC_MAX_BLOCKS];
+    uint8_t bad[OW_MAX_PINS] = { 0 };
     for (;;) {
         if (!logic_is_running()) {
             vTaskDelay(pdMS_TO_TICKS(250));
@@ -209,8 +266,9 @@ static void thermo_task(void *arg)
             }
         }
 
-        /* Преобразование запускаем сразу на всех шинах, затем ждём 12-битное
-         * время преобразования. Чтение каждого scratchpad занимает ~5 мс. */
+        /* Преобразование запускаем сразу на всех шинах. Для старых
+         * DS18S20/DS1820 в паразитном питании преобразование может идти
+         * дольше штатных 750 мс, поэтому ждём с запасом. */
         for (int w = 0; w < nw; w++) {
             ow_config(work[w].pin);
             uint8_t family = ow_family(work[w].pin);
@@ -218,16 +276,37 @@ static void thermo_task(void *arg)
                 work[w].family = family;
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(800));
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        for (int w = 0; w < nw; w++) {
+            if (work[w].family) {
+                ow_strong_release(work[w].pin);
+            }
+        }
 
         for (int w = 0; w < nw; w++) {
             int16_t tenths = 0;
             bool neg = false;
+            bool reset_default = false;
             bool valid = work[w].family &&
-                         ow_read_temp(work[w].pin, work[w].family, &tenths, &neg);
+                         ow_read_temp(work[w].pin, work[w].family, &tenths, &neg,
+                                      &reset_default);
+            /* 85 °C с контрольными регистрами после включения — не измерение,
+             * а сорванное преобразование. Не показываем его и не затираем
+             * последнее достоверное значение; повторим преобразование позже. */
+            const bool good = valid && !reset_default;
+            if (good) {
+                bad[w] = 0;
+            } else if (bad[w] < 255) {
+                bad[w]++;
+            }
             for (int i = 0; i < n; i++) {
                 if (pins[i] == work[w].pin) {
-                    logic_thermo_publish(indices[i], tenths, neg, valid);
+                    if (good) {
+                        logic_thermo_publish(indices[i], tenths, neg, true);
+                    } else if (bad[w] >= 15) {
+                        /* Долго нет достоверного чтения (или датчик отключён). */
+                        logic_thermo_publish(indices[i], 0, false, false);
+                    }
                 }
             }
         }
