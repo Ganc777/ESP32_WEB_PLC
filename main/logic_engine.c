@@ -545,6 +545,13 @@ static void normalize_block_pulse(logic_block_t *b)
         return;
     }
     switch (b->type) {
+    case LG_COUNTER:
+        /* У счётчика только два режима: по фронту и по спаду. Старые схемы
+         * с «любым» фронтом (2) переводим в счёт по фронту. */
+        if (b->d != LG_EDGE_RISE && b->d != LG_EDGE_FALL) {
+            b->d = LG_EDGE_RISE;
+        }
+        break;
     case LG_REMOTE:
     case LG_REMOTE_TG:
     case LG_REMOTE_EM:
@@ -1396,11 +1403,17 @@ static void evaluate_tick(void)
             if (n < 1) {
                 n = 1;
             }
+            const uint8_t count_edge = (blk->d == LG_EDGE_FALL) ? LG_EDGE_FALL : LG_EDGE_RISE;
+            const uint8_t reset_edge = (count_edge == LG_EDGE_FALL) ? LG_EDGE_RISE : LG_EDGE_FALL;
             if (i1) {
                 b->counter = 0;
-            } else if (edge_detect(b->prev_in[0], i0, blk->d)) {
+            } else if (b->counter >= n && edge_detect(b->prev_in[0], i0, reset_edge)) {
+                /* Достигли N — ждём противоположный фронт счётного входа:
+                 * считали по фронту → сброс по спаду; по спаду → по фронту. */
+                b->counter = 0;
+            } else if (edge_detect(b->prev_in[0], i0, count_edge)) {
                 if (b->counter < n) {
-                    b->counter++;   /* после N счёт стоит до сброса */
+                    b->counter++;   /* на N ждём противоположный фронт для сброса */
                 }
             }
             if (b->counter > n) {
