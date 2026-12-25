@@ -1312,7 +1312,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.49</span>
+      <span class="pill ok">версия 3.4.50</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6471,11 +6471,11 @@ function logicParams(b) {
     case LG.INPUT: return [
       { k: 'a', label: 'Пин', kind: 'pin-in', tip: 'номер свободного GPIO для чтения' },
       { k: 'b', label: 'Подтяжка', kind: 'pull', tip: 'подтяжка входа' },
-      { k: 'c', label: 'Инверсия', kind: 'bool', tip: 'инвертировать уровень' }
+      { k: 'c', label: 'Инверсия выхода', kind: 'checkbox', tip: 'инвертировать выходной уровень после чтения входа' }
     ];
     case LG.OUTPUT: return [
       { k: 'a', label: 'Пин', kind: 'pin-out', tip: 'номер свободного GPIO для вывода (или «Виртуальный» — без GPIO, только передача сигнала по схеме)' },
-      { k: 'c', label: 'Инверсия', kind: 'bool', tip: 'инвертировать перед выводом' }
+      { k: 'c', label: 'Инверсия выхода', kind: 'checkbox', tip: 'инвертировать выходной уровень перед выводом' }
     ];
     case LG.AND: case LG.OR: case LG.XOR: case LG.NAND: case LG.NOR:
       return [{ k: 'a', label: 'Входов', kind: 'num', tip: 'число входов логического элемента (2–8)', min: 2, max: 8, step: 1 }];
@@ -6483,7 +6483,7 @@ function logicParams(b) {
     case LG.DELAY: return [
       { k: 'a', label: 'Задержка, мс', kind: 'num', tip: 'задержка прохождения сигнала', min: 5, max: 3600000, step: 1 },
       { k: 'b', label: 'Задержка на', kind: 'delaymode', tip: 'задерживать включение, отключение или оба' },
-      { k: 'd', label: 'Инверсия', kind: 'bool', tip: 'инвертировать после задержки' }
+      { k: 'd', label: 'Инверсия выхода', kind: 'checkbox', tip: 'инвертировать выходной уровень после задержки' }
     ];
     case LG.COUNTER: return [
       { k: 'a', label: 'До N', kind: 'num', tip: 'считать до этого числа', min: 1, max: 1000000, step: 1 },
@@ -6645,7 +6645,7 @@ function logicParams(b) {
     case LG.DELAY_TIMER: return [
       { k: 'a', label: 'чч:мм:сс', kind: 'minsec', tip: 'задержка в часах, минутах и секундах (0–23:59:59)' },
       { k: 'b', label: 'Режим', kind: 'delaymode', tip: 'какой фронт задерживать' },
-      { k: 'd', label: 'Инверсия', kind: 'checkbox', tip: 'инвертировать выход (0↔1)' }
+      { k: 'd', label: 'Инверсия выхода', kind: 'checkbox', tip: 'инвертировать выходной уровень (0↔1)' }
     ];
     case LG.EVENT: return [
       { k: 'a', label: 'Событие', kind: 'eventtype', tip: 'какое состояние отслеживать; перезагрузка — только импульс, сработает через 2 мин после запуска' },
