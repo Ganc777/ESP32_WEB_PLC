@@ -1404,16 +1404,16 @@ static void evaluate_tick(void)
                 n = 1;
             }
             const uint8_t count_edge = (blk->d == LG_EDGE_FALL) ? LG_EDGE_FALL : LG_EDGE_RISE;
-            const uint8_t reset_edge = (count_edge == LG_EDGE_FALL) ? LG_EDGE_RISE : LG_EDGE_FALL;
             if (i1) {
-                b->counter = 0;
-            } else if (b->counter >= n && edge_detect(b->prev_in[0], i0, reset_edge)) {
-                /* Достигли N — ждём противоположный фронт счётного входа:
-                 * считали по фронту → сброс по спаду; по спаду → по фронту. */
                 b->counter = 0;
             } else if (edge_detect(b->prev_in[0], i0, count_edge)) {
                 if (b->counter < n) {
-                    b->counter++;   /* на N ждём противоположный фронт для сброса */
+                    b->counter++;
+                } else {
+                    /* Внутренняя цепочка сброса по разряду N+1: следующий
+                     * счётный импульс после N работает как самосвязь со
+                     * следующим выходом и обнуляет счёт. */
+                    b->counter = 0;
                 }
             }
             if (b->counter > n) {
