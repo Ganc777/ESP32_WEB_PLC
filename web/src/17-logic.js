@@ -272,9 +272,11 @@ var IND_FORMATS = [
   { f: '#.###', intd: 1, dec: 3, div: 1000 }
 ];
 var IND_UNITS = ['мВ', 'В', 'мА', 'А', '%', '°C'];
+var IND_UNIT_OPTIONS = IND_UNITS.concat(['—']);
 function indicatorUnit(b) {
   var u = Math.round(Number(b && b.d));
-  if (!(u >= 0) || u >= IND_UNITS.length) u = 0;
+  if (u === IND_UNITS.length) return '';   /* прочерк — без единиц */
+  if (!(u >= 0) || u > IND_UNITS.length) u = 0;
   return IND_UNITS[u];
 }
 function indicatorFormatDef(b) {
@@ -781,10 +783,10 @@ function paramControl(spec, val, block, idx, panel) {
         (IND_FORMATS[fi].f === indDef.f ? ' selected' : '') + '>' + IND_FORMATS[fi].f + '</option>';
     }
     var indU = Math.round(Number(block && block.d));
-    if (!(indU >= 0) || indU >= IND_UNITS.length) indU = 0;
+    if (!(indU >= 0) || indU >= IND_UNIT_OPTIONS.length) indU = 0;
     h += '</select><select data-k="d" title="Единица измерения — только обозначение на табло; пересчёт задаёт формат">';
-    for (var ui2 = 0; ui2 < IND_UNITS.length; ui2++) {
-      h += '<option value="' + ui2 + '"' + (ui2 === indU ? ' selected' : '') + '>' + IND_UNITS[ui2] + '</option>';
+    for (var ui2 = 0; ui2 < IND_UNIT_OPTIONS.length; ui2++) {
+      h += '<option value="' + ui2 + '"' + (ui2 === indU ? ' selected' : '') + '>' + IND_UNIT_OPTIONS[ui2] + '</option>';
     }
     h += '</select></div>';
   } else if (spec.kind === 'scopescale') {

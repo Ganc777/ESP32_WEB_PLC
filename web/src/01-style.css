@@ -852,6 +852,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .ind-unit { font-size: 13px; font-weight: 600; color: #62c8ff; white-space: nowrap; }
+.ind-unit:empty { display: none; }
 .ind-fmt { display: flex; flex: 1 1 auto; min-width: 0; }
 .lg-block .ind-fmt { width: 100%; flex: 0 0 auto; }
 #logicEditBody .ind-fmt { width: 160px; flex: 0 0 160px; }
