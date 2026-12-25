@@ -1312,7 +1312,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.48</span>
+      <span class="pill ok">версия 3.4.49</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6645,7 +6645,7 @@ function logicParams(b) {
     case LG.DELAY_TIMER: return [
       { k: 'a', label: 'чч:мм:сс', kind: 'minsec', tip: 'задержка в часах, минутах и секундах (0–23:59:59)' },
       { k: 'b', label: 'Режим', kind: 'delaymode', tip: 'какой фронт задерживать' },
-      { k: 'd', label: 'Инверсия', kind: 'chk', tip: 'инвертировать выход (0↔1)' }
+      { k: 'd', label: 'Инверсия', kind: 'checkbox', tip: 'инвертировать выход (0↔1)' }
     ];
     case LG.EVENT: return [
       { k: 'a', label: 'Событие', kind: 'eventtype', tip: 'какое состояние отслеживать; перезагрузка — только импульс, сработает через 2 мин после запуска' },

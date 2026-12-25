@@ -558,7 +558,7 @@ function logicParams(b) {
     case LG.DELAY_TIMER: return [
       { k: 'a', label: 'чч:мм:сс', kind: 'minsec', tip: 'задержка в часах, минутах и секундах (0–23:59:59)' },
       { k: 'b', label: 'Режим', kind: 'delaymode', tip: 'какой фронт задерживать' },
-      { k: 'd', label: 'Инверсия', kind: 'chk', tip: 'инвертировать выход (0↔1)' }
+      { k: 'd', label: 'Инверсия', kind: 'checkbox', tip: 'инвертировать выход (0↔1)' }
     ];
     case LG.EVENT: return [
       { k: 'a', label: 'Событие', kind: 'eventtype', tip: 'какое состояние отслеживать; перезагрузка — только импульс, сработает через 2 мин после запуска' },

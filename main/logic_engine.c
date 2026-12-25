@@ -40,10 +40,7 @@ void led_set_base(bool on);
 static const char *TAG = "logic";
 
 #define NVS_NS        "logic"
-#define DELAY_CAP     (LOGIC_MAX_DELAY_MS / LOGIC_TICK_MS + 1) /* 401: запас на округление */
-#define DELAY_WORDS   ((DELAY_CAP + 63) / 64)                /* 7 x 64 бит */
-#define TIMER_WORDS   ((LOGIC_MAX_TIMER_S + 63) / 64)        /* 57 x 64 бит */
-#define TIMER_TICKS   (1000 / LOGIC_TICK_MS)                 /* 200 тиков = 1 с */
+#define TIMER_WORDS   ((LOGIC_MAX_TIMER_S + 63) / 64)        /* 1351 x 64 бит: кольцо таймера */
 
 /* История задержки — это битовое кольцо: один бит на тик вместо одного байта. */
 static inline void delay_put(uint64_t *hist, uint16_t idx, uint8_t v)
@@ -76,9 +73,8 @@ typedef struct {
     /* состояние по типам */
     uint8_t  sr_q;
     uint32_t counter;
-    uint64_t delay_hist[DELAY_WORDS];
-    uint16_t delay_head;
-    uint32_t delay_acc_us;  /* накопленное время для выборки задержки шагом 5 мс */
+    uint16_t delay_head;    /* LG_DELAY: индекс чтения очереди фронтов */
+    uint32_t delay_acc_us;  /* LG_DELAY_TIMER: накопление до секундной ячейки */
     uint64_t timer_hist[TIMER_WORDS];
     uint16_t timer_head;
     uint16_t timer_tick;
@@ -1307,26 +1303,43 @@ static void evaluate_tick(void)
                 }
                 out = (i0 || now_ms < b->rem_until_ms) ? 1 : 0;
             } else {
-                /* История хранит отсчёты с шагом 5 мс. За каждый фактический
-                 * тик добавляем столько 5-мс ячеек, сколько реально прошло
-                 * времени: задержка больше не зависит от длительности eval. */
-                b->delay_acc_us += s_tick_us;
-                while (b->delay_acc_us >= 5000u) {
-                    b->delay_acc_us -= 5000u;
-                    delay_put(b->delay_hist, b->delay_head, i0);
-                    b->delay_head = (uint16_t)((b->delay_head + 1) % DELAY_CAP);
+                /* Оба фронта: очередь событий с метками реального времени.
+                 * Раньше кольцо на 5мс ограничивало задержку двумя секундами
+                 * (поле UI до часа молча обрезалось). Очередь хранит только
+                 * моменты изменения входа и поддерживает любую задержку до
+                 * LOGIC_MAX_DELAY_MS; timer_hist этого типа не занят таймером. */
+                const uint16_t qcap = (uint16_t)(sizeof(b->timer_hist) /
+                                                  sizeof(b->timer_hist[0]));
+                uint16_t qhead = b->timer_head;
+                uint16_t qtail = b->delay_head;
+                uint16_t qcount = b->timer_tick;
+                const uint32_t now_ms = (uint32_t)(now_us / 1000LL);
+                out = b->out[0] ^ inv;   /* предыдущее неинвертированное значение */
+                if (i0 != b->prev_in[0]) {
+                    if (qcount >= qcap) {
+                        /* Переполнение возможно только при тысячах фронтов
+                         * внутри одного окна; теряем самый старый фронт. */
+                        qtail = (uint16_t)((qtail + 1) % qcap);
+                        qcount--;
+                    }
+                    b->timer_hist[qhead] = ((uint64_t)now_ms << 32) | (uint64_t)i0;
+                    qhead = (uint16_t)((qhead + 1) % qcap);
+                    qcount++;
                 }
-                /* +1 ячейка компенсирует округление момента фронта до тика:
-                 * выборка становится на5мс старше, фактическая задержка ≈500мс. */
-                uint16_t want = (uint16_t)(dms / 5u + 1u);
-                if (want < 1) {
-                    want = 1;
+                while (qcount > 0) {
+                    const uint64_t ev = b->timer_hist[qtail];
+                    const uint32_t at = (uint32_t)(ev >> 32);
+                    const uint8_t level = (uint8_t)(ev & 1u);
+                    if ((int32_t)(now_ms - at) < (int32_t)dms) {
+                        break;
+                    }
+                    out = level;
+                    qtail = (uint16_t)((qtail + 1) % qcap);
+                    qcount--;
                 }
-                if (want > DELAY_CAP) {
-                    want = DELAY_CAP;
-                }
-                const uint16_t idx = (uint16_t)((b->delay_head + DELAY_CAP - want) % DELAY_CAP);
-                out = delay_get(b->delay_hist, idx);
+                b->timer_head = qhead;
+                b->delay_head = qtail;
+                b->timer_tick = qcount;
             }
             b->out[0] = out ^ inv;
             break;
@@ -2156,7 +2169,6 @@ static void evaluate_tick(void)
         default:
             break;
         }
-
         /* запоминаем пик «видел 1», чтобы импульс длиной в один тик оставался видимым
          * до следующего опроса; сбрасывается в logic_snapshot. */
         for (int k = 0; k < LG_MAX_OUT; k++) {
