@@ -125,6 +125,7 @@ typedef enum {
  * (0 работает, пока start=1, 1 переключение по фронту). d = фронт (режим переключения). */
 #define LG_SEQ_LOOP(x)   ((x) & 1)
 #define LG_SEQ_TOGGLE(x) (((x) >> 1) & 1)
+#define LG_SEQ_EFFECT(x) ((((x) >> 2) & 7) >= 2 ? (((x) >> 2) & 7) : ((x) & 1))
 
 typedef struct {
     uint8_t type;

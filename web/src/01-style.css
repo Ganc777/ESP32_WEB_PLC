@@ -848,14 +848,14 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .ind-val {
   display: block; font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
   font-size: 32px; font-weight: 700; line-height: 1.12; letter-spacing: 2px;
-  color: #62c8ff; text-shadow: 0 0 7px rgba(70, 180, 255, .38);
+  color: var(--ind-color, #62c8ff); text-shadow: 0 0 7px var(--ind-color, #62c8ff);
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.ind-unit { font-size: 13px; font-weight: 600; color: #62c8ff; white-space: nowrap; }
+.ind-unit { font-size: 13px; font-weight: 600; color: var(--ind-color, #62c8ff); white-space: nowrap; }
 .ind-unit:empty { display: none; }
 .ind-fmt { display: flex; flex: 1 1 auto; min-width: 0; }
 .lg-block .ind-fmt { width: 100%; flex: 0 0 auto; }
-#logicEditBody .ind-fmt { width: 160px; flex: 0 0 160px; }
+#logicEditBody .ind-fmt { width: 100%; flex: 1 1 auto; }
 .ind-fmt { gap: 3px; }
 .ind-fmt select { flex: 1 1 0; width: 0; min-width: 0; padding: 3px 3px; font-size: 11px; }
 .ind-fmt select:first-child { flex: 1.35 1 0; }

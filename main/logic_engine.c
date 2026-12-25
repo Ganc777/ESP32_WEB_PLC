@@ -120,7 +120,7 @@ typedef struct {
  * генератор, счётчик, защёлку, компаратор, состояние пульта и остаток импульса.
  * Этого достаточно, чтобы после перезагрузки программа продолжила с того же шага. */
 #define LOGIC_RESUME_MAGIC   0x4C52534Du   /* 'LRSM' */
-#define LOGIC_RESUME_VERSION 4u
+#define LOGIC_RESUME_VERSION 5u
 typedef struct {
     uint32_t counter;
     uint32_t seq_phase;
@@ -154,6 +154,8 @@ static EXT_RAM_BSS_ATTR bstate_t      s_b[LOGIC_MAX_BLOCKS];
 static EXT_RAM_BSS_ATTR logic_wire_t  s_w[LOGIC_MAX_WIRES];
 static EXT_RAM_BSS_ATTR uint32_t      s_persist[LOGIC_MAX_BLOCKS];
 static volatile uint32_t s_eval_us;   /* длительность последнего evaluate_tick */
+static uint32_t s_tick_us = LOGIC_TICK_MS * 1000u; /* фактический интервал между тиками */
+static int64_t s_last_eval_us;         /* начало предыдущего evaluate_tick */
 static char s_call_dtmf[24];          /* принятые DTMF-коды текущего звонка */
 static volatile bool s_persist_dirty; /* состояние пульта/защёлки/календаря изменилось */
 static int64_t s_persist_last_us;     /* когда состояние последний раз писали в NVS */
@@ -1411,8 +1413,11 @@ static void evaluate_tick(void)
                 n_out = 4;
             }
             const uint32_t step = (uint32_t)blk->b > 0 ? (uint32_t)blk->b : 500;
-            const uint8_t loop = LG_SEQ_LOOP(blk->c);
             const uint8_t toggle = LG_SEQ_TOGGLE(blk->c);
+            const uint8_t effect = LG_SEQ_EFFECT(blk->c);
+            const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+            const bool was_running = b->seq_running != 0;
+            const uint32_t step_us = step * 1000u;
 
             if (toggle) {
                 if (edge_detect(b->prev_in[0], i0, blk->d)) {
@@ -1421,6 +1426,7 @@ static void evaluate_tick(void)
                         b->seq_step = 0;
                         b->seq_phase = 0;
                         b->seq_dir = 0;
+                        b->counter = now_ms | 1u;
                     }
                 }
             } else {
@@ -1430,16 +1436,23 @@ static void evaluate_tick(void)
                     b->seq_phase = 0;
                     b->seq_dir = 0;
                 }
+                if (!was_running && b->seq_running) {
+                    b->counter = now_ms | 1u;
+                }
             }
 
             for (int k = 0; k < LG_MAX_OUT; k++) {
                 b->out[k] = 0;
             }
             if (b->seq_running) {
-                b->seq_phase += LOGIC_TICK_MS;
-                if (b->seq_phase >= step) {
-                    b->seq_phase = 0;
-                    if (loop) {
+                b->seq_phase += s_tick_us;
+                if (b->seq_phase >= step_us) {
+                    b->seq_phase %= step_us;
+                    switch (effect) {
+                    case 0:   /* по кругу */
+                        b->seq_step = (uint8_t)((b->seq_step + 1) % n_out);
+                        break;
+                    case 1:   /* качание */
                         if (b->seq_dir == 0) {
                             if (b->seq_step + 1 >= n_out) {
                                 b->seq_dir = 1;
@@ -1447,20 +1460,87 @@ static void evaluate_tick(void)
                             } else {
                                 b->seq_step++;
                             }
+                        } else if (b->seq_step == 0) {
+                            b->seq_dir = 0;
+                            b->seq_step = (n_out > 1) ? 1 : 0;
                         } else {
-                            if (b->seq_step == 0) {
-                                b->seq_dir = 0;
-                                b->seq_step = (n_out > 1) ? 1 : 0;
-                            } else {
-                                b->seq_step--;
-                            }
+                            b->seq_step--;
                         }
-                    } else {
+                        break;
+                    case 2:   /* встречная волна */
                         b->seq_step = (uint8_t)((b->seq_step + 1) % n_out);
+                        break;
+                    case 3:   /* заливка */
+                        b->seq_step = (uint8_t)((b->seq_step + 1) % (n_out + 1));
+                        break;
+                    case 4:   /* мигание парами */
+                    case 7:   /* мигание всех */
+                        b->seq_step = (uint8_t)((b->seq_step + 1) % 2);
+                        break;
+                    case 5: { /* случайный огонь */
+                        b->counter = b->counter * 1664525u + 1013904223u;
+                        uint8_t r = (uint8_t)((b->counter >> 16) % n_out);
+                        if (n_out > 1 && r == b->seq_dir) {
+                            r = (uint8_t)((r + 1) % n_out);
+                        }
+                        b->seq_dir = r;
+                        b->seq_step = r;
+                        break;
+                    }
+                    case 6:   /* случайное мерцание */
+                        b->counter = b->counter * 1664525u + 1013904223u;
+                        b->seq_step = (uint8_t)((b->counter >> 16) & 0xFFu);
+                        break;
+                    default:
+                        break;
                     }
                 }
-                if (b->seq_step < n_out) {
-                    b->out[b->seq_step] = 1;
+                uint16_t mask = 0;
+                switch (effect) {
+                case 0:
+                case 1:
+                case 5:
+                    if (b->seq_step < n_out) {
+                        mask = (uint16_t)(1u << b->seq_step);
+                    }
+                    break;
+                case 2:
+                    if (b->seq_step < n_out) {
+                        mask = (uint16_t)((1u << b->seq_step) |
+                                          (1u << (n_out - 1 - b->seq_step)));
+                    }
+                    break;
+                case 3:
+                    if (b->seq_step < n_out) {
+                        for (uint32_t k = 0; k <= b->seq_step && k < n_out; k++) {
+                            mask |= (uint16_t)(1u << k);
+                        }
+                    }
+                    break;
+                case 4:
+                    for (uint32_t k = 0; k < n_out; k++) {
+                        if ((k & 1u) == (uint32_t)b->seq_step) {
+                            mask |= (uint16_t)(1u << k);
+                        }
+                    }
+                    break;
+                case 7:
+                    if (b->seq_step == 0) {
+                        mask = (uint16_t)((1u << n_out) - 1u);
+                    }
+                    break;
+                case 6:
+                    for (uint32_t k = 0; k < n_out; k++) {
+                        if ((b->counter >> (12 + k)) & 1u) {
+                            mask |= (uint16_t)(1u << k);
+                        }
+                    }
+                    break;
+                default:
+                    break;
+                }
+                for (uint32_t k = 0; k < n_out; k++) {
+                    b->out[k] = (mask >> k) & 1u;
                 }
             }
             break;
@@ -2060,8 +2140,21 @@ static void logic_task(void *arg)
         lock();
         if (s_running && s_nb > 0) {
             const int64_t t0 = esp_timer_get_time();
+            uint32_t dt_us = s_last_eval_us ? (uint32_t)(t0 - s_last_eval_us)
+                                            : (uint32_t)(LOGIC_TICK_MS * 1000);
+            if (dt_us < (uint32_t)(LOGIC_TICK_MS * 1000)) {
+                dt_us = (uint32_t)(LOGIC_TICK_MS * 1000);
+            }
+            if (dt_us > 1000000u) {
+                dt_us = 1000000u;
+            }
+            s_tick_us = dt_us;
+            s_last_eval_us = t0;
             evaluate_tick();
             s_eval_us = (uint32_t)(esp_timer_get_time() - t0);
+        } else {
+            s_last_eval_us = 0;
+            s_tick_us = LOGIC_TICK_MS * 1000u;
         }
         /* Сохранение только по событию: наблюдаем за состоянием сохраняемых
          * типов (пульт, защёлка, календарь — с чекбоксом «Сохранять»).

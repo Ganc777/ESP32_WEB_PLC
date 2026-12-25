@@ -316,7 +316,7 @@ static void thermo_task(void *arg)
 
 void thermo1820_init(void)
 {
-    if (xTaskCreate(thermo_task, "thermo", 4096, NULL, 2, NULL) != pdPASS) {
+    if (xTaskCreate(thermo_task, "thermo", 3072, NULL, 2, NULL) != pdPASS) {
         ESP_LOGE(TAG, "задача термометра не создана");
     }
 }

@@ -31,7 +31,7 @@ var LG_DESC = [
   'RS-защёлка: входы set/reset (уровни) ставят/сбрасывают выход; «Сохранять при сбросе» — запись в NVS',
   'Счётчик импульсов до N: вход «счёт» (по фронту), вход «сброс»; верхний аналоговый выход — текущее значение счёта, мВ; при N ≤ 10 — N цифровых выходов, единица только на достигнутом счёте; при N > 10 — один цифровой выход достижения N',
   'Генератор: меандр (период/импульс, мс) непрерывно или пачкой; входы «вкл (гейт)» и «старт пачки»',
-  'Бегущий огонь: 1–4 выхода по шагам (длительность «Шаг, мс»), режимы цикла и пуска; вход «запуск»',
+  'Бегущий огонь: 1–4 выхода по шагам (длительность «Шаг, мс»); эффекты: по кругу, качание, встречная волна, заливка, мигание парами, случайный огонь, случайное мерцание, мигание всех; способ пуска: пока 1 или переключение по фронту; вход «запуск»',
   'Пульт BT: реагирует на BLE-команду; действие — включить/отключить/переключить/импульс («Импульс, мс»); выход «сигнал»',
   'Пульт SMS: импульс 500 мс при входящей SMS; фильтры по номеру и тексту (пусто = любой)',
   'Текст в SMS: отправка SMS по фронту входа «запуск отправки»; перед отправкой проверка готовности модема (включает и ждёт); выходы: «СМС отправлена», «ошибка», «SIM зарегистрирована»; количество попыток. Только латиница, цифры и ASCII-символы — кириллица запрещена. Дополнить текст (галочки под «добавить»): верхняя — дискретный вход (при 1 — текст из первого поля, при 0 — из второго; по умолчанию «: Yes» / «: No»); нижняя — аналоговый вход; справа два списка: формат #### / ###.# / ##.## / #.### (как у «Индикатора»: число знаков и неявный делитель 1/10/100/1000, ведущие нули не выводятся) и латинская единица mV / V / mA / A / % / C (только подпись, без пересчёта). При двух галочках сначала дискретное, затем аналоговое.',
@@ -74,6 +74,11 @@ var LG_DAC_PINS = [25];
 var LG_MAX_BLOCKS = 128;
 var LG_MAX_WIRES = 256;
 var LG_COUNTER_OUT_MAX = 10;
+var SEQ_EFFECT_NAMES = ['По кругу', 'Качание', 'Встречная волна', 'Заливка', 'Мигание парами', 'Случайный огонь', 'Случайное мерцание', 'Мигание всех'];
+function seqEffect(v) {
+  var e = (Math.round(Number(v) || 0) >> 2) & 7;
+  return e >= 2 ? e : (Number(v) || 0) & 1;
+}
 
 var LG_W = 168;   /* ширина карточки блока для расчёта портов */
 
@@ -275,6 +280,21 @@ var IND_FORMATS = [
 ];
 var IND_UNITS = ['мВ', 'В', 'мА', 'А', '%', '°C'];
 var IND_UNIT_OPTIONS = IND_UNITS.concat(['—']);
+/* Цвета табло Индикатора. По умолчанию — прежний синий. */
+var IND_COLORS = [
+  { name: 'Синий', css: '#62c8ff' },
+  { name: 'Красный', css: '#ff5252' },
+  { name: 'Оранжевый', css: '#ff9f43' },
+  { name: 'Жёлтый', css: '#ffe066' },
+  { name: 'Зелёный', css: '#4dff88' },
+  { name: 'Голубой', css: '#3ee6ff' },
+  { name: 'Фиолетовый', css: '#c084fc' }
+];
+function indicatorColor(b) {
+  var c = Math.round(Number(b && b.b));
+  if (!(c >= 0) || c >= IND_COLORS.length) c = 0;
+  return IND_COLORS[c];
+}
 function indicatorUnit(b) {
   var u = Math.round(Number(b && b.d));
   if (u === IND_UNITS.length) return '';   /* прочерк — без единиц */
@@ -669,10 +689,12 @@ function paramControl(spec, val, block, idx, panel) {
         '<option value="' + (1 + ed * 2) + '"' + (mode === 1 ? ' selected' : '') + '>пачка</option></select> ' +
         '<select data-k="de">' + edgeOptions(ed) + '</select>';
   } else if (spec.kind === 'seqmode') {
-    var loop = v & 1, togg = (v >> 1) & 1;
-    h = '<select data-k="cl"><option value="0"' + (loop === 0 ? ' selected' : '') + '>цикл вперёд</option>' +
-        '<option value="1"' + (loop === 1 ? ' selected' : '') + '>вперёд-назад</option></select> ' +
-        '<select data-k="ct"><option value="0"' + (togg === 0 ? ' selected' : '') + '>пока 1</option>' +
+    var eff = seqEffect(v), togg = (v >> 1) & 1;
+    h = '<select data-k="ce" title="Эффект гирлянды">';
+    for (var ei = 0; ei < SEQ_EFFECT_NAMES.length; ei++) {
+      h += '<option value="' + ei + '"' + (eff === ei ? ' selected' : '') + '>' + SEQ_EFFECT_NAMES[ei] + '</option>';
+    }
+    h += '</select> <select data-k="ct"><option value="0"' + (togg === 0 ? ' selected' : '') + '>пока 1</option>' +
         '<option value="2"' + (togg === 1 ? ' selected' : '') + '>по фронту (toggle)</option></select>';
   } else if (spec.kind === 'remote') {
     h = '<select data-k="' + spec.k + '"><option value="0"' + (v === 0 ? ' selected' : '') + '>открыть</option>' +
@@ -817,6 +839,12 @@ function paramControl(spec, val, block, idx, panel) {
     h += '</select><select data-k="d" title="Единица измерения — только обозначение на табло; пересчёт задаёт формат">';
     for (var ui2 = 0; ui2 < IND_UNIT_OPTIONS.length; ui2++) {
       h += '<option value="' + ui2 + '"' + (ui2 === indU ? ' selected' : '') + '>' + IND_UNIT_OPTIONS[ui2] + '</option>';
+    }
+    var indC = Math.round(Number(block && block.b));
+    if (!(indC >= 0) || indC >= IND_COLORS.length) indC = 0;
+    h += '</select><select data-k="b" title="Цвет цифр и единицы Индикатора">';
+    for (var ci = 0; ci < IND_COLORS.length; ci++) {
+      h += '<option value="' + ci + '"' + (ci === indC ? ' selected' : '') + '>' + IND_COLORS[ci].name + '</option>';
     }
     h += '</select></div>';
   } else if (spec.kind === 'scopescale') {
@@ -1239,7 +1267,7 @@ function renderBlocks() {
     var scopeChart = '';
     var indicatorView = '';
     if (b.type === LG.INDICATOR) {
-      indicatorView = '<div class="ind-display" data-ind-display="' + i + '" title="Показание аналогового входа"><span class="ind-val">' +
+      indicatorView = '<div class="ind-display" data-ind-display="' + i + '" style="--ind-color:' + indicatorColor(b).css + '" title="Показание аналогового входа"><span class="ind-val">' +
         esc(indicatorDisplayText(b, portInMv(i, 0), i)) + '</span><span class="ind-unit">' + esc(indicatorUnit(b)) + '</span></div>';
     }
     if (b.type === LG.SCOPE) {
@@ -1468,6 +1496,7 @@ function updateLive() {
     if (ibi >= 0 && ibi < L.blocks.length) {
       var ivv = ive.querySelector('.ind-val');
       if (ivv) ivv.textContent = indicatorDisplayText(L.blocks[ibi], portInMv(ibi, 0), ibi);
+      ive.style.setProperty('--ind-color', indicatorColor(L.blocks[ibi]).css);
       var ivu = ive.querySelector('.ind-unit');
       if (ivu) ivu.textContent = indicatorUnit(L.blocks[ibi]);
     }
@@ -2712,7 +2741,12 @@ function bindLogicUI() {
       }
     }
     if (k === 'de') L.blocks[idx].d = (L.blocks[idx].d & 1) | (Number(t.value) << 1);
-    else if (k === 'ct') L.blocks[idx].c = (L.blocks[idx].c & 1) | Number(t.value);
+    else if (k === 'ct') L.blocks[idx].c = (L.blocks[idx].c & ~2) | Number(t.value);
+    else if (k === 'ce') {
+      var ev = Math.max(0, Math.min(SEQ_EFFECT_NAMES.length - 1, Number(t.value) || 0));
+      var oldc = Number(L.blocks[idx].c) || 0;
+      L.blocks[idx].c = ev < 2 ? ((oldc & ~0x1D) | ev) : ((oldc & ~0x1D) | (ev << 2));
+    }
     else if (k === 'cl') L.blocks[idx].c = (L.blocks[idx].c & ~1) | Number(t.value);
     else if (k === 's1' || k === 's2' || k === 's3' || k === 's4') L.blocks[idx][k] = t.value;
     else if (t.dataset && t.dataset.dowbit !== undefined) {
