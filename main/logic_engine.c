@@ -78,6 +78,7 @@ typedef struct {
     uint32_t counter;
     uint64_t delay_hist[DELAY_WORDS];
     uint16_t delay_head;
+    uint32_t delay_acc_us;  /* накопленное время для выборки задержки шагом 5 мс */
     uint64_t timer_hist[TIMER_WORDS];
     uint16_t timer_head;
     uint16_t timer_tick;
@@ -107,7 +108,7 @@ typedef struct {
     int64_t verify_at_ms;   /* крайний срок проверки LG_EVENT */
     int64_t pid_integral;   /* интегральная сумма ПИД-аналогового (мВ·тик) */
     int64_t lpf_state;      /* сглаженное значение фильтра инерции (×65536) */
-    uint32_t pid_bal_ticks; /* ПИД: тиков подряд в балансе (для антиспама журнала) */
+    uint32_t pid_bal_ticks; /* ПИД: миллисекунд подряд в балансе (для антиспама журнала) */
     int16_t thermo_tenths;  /* последняя температура °C, десятые доли (со знаком) */
     uint8_t thermo_negative;/* знак исходной температуры °C */
     uint8_t thermo_valid;   /* датчик прочитан и CRC верен */
@@ -120,7 +121,7 @@ typedef struct {
  * генератор, счётчик, защёлку, компаратор, состояние пульта и остаток импульса.
  * Этого достаточно, чтобы после перезагрузки программа продолжила с того же шага. */
 #define LOGIC_RESUME_MAGIC   0x4C52534Du   /* 'LRSM' */
-#define LOGIC_RESUME_VERSION 5u
+#define LOGIC_RESUME_VERSION 6u
 typedef struct {
     uint32_t counter;
     uint32_t seq_phase;
@@ -210,7 +211,7 @@ typedef struct {
 
 /* Заголовки трасс (сами буферы каналов уже в PSRAM) не используются из ISR. */
 static EXT_RAM_BSS_ATTR trace_t s_trace[LOGIC_MAX_BLOCKS];
-static uint32_t s_trace_tick;   /* делитель: пишем каждые LG_TRACE_MS/LOGIC_TICK_MS тиков */
+static uint32_t s_trace_acc_us; /* накопленное время для отсчётов трассы раз в LG_TRACE_MS */
 
 static void trace_free(void)
 {
@@ -257,7 +258,7 @@ static void trace_alloc(void)
             traced++;
         }
     }
-    s_trace_tick = 0;
+    s_trace_acc_us = 0;
     if (traced) {
         ESP_LOGI(TAG, "trace: %d прибор(ов) по %d отсчётов", traced, LG_TRACE_MAX);
     }
@@ -1144,6 +1145,7 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
 
 static void evaluate_tick(void)
 {
+    const uint32_t tick_ms = s_tick_us / 1000u;
     /* 1. собрать входы из связей (источник = предыдущий выход). */
     for (int i = 0; i < s_nb; i++) {
         for (int p = 0; p < LG_MAX_IN; p++) {
@@ -1305,12 +1307,19 @@ static void evaluate_tick(void)
                 }
                 out = (i0 || now_ms < b->rem_until_ms) ? 1 : 0;
             } else {
-                uint16_t want = (uint16_t)(dms / LOGIC_TICK_MS);
+                /* История хранит отсчёты с шагом 5 мс. За каждый фактический
+                 * тик добавляем столько 5-мс ячеек, сколько реально прошло
+                 * времени: задержка больше не зависит от длительности eval. */
+                b->delay_acc_us += s_tick_us;
+                while (b->delay_acc_us >= 5000u) {
+                    b->delay_acc_us -= 5000u;
+                    delay_put(b->delay_hist, b->delay_head, i0);
+                    b->delay_head = (uint16_t)((b->delay_head + 1) % DELAY_CAP);
+                }
+                uint16_t want = (uint16_t)(dms / 5u);
                 if (want < 1) {
                     want = 1;
                 }
-                delay_put(b->delay_hist, b->delay_head, i0);
-                b->delay_head = (uint16_t)((b->delay_head + 1) % DELAY_CAP);
                 const uint16_t idx = (uint16_t)((b->delay_head + DELAY_CAP - want) % DELAY_CAP);
                 out = delay_get(b->delay_hist, idx);
             }
@@ -1338,9 +1347,11 @@ static void evaluate_tick(void)
                 }
                 out = (i0 || now_ms < b->rem_until_ms) ? 1 : 0;
             } else {
-                /* оба фронта: битовое кольцо с разрешением в одну секунду */
-                if (++b->timer_tick >= TIMER_TICKS) {
-                    b->timer_tick = 0;
+                /* оба фронта: битовое кольцо с разрешением в одну секунду,
+                 * сдвигаем его по фактически прошедшему времени. */
+                b->delay_acc_us += s_tick_us;
+                while (b->delay_acc_us >= 1000000u) {
+                    b->delay_acc_us -= 1000000u;
                     delay_put(b->timer_hist, b->timer_head, i0);
                     b->timer_head = (uint16_t)((b->timer_head + 1) % LOGIC_MAX_TIMER_S);
                 }
@@ -1428,14 +1439,17 @@ static void evaluate_tick(void)
             }
 
             if (b->gen_running) {
-                b->gen_phase += LOGIC_TICK_MS;
-                if (b->gen_phase >= period) {
-                    b->gen_phase -= period;
+                const uint32_t period_us = period * 1000u;
+                const uint32_t pulse_us = pulse * 1000u;
+                b->gen_phase += s_tick_us;
+                if (b->gen_phase >= period_us) {
+                    const uint32_t crossings = b->gen_phase / period_us;
+                    b->gen_phase %= period_us;
                     if (mode == LG_GEN_BURST) {
-                        b->gen_count++;
+                        b->gen_count += crossings;
                     }
                 }
-                b->out[0] = (b->gen_phase < pulse) ? 1 : 0;
+                b->out[0] = (b->gen_phase < pulse_us) ? 1 : 0;
             } else {
                 b->out[0] = 0;
             }
@@ -1799,9 +1813,9 @@ static void evaluate_tick(void)
             const int32_t P = (int32_t)((int64_t)e * kp);
             int64_t I = 0;
             if (settle_s > 0) {
-                b->pid_integral += e;
-                I = b->pid_integral * kp / ((int64_t)settle_s * 40);
-                const int64_t lim = (int64_t)3300 * settle_s * 40 / kp;
+                b->pid_integral += (int64_t)e * (int64_t)s_tick_us;
+                I = b->pid_integral * kp / ((int64_t)settle_s * 200000);
+                const int64_t lim = (int64_t)3300 * settle_s * 200000 / kp;
                 if (b->pid_integral > lim) {
                     b->pid_integral = lim;
                 } else if (b->pid_integral < -lim) {
@@ -1818,37 +1832,37 @@ static void evaluate_tick(void)
 
             /* Времяпропорциональное ШИМ: период из str1, вкл долю out/3300. */
             const uint32_t pwm_s = (uint32_t)atoi(blk->str1);
-            const uint32_t period_ms = (pwm_s > 0 ? pwm_s : 10) * 1000;
-            b->gen_phase += LOGIC_TICK_MS;
-            if (b->gen_phase >= period_ms) {
-                b->gen_phase -= period_ms;
+            const uint32_t period_us = (pwm_s > 0 ? pwm_s : 10) * 1000000u;
+            b->gen_phase += s_tick_us;
+            if (b->gen_phase >= period_us) {
+                b->gen_phase %= period_us;
             }
-            const uint32_t duty_ms = (uint32_t)((uint64_t)out * period_ms / 3300);
-            b->out[0] = (b->gen_phase < duty_ms) ? 1 : 0;
+            const uint32_t duty_us = (uint32_t)((uint64_t)out * period_us / 3300);
+            b->out[0] = (b->gen_phase < duty_us) ? 1 : 0;
             b->out_mv[0] = (uint32_t)out;   /* мощность 0..3300 (для отображения) */
 
             /* сбалансирован = вход внутри зоны нечувствительности */
             const bool balanced = (in + half >= setpoint) && (in <= setpoint + half);
             if (balanced) {
                 b->counter = 0;
-                if (b->pid_bal_ticks < 0xFFFFFF) {
-                    b->pid_bal_ticks++;
+                if (b->pid_bal_ticks < 0xFFFFFFFFu - tick_ms) {
+                    b->pid_bal_ticks += tick_ms;
                 }
             } else {
                 b->pid_bal_ticks = 0;
-                if (b->counter < 0xFFFFFF) {
-                    b->counter++;
+                if (b->counter < 0xFFFFFFFFu - tick_ms) {
+                    b->counter += tick_ms;
                 }
             }
             const bool was_err = b->out[1] != 0;
             const bool was_bal = b->out[2] != 0;
-            uint32_t err_ticks = settle_s * 1000;
-            if (err_ticks < 6000) {
-                err_ticks = 6000;
+            uint32_t err_ms = settle_s * 5000u;
+            if (err_ms < 30000u) {
+                err_ms = 30000u;
             }
-            b->out[1] = (b->counter > err_ticks) ? 1 : 0;
+            b->out[1] = (b->counter > err_ms) ? 1 : 0;
             /* Баланс фиксируем после 1 с подряд в зоне — чтобы не спамить журнал. */
-            b->out[2] = (b->pid_bal_ticks > 200) ? 1 : 0;
+            b->out[2] = (b->pid_bal_ticks > 1000u) ? 1 : 0;
             if (b->out[1] && !was_err) {
                 logic_block_event(i, "ПИ", "ошибка регулирования", -1);
             }
@@ -1887,13 +1901,13 @@ static void evaluate_tick(void)
             /* Пропорциональная часть: выход = ошибка × Kp. */
             const int32_t P = (int32_t)((int64_t)e * kp);
 
-            /* Интегральная часть (тик = 5 мс, 200 тиков/с). Постоянная времени
-             * равна settle_s/5, то есть I = Σe · Kp / (settle_s·40). */
+            /* Интегральная часть по фактическому времени. Постоянная времени
+             * равна settle_s/5; I = Kp · ∫e dt / (settle_s·200000 мкс). */
             int64_t I = 0;
             if (settle_s > 0) {
-                b->pid_integral += e;
-                I = b->pid_integral * kp / ((int64_t)settle_s * 40);
-                const int64_t lim = (int64_t)3300 * settle_s * 40 / kp;
+                b->pid_integral += (int64_t)e * (int64_t)s_tick_us;
+                I = b->pid_integral * kp / ((int64_t)settle_s * 200000);
+                const int64_t lim = (int64_t)3300 * settle_s * 200000 / kp;
                 if (b->pid_integral > lim) {
                     b->pid_integral = lim;
                 } else if (b->pid_integral < -lim) {
@@ -1913,26 +1927,26 @@ static void evaluate_tick(void)
             const bool balanced = (in + half >= setpoint) && (in <= setpoint + half);
             if (balanced) {
                 b->counter = 0;
-                if (b->pid_bal_ticks < 0xFFFFFF) {
-                    b->pid_bal_ticks++;
+                if (b->pid_bal_ticks < 0xFFFFFFFFu - tick_ms) {
+                    b->pid_bal_ticks += tick_ms;
                 }
             } else {
                 b->pid_bal_ticks = 0;
-                if (b->counter < 0xFFFFFF) {
-                    b->counter++;
+                if (b->counter < 0xFFFFFFFFu - tick_ms) {
+                    b->counter += tick_ms;
                 }
             }
             const bool was_err = b->out[1] != 0;
             const bool was_bal = b->out[2] != 0;
             /* Ошибка: вне баланса дольше 5×время регулирования (мин. 30 с). */
-            uint32_t err_ticks = settle_s * 1000;
-            if (err_ticks < 6000) {
-                err_ticks = 6000;
+            uint32_t err_ms = settle_s * 5000u;
+            if (err_ms < 30000u) {
+                err_ms = 30000u;
             }
-            b->out[1] = (b->counter > err_ticks) ? 1 : 0;
+            b->out[1] = (b->counter > err_ms) ? 1 : 0;
             /* Баланс фиксируем только после 200 тиков (1 с) подряд в зоне —
              * иначе при переходе через границу журнал спамился бы. */
-            b->out[2] = (b->pid_bal_ticks > 200) ? 1 : 0;
+            b->out[2] = (b->pid_bal_ticks > 1000u) ? 1 : 0;
             if (b->out[1] && !was_err) {
                 logic_block_event(i, "ПИ", "ошибка регулирования", -1);
             }
@@ -2109,14 +2123,14 @@ static void evaluate_tick(void)
             /* Инерционный фильтр (ФНЧ первого порядка). a = время инерции, мс.
              * «Время инерции» трактуем как время достижения ~99% значения,
              * поэтому постоянная времени (63%) = a/5 — иначе поле ощущалось
-             * бы в ~10 раз дольше (хвост экспоненты). dt = 5 мс (тик). */
+             * бы в ~10 раз дольше (хвост экспоненты). dt — фактическое время. */
             const uint32_t x = b->in_mv[0];
             const uint32_t settle = (uint32_t)blk->a > 0 ? (uint32_t)blk->a : 1000;
-            const uint32_t tau = settle / 5;
+            const uint64_t tau_us = (uint64_t)settle * 200u;   /* settle/5 мс в микросекундах */
             int64_t yf = b->lpf_state;
             const int64_t xf = (int64_t)x * 65536;
-            const uint32_t denom = tau + LOGIC_TICK_MS;
-            yf += (xf - yf) * LOGIC_TICK_MS / denom;
+            const uint64_t denom = tau_us + s_tick_us;
+            yf += (xf - yf) * (int64_t)s_tick_us / (int64_t)denom;
             b->lpf_state = yf;
             b->out_mv[0] = (uint32_t)(yf / 65536);
             break;
@@ -2147,9 +2161,10 @@ static void evaluate_tick(void)
         }
     }
 
-    /* 2b. трасса приборов: пишем раз в LG_TRACE_MS / LOGIC_TICK_MS тиков. */
-    if (++s_trace_tick >= (LG_TRACE_MS / LOGIC_TICK_MS)) {
-        s_trace_tick = 0;
+    /* 2b. трасса приборов: отсчёт по фактическому времени раз в LG_TRACE_MS. */
+    s_trace_acc_us += s_tick_us;
+    while (s_trace_acc_us >= (uint32_t)LG_TRACE_MS * 1000u) {
+        s_trace_acc_us -= (uint32_t)LG_TRACE_MS * 1000u;
         for (int i = 0; i < s_nb; i++) {
             trace_append(i);
         }

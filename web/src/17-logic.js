@@ -838,9 +838,10 @@ function paramControl(spec, val, block, idx, panel) {
     }
     var indC = Math.round(Number(block && block.b));
     if (!(indC >= 0) || indC >= IND_COLORS.length) indC = 0;
-    h += '</select><select data-k="b" title="Цвет цифр и единицы Индикатора">';
+    h += '</select><select data-k="b" style="color:' + IND_COLORS[indC].css + '" title="Цвет цифр и единицы Индикатора">';
     for (var ci = 0; ci < IND_COLORS.length; ci++) {
-      h += '<option value="' + ci + '"' + (ci === indC ? ' selected' : '') + '>' + IND_COLORS[ci].name + '</option>';
+      h += '<option value="' + ci + '" style="color:' + IND_COLORS[ci].css + ';font-weight:600"' +
+        (ci === indC ? ' selected' : '') + '>' + IND_COLORS[ci].name + '</option>';
     }
     h += '</select></div>';
   } else if (spec.kind === 'scopescale') {
@@ -1660,7 +1661,6 @@ function selectBlock(i) {
 
 function addWireConn(from, fromPort, to, toPort) {
   if (logicLocked()) return;
-  if (from === to && fromPort === toPort) return;   /* тот же блок, тот же порт */
   var srcAnalog = isAnalogSrcPort(L.blocks[from].type, fromPort);
   var dstAnalog = isAnalogSinkPort(L.blocks[to].type, toPort);
   if (srcAnalog !== dstAnalog) {
@@ -2778,6 +2778,9 @@ function bindLogicUI() {
       var nv = Number(t.value);
       if (isNaN(nv)) nv = 0;
       L.blocks[idx][k] = nv;
+    }
+    if (k === 'b' && blkNow.type === LG.INDICATOR && t.tagName === 'SELECT') {
+      t.style.color = indicatorColor(blkNow).css;
     }
     if (L.blocks[idx].type === LG.GENERATOR && L.blocks[idx].b > L.blocks[idx].a) {
       L.blocks[idx].b = L.blocks[idx].a;
