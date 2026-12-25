@@ -219,7 +219,18 @@ function setView(name) {
     if (sec) sec.classList.toggle('active', VIEWS[v] === name);
   }
   try { location.hash = '#' + name; } catch (e) {}
-  if (name === 'system') { drawCharts(); loadSettings(); loadNotify(); pollWifi(); pollTime(); }
+  if (name === 'system') {
+    drawCharts();
+    loadSettings();
+    /* Жёсткое обновление не должно отправлять пять API-запросов залпом:
+     * сначала status+settings, затем остальные карточки с разнесением по фазе. */
+    if (S.sysTimers) for (var st = 0; st < S.sysTimers.length; st++) clearTimeout(S.sysTimers[st]);
+    S.sysTimers = [
+      setTimeout(function () { if (S.view === 'system') loadNotify(); }, 200),
+      setTimeout(function () { if (S.view === 'system') pollWifi(); }, 500),
+      setTimeout(function () { if (S.view === 'system') pollTime(); }, 750)
+    ];
+  }
   if (name === 'bluetooth') pollDevices();
   if (name === 'sim') simEnter(); else simLeave();
   if (name === 'gpio') gpioEnter(); else gpioLeave();
@@ -484,7 +495,6 @@ function pollTime() {
 
 function pollAll() {
   pollStatus();
-  pollWifi();
-  pollDevices();
-  pollTime();
+  /* Остальные стартовые запросы запускает setView('system') по фазам;
+   * для других вкладок — соответствующие enter-обработчики. */
 }

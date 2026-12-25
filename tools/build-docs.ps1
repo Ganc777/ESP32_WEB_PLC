@@ -60,7 +60,7 @@ $html = $sb.ToString()
 $pinout = Join-Path $project 'main\pinout.jpg'
 if (Test-Path -LiteralPath $pinout) {
     $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($pinout))
-    $html = $html.Replace('src="/assets/pinout-v2.jpg"', 'src="data:image/jpeg;base64,' + $b64 + '"')
+$html = $html.Replace('data-src="/assets/pinout-v2.jpg"', 'data-src="data:image/jpeg;base64,' + $b64 + '"')
 }
 [System.IO.File]::WriteAllText($out, $html, $utf8)
 

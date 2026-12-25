@@ -36,6 +36,10 @@ var GP_RIGHT = [
 
 function gpioEnter() {
   bindGpioUI();
+  /* Распиновка — 130 КБ; не грузим её при каждом открытии/обновлении другой
+   * страницы. Картинка запрашивается только при реальном входе на «Пины». */
+  var pinImg = document.querySelector('#view-gpio img[data-src]');
+  if (pinImg && !pinImg.getAttribute('src')) pinImg.src = pinImg.getAttribute('data-src');
   gpioPoll();
   if (!GP.timer) GP.timer = setInterval(gpioPoll, UI_LIVE_PERIOD_MS);
 }
