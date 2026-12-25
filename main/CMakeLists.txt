@@ -71,6 +71,7 @@ idf_component_register(
         esp_driver_i2c
         esp_adc
         esp_driver_dac
+        esp_coex
         spi_flash
         esp_timer
         esp_app_format

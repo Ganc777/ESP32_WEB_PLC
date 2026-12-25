@@ -12,6 +12,7 @@
 
 #include "app_config.h"
 #include "esp_event.h"
+#include "esp_coexist.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_ip_addr.h"
@@ -318,6 +319,15 @@ esp_err_t wifi_start(void)
 
     ESP_LOGI(TAG, "connecting to \"%s\" (MAC %s)", cfg.ssid, s_stats.mac);
     ESP_ERROR_CHECK(esp_wifi_start());
+    /* 2,4 ГГц диапазон занят соседними сетями: 40 МГц в каналах 5–13
+     * ловит больше помех и даёт потери пакетов/джиттер. Для дашборда
+     * пропускной способности HT20 с большим запасом, а устойчивость выше. */
+    esp_err_t bw_err = esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+    ESP_LOGI(TAG, "Wi-Fi bandwidth HT20: %s", esp_err_to_name(bw_err));
+    /* Фоновый BLE-скан пультов не должен отбирать эфир у HTTP-дашборда:
+     * Wi-Fi получает приоритет радио, BLE-связи и скан продолжают работать. */
+    esp_err_t coex_err = esp_coex_preference_set(ESP_COEX_PREFER_WIFI);
+    ESP_LOGI(TAG, "radio preference Wi-Fi: %s", esp_err_to_name(coex_err));
     apply_ip_config(&cfg);
     const esp_timer_create_args_t retry_args = {
         .callback = wifi_retry_timer_cb,
@@ -423,6 +433,7 @@ esp_err_t wifi_apply(void)
         apply_ap_config(&cfg);
     }
     apply_ip_config(&cfg);
+    esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
     esp_wifi_connect();
     ESP_LOGI(TAG, "applied \"%s\" (%s)", cfg.ssid,
              cfg.ip.dhcp ? "DHCP" : cfg.ip.addr);
