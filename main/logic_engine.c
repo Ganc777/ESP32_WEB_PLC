@@ -117,7 +117,7 @@ typedef struct {
  * генератор, счётчик, защёлку, компаратор, состояние пульта и остаток импульса.
  * Этого достаточно, чтобы после перезагрузки программа продолжила с того же шага. */
 #define LOGIC_RESUME_MAGIC   0x4C52534Du   /* 'LRSM' */
-#define LOGIC_RESUME_VERSION 1u
+#define LOGIC_RESUME_VERSION 2u
 typedef struct {
     uint32_t counter;
     uint32_t seq_phase;
@@ -132,6 +132,7 @@ typedef struct {
     uint8_t  comp_state;
     uint8_t  rem_state;
     uint8_t  prev_in;       /* битовая маска prev_in[0..LG_MAX_IN-1] */
+    uint8_t  out;           /* битовая маска выходов out[0..LG_MAX_OUT-1] */
 } logic_resume_block_t;
 typedef struct {
     uint32_t magic;
@@ -2476,6 +2477,11 @@ static void logic_resume_capture_locked(bool was_running)
                 r->prev_in |= (uint8_t)(1u << p);
             }
         }
+        for (int p = 0; p < LG_MAX_OUT; p++) {
+            if (b->out[p]) {
+                r->out |= (uint8_t)(1u << p);
+            }
+        }
         if (b->blk.type == LG_SEQUENCER && b->seq_running) {
             ESP_LOGI(TAG, "resume capture: seq[%d] step=%u phase=%u dir=%u",
                      i, (unsigned)b->seq_step, (unsigned)b->seq_phase, (unsigned)b->seq_dir);
@@ -2509,6 +2515,9 @@ static void logic_resume_restore_locked(void)
         b->rem_until_ms = r->rem_ms ? now_ms + (int64_t)r->rem_ms : 0;
         for (int p = 0; p < LG_MAX_IN; p++) {
             b->prev_in[p] = (r->prev_in & (1u << p)) ? 1 : 0;
+        }
+        for (int p = 0; p < LG_MAX_OUT; p++) {
+            b->out[p] = (r->out & (1u << p)) ? 1 : 0;
         }
         if (b->blk.type == LG_SEQUENCER && b->seq_running) {
             ESP_LOGI(TAG, "resume restore: seq[%d] step=%u phase=%u dir=%u",
