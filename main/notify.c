@@ -63,8 +63,8 @@ EXT_RAM_BSS_ATTR static notify_cfg_t s_cfg;
 static bool s_cfg_ready;
 static SemaphoreHandle_t s_lock;
 EXT_RAM_BSS_ATTR static notify_status_t s_st[NOTIFY_CH_COUNT];
-static volatile bool s_em_online;   /* связь с почтовым сервером (TLS + приветствие 220) */
-static volatile bool s_em_checked;  /* уже был хотя бы один SMTP-зонд */
+static volatile bool s_em_online;   /* доступность почты по последнему IMAP-опросу */
+static volatile bool s_em_checked;  /* уже была хотя бы одна попытка IMAP */
 /* Последняя реальная попытка MQTT (периодика, событие или тест). В отличие от
  * Telegram/почты, раньше здесь не было проверки брокера: refresh_status ставил
  * «Активен» при любом интернете и скрывал ошибку отправки. */
@@ -72,7 +72,7 @@ static volatile bool s_mq_checked;
 static volatile bool s_mq_online;
 EXT_RAM_BSS_ATTR static char s_mq_text[96];
 static volatile bool s_proxy_test_pending;
-static QueueHandle_t s_q;
+static QueueHandle_t s_q[NOTIFY_CH_COUNT];
 
 typedef struct {
     uint8_t ch;                 /* NOTIFY_CH_* */
@@ -413,7 +413,7 @@ static void refresh_status(void)
             }
         } else if (ch == NOTIFY_CH_EM) {
             if (s_em_checked && !s_em_online) {
-                set_status(ch, 3, "SMTP-сервер недоступен");
+                set_status(ch, 3, "IMAP-сервер недоступен");
             } else {
                 set_status(ch, 2, "Активен");
             }
@@ -899,31 +899,6 @@ static bool smtp_cmd(esp_tls_t *tls, const char *cmd, const char *expect, char *
     return false;
 }
 
-/* Лёгкая проверка связи с почтовым сервером: TLS-соединение и приветствие 220.
- * Вызывается в notify_task периодически; результат читает выход логического
- * блока «Текст в EML» — связь с сервером почтовым (1 есть, 0 нет). */
-static bool em_smtp_probe(const notify_cfg_t *c)
-{
-    if (!c || !c->em_host[0] || !c->em_user[0] || !c->em_pass[0] || !c->em_to[0] || c->em_port == 0) {
-        return false;
-    }
-    esp_tls_cfg_t tc = { 0 };
-    tc.skip_common_name = true;
-    tc.timeout_ms = 5000;
-    esp_tls_t *tls = esp_tls_init();
-    if (!tls) {
-        return false;
-    }
-    bool ok = false;
-    if (esp_tls_conn_new_sync(c->em_host, (int)strlen(c->em_host), c->em_port, &tc, tls) == 1) {
-        char line[300];
-        if (smtp_line(tls, line, sizeof(line), 5000) && strncmp(line, "220", 3) == 0) {
-            ok = true;
-        }
-    }
-    esp_tls_conn_destroy(tls);
-    return ok;
-}
 static bool em_smtp(const notify_cfg_t *c, const char *subject, const char *html, char *err, size_t cap,
                     const struct ifreq *ifr)
 {
@@ -1343,7 +1318,8 @@ static uint8_t notify_block_send(uint8_t ch, const char *text)
 /* Запрос из блока логики (из задачи логики в задачу уведомлений). */
 bool notify_block_request(uint8_t ch, const char *text, uint8_t idx)
 {
-    if (!s_q || !text || (ch != NOTIFY_CH_TG && ch != NOTIFY_CH_EM)) {
+    if (ch >= NOTIFY_CH_COUNT || !s_q[ch] || !text ||
+        (ch != NOTIFY_CH_TG && ch != NOTIFY_CH_EM)) {
         return false;
     }
     nmsg_t *m = calloc(1, sizeof(nmsg_t));
@@ -1354,7 +1330,7 @@ bool notify_block_request(uint8_t ch, const char *text, uint8_t idx)
     m->test = false;
     m->block_idx = idx;
     copy_s(m->body, sizeof(m->body), text);
-    if (xQueueSend(s_q, &m, 0) != pdTRUE) {
+    if (xQueueSend(s_q[ch], &m, 0) != pdTRUE) {
         free(m);
         return false;
     }
@@ -1364,7 +1340,7 @@ bool notify_block_request(uint8_t ch, const char *text, uint8_t idx)
 /* Ставит сообщение в очередь (не блокирует вызывающего). */
 static bool enqueue_msg(uint8_t ch, uint16_t ev, bool test, const char *title, const char *body)
 {
-    if (!s_q) {
+    if (ch >= NOTIFY_CH_COUNT || !s_q[ch]) {
         return false;
     }
     nmsg_t *m = calloc(1, sizeof(nmsg_t));
@@ -1377,7 +1353,7 @@ static bool enqueue_msg(uint8_t ch, uint16_t ev, bool test, const char *title, c
     m->block_idx = 0xFF;
     copy_s(m->title, sizeof(m->title), title);
     copy_s(m->body, sizeof(m->body), body);
-    if (xQueueSend(s_q, &m, 0) != pdTRUE) {
+    if (xQueueSend(s_q[ch], &m, 0) != pdTRUE) {
         free(m);   /* очередь полна — сообщение теряется (как и в примере при переполнении) */
         return false;
     }
@@ -1668,78 +1644,37 @@ esp_err_t notify_proxy_test(void)
     return ESP_OK;
 }
 
-/* ------------------------------------------------------------- фоновая задача */
-static void notify_task(void *arg)
+/* Обработка одного сообщения очереди канала. */
+static void notify_handle_message(uint8_t ch, nmsg_t *m)
+{
+    (void)ch;
+    if (!m) {
+        return;
+    }
+    if (m->block_idx != 0xFF) {
+        const uint8_t res = notify_block_send(m->ch, m->body);
+        logic_notify_done(m->block_idx, res);
+    } else if (m->test) {
+        notify_send_one(m->ch, m->title, m->body, true);
+    } else {
+        notify_send_one(m->ch, m->title, m->body, false);
+    }
+    free(m);
+}
+
+/* MQTT: периодический статус и очередь сообщений отдельной задачей.
+ * Медленная сеть или зависший сокет здесь больше не останавливают TG/EML. */
+static void mq_tx_task(void *arg)
 {
     (void)arg;
-    s_boot_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
-    int64_t next_poll = 0;
-    int64_t next_periodic = 0;
     int64_t next_mq_status = 0;
-    int64_t next_em_probe = 0;
     uint32_t mq_seq = 0;
-    net_health_primary_t last_route = NET_HEALTH_NONE;
-    bool last_route_valid = false;
     for (;;) {
-        if (s_proxy_test_pending) {
-            s_proxy_test_pending = false;
-            proxy_test_run();
-        }
-        const int64_t now = esp_timer_get_time() / 1000LL;
-        if (now >= next_poll) {
-            next_poll = now + 1000;
-            refresh_status();
-            check_boot_report();
-            notify_poll();
-        }
-        if (now >= next_periodic) {
-            next_periodic = now + 30000;
-            check_periodic();
-        }
-        /* MQTT: публикация статуса по периоду (если задан). */
         notify_cfg_t c;
         lock();
         c = s_cfg;
         unlock();
-        const net_health_primary_t route_now = net_health_active();
-        if (!last_route_valid || route_now != last_route) {
-            last_route = route_now;
-            last_route_valid = true;
-            /* Новый канал — старые результаты SMTP/getUpdates к нему не
-             * относятся: проверяем заново, не дожидаясь периода. */
-            next_em_probe = 0;
-            s_em_checked = false;
-            s_em_online = false;
-            tg_remote_network_changed();
-            em_remote_network_changed();
-        }
-        /* Связь с почтовым сервером: лёгкий TLS-зонд раз в 10 с. Результат
-         * попадает и в чип SMTP (refresh_status), а не только в блок логики. */
-        if (c.em_host[0] && c.em_user[0] && c.em_pass[0] && c.em_to[0]) {
-            const int64_t now_em = esp_timer_get_time() / 1000LL;
-            if (net_health_active() == NET_HEALTH_NONE) {
-                s_em_online = false;
-                s_em_checked = false;
-                next_em_probe = 0;
-            } else {
-                if (next_em_probe == 0) {
-                    next_em_probe = now_em + 1500;
-                }
-                if (now_em >= next_em_probe) {
-            /* 30 с, как в старом релизе: TLS-зонд раз в 10 с заметно грузил
-             * сеть/CPU и совпадал с лавинами wifi:m f null. Актуальность
-             * «нет интернета» не зависит от этого интервала — её выставляет
-             * refresh_status по net_health раз в секунду. */
-            next_em_probe = now_em + 30000;
-                    s_em_online = em_smtp_probe(&c);
-                    s_em_checked = true;
-                }
-            }
-        } else {
-            s_em_online = false;
-            s_em_checked = false;
-            next_em_probe = 0;
-        }
+        const int64_t now = esp_timer_get_time() / 1000LL;
         struct ifreq mqifr;
         const struct ifreq *mqifr_p = NULL;
         bool mqchan = true;
@@ -1798,27 +1733,56 @@ static void notify_task(void *arg)
         } else {
             next_mq_status = 0;
         }
-        /* Очередь исходящих сообщений. */
         nmsg_t *m = NULL;
-        if (xQueueReceive(s_q, &m, pdMS_TO_TICKS(400)) == pdTRUE && m) {
-            if (m->block_idx != 0xFF) {
-                /* Текст из логического блока: результат — в блок (3 выхода). */
-                const uint8_t res = notify_block_send(m->ch, m->body);
-                logic_notify_done(m->block_idx, res);
-            } else if (m->test) {
-                notify_send_one(m->ch, m->title, m->body, true);
-            } else {
-                notify_send_one(m->ch, m->title, m->body, false);
-            }
-            free(m);
+        if (xQueueReceive(s_q[NOTIFY_CH_MQ], &m, pdMS_TO_TICKS(200)) == pdTRUE && m) {
+            notify_handle_message(NOTIFY_CH_MQ, m);
         }
     }
 }
 
-/* Приём команд идёт в отдельных задачах, чтобы долгий/зависший сетевой
- * запрос в одной из них (или в задаче отправки уведомлений) не останавливал
- * второй пульт и остальную логику. Раньше оба опроса жили в notify_task:
- * один залипший TLS-вызов блокировал и Telegram, и EML, хотя BLE работал. */
+/* Координатор: статусы, события и периодические отчёты. Никаких сетевых
+ * вызовов здесь нет — только постановка сообщений в очереди каналов. */
+static void notify_task(void *arg)
+{
+    (void)arg;
+    s_boot_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
+    int64_t next_poll = 0;
+    int64_t next_periodic = 0;
+    net_health_primary_t last_route = NET_HEALTH_NONE;
+    bool last_route_valid = false;
+    for (;;) {
+        if (s_proxy_test_pending) {
+            s_proxy_test_pending = false;
+            proxy_test_run();
+        }
+        const int64_t now = esp_timer_get_time() / 1000LL;
+        if (now >= next_poll) {
+            next_poll = now + 1000;
+            refresh_status();
+            check_boot_report();
+            notify_poll();
+        }
+        if (now >= next_periodic) {
+            next_periodic = now + 30000;
+            check_periodic();
+        }
+        const net_health_primary_t route_now = net_health_active();
+        if (!last_route_valid || route_now != last_route) {
+            last_route = route_now;
+            last_route_valid = true;
+            /* Новый канал — старые результаты SMTP/getUpdates к нему не
+             * относятся: проверяем заново, не дожидаясь периода. */
+            s_em_checked = false;
+            s_em_online = false;
+            tg_remote_network_changed();
+            em_remote_network_changed();
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
+/* tg_rx: приём Telegram-команд и отправка очереди Telegram в одном канале.
+ * em_rx: приём IMAP и отправка почты. Задачи независимы друг от друга и от MQTT. */
 static void tg_rx_task(void *arg)
 {
     (void)arg;
@@ -1828,6 +1792,10 @@ static void tg_rx_task(void *arg)
         c = s_cfg;
         unlock();
         tg_remote_poll(&c);
+        nmsg_t *m = NULL;
+        while (xQueueReceive(s_q[NOTIFY_CH_TG], &m, 0) == pdTRUE && m) {
+            notify_handle_message(NOTIFY_CH_TG, m);
+        }
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
@@ -1841,6 +1809,12 @@ static void em_rx_task(void *arg)
         c = s_cfg;
         unlock();
         em_remote_poll(&c);
+        s_em_online = em_remote_online();
+        s_em_checked = em_remote_checked();
+        nmsg_t *m = NULL;
+        while (xQueueReceive(s_q[NOTIFY_CH_EM], &m, 0) == pdTRUE && m) {
+            notify_handle_message(NOTIFY_CH_EM, m);
+        }
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
@@ -1851,22 +1825,27 @@ void notify_init(void)
         s_lock = xSemaphoreCreateMutex();
     }
     cfg_load();
-    if (!s_q) {
-        s_q = xQueueCreate(NOTIFY_QUEUE, sizeof(nmsg_t *));
+    for (uint8_t i = 0; i < NOTIFY_CH_COUNT; i++) {
+        if (!s_q[i]) {
+            s_q[i] = xQueueCreate(NOTIFY_QUEUE, sizeof(nmsg_t *));
+        }
     }
     for (int i = 0; i < NOTIFY_CH_COUNT; i++) {
         s_st[i].state = 0;
         copy_s(s_st[i].text, sizeof(s_st[i].text), "Отключён");
     }
     refresh_status();
-    /* Стеки подобраны под TLS-рукопожатие с запасом, но без лишнего расхода
-     * внутренней RAM: уведомлениям 12 КБ, каждому приёмнику по 8 КБ. */
-    xTaskCreate(notify_task, "notify", 12288, NULL, 2, NULL);
+    /* Стековый бюджет: координатор без сети — 6 КБ, каналы TG/EML с TLS —
+     * по 8 КБ, MQTT — 12 КБ (JSON и тело статуса собираются на его стеке). */
+    xTaskCreate(notify_task, "notify", 6144, NULL, 2, NULL);
     if (xTaskCreate(tg_rx_task, "tg_rx", 8192, NULL, 2, NULL) != pdPASS) {
         ESP_LOGE(TAG, "tg_rx task not created");
     }
     if (xTaskCreate(em_rx_task, "em_rx", 8192, NULL, 2, NULL) != pdPASS) {
         ESP_LOGE(TAG, "em_rx task not created");
+    }
+    if (xTaskCreate(mq_tx_task, "mq_tx", 12288, NULL, 2, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "mq_tx task not created");
     }
 }
 
