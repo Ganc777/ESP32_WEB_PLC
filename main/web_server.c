@@ -3112,9 +3112,10 @@ esp_err_t web_server_start(void)
      * lru_purge освобождает давно не используемые сессии. */
     cfg.max_open_sockets = 10;
     cfg.lru_purge_enable = true;
-    /* Обработчики рендерят JSON в этой задаче; большие структуры статичны, а
-     * запас покрывает машинерию snprintf и цепочку вызовов httpd. */
-    cfg.stack_size = 6144;
+  /* Обработчики рендерят JSON в этой задаче. Core dump показал переполнение
+  * стека httpd при 6144 Б (паника «A stack overflow in task httpd»): 8 КиБ —
+  * минимальный безопасный запас для snprintf/JSON и цепочки вызовов httpd. */
+  cfg.stack_size = 8192;
     cfg.recv_wait_timeout = 8;
     cfg.send_wait_timeout = 8;
 
