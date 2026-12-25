@@ -108,6 +108,9 @@ typedef struct {
     int64_t pid_integral;   /* интегральная сумма ПИД-аналогового (мВ·тик) */
     int64_t lpf_state;      /* сглаженное значение фильтра инерции (×65536) */
     uint32_t pid_bal_ticks; /* ПИД: тиков подряд в балансе (для антиспама журнала) */
+    int16_t thermo_tenths;  /* последняя температура °C, десятые доли (со знаком) */
+    uint8_t thermo_negative;/* знак исходной температуры °C */
+    uint8_t thermo_valid;   /* датчик прочитан и CRC верен */
 } bstate_t;
 
 /* --- снимок шага для «мягкой» перезагрузки ---------------------------------
@@ -433,6 +436,9 @@ int logic_block_outputs(uint8_t type)
     if (type == LG_INDICATOR) {
         return 0;
     }
+    if (type == LG_THERMO) {
+        return 3;
+    }
     return 1;   /* в т.ч. Дискр. в ЦАП 2 Бит / 8 Бит / Аналоговый выход: выход дублирует выставленное мВ */
 }
 
@@ -461,7 +467,7 @@ const char *logic_type_name(uint8_t type)
         "Значение аналоговое", "Аналог. выход", "Арифметика", "Значение десятичное",
         "ПИ дискретный", "Календарь", "Задержка таймер", "Событие", "График", "Осциллограф", "ПИ аналоговый", "Фильтр инерц.", "Анализатор 4 канала",
         "Текст в TG", "Текст в EML", "Коммутатор", "Коммутатор дискр.", "Пульт TG",
-        "Пульт EML", "Индикатор"
+        "Пульт EML", "Индикатор", "Термометр DS1820"
     };
     if (type >= LG_TYPE_MAX) {
         return "?";
@@ -478,6 +484,17 @@ bool logic_pin_valid(int pin, bool for_output)
                              : (int)(sizeof(in_pins) / sizeof(in_pins[0]));
     for (int i = 0; i < n; i++) {
         if (pin == p[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool logic_thermo_pin_valid(int pin)
+{
+    static const int pins[] = { 2, 14, 15, 18, 19, 25 };
+    for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
+        if (pin == pins[i]) {
             return true;
         }
     }
@@ -535,6 +552,7 @@ static int block_gpio_pin(const logic_block_t *b)
     case LG_ANALOG_OUT:
     case LG_DAC8:
     case LG_ANALOG_RAW:
+    case LG_THERMO:
         if (b->a >= 0 && b->a < 40) {
             return (int)b->a;   /* LG_PIN_VIRTUAL (100) — не GPIO */
         }
@@ -783,6 +801,8 @@ static void release_pins(void)
             } else if (logic_pin_valid(pin, false)) {
                 gpio_reset_pin((gpio_num_t)pin);
             }
+        } else if (s_b[i].blk.type == LG_THERMO && logic_thermo_pin_valid(pin)) {
+            gpio_reset_pin((gpio_num_t)pin);
         }
     }
 }
@@ -1964,6 +1984,19 @@ static void evaluate_tick(void)
             b->out_mv[0] = (uint32_t)(yf / 65536);
             break;
         }
+        case LG_THERMO: {
+            for (int k = 0; k < LG_MAX_OUT; k++) {
+                b->out[k] = 0;
+                b->out_mv[k] = 0;
+            }
+            if (b->thermo_valid) {
+                const int32_t c10 = b->thermo_tenths;
+                b->out_mv[0] = (uint32_t)(c10 + 2732);       /* K×10, 2732 = 0 °C */
+                b->out_mv[1] = (uint32_t)(c10 < 0 ? -c10 : c10); /* |°C|×10 */
+                b->out[2] = b->thermo_negative ? 1 : 0;      /* знак исходной °C */
+            }
+            break;
+        }
         default:
             break;
         }
@@ -2301,6 +2334,9 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
         if (blocks[i].type == LG_INPUT && !logic_pin_valid((int)blocks[i].a, false)) {
             return ESP_ERR_INVALID_ARG;
         }
+        if (blocks[i].type == LG_THERMO && !logic_thermo_pin_valid((int)blocks[i].a)) {
+            return ESP_ERR_INVALID_ARG;
+        }
         if (blocks[i].type == LG_ADC_IN) {
             const int pin = (int)blocks[i].a;
             if (pin != 34 && pin != 35 && pin != 36 && pin != 39) {
@@ -2448,9 +2484,14 @@ esp_err_t logic_clear(void)
 void logic_set_running(bool on)
 {
     lock();
-    s_running = on;
-    if (on) {
-        configure_pins();
+      s_running = on;
+      if (on) {
+          for (int i = 0; i < s_nb; i++) {
+              if (s_b[i].blk.type == LG_THERMO) {
+                  s_b[i].thermo_valid = 0;
+              }
+          }
+          configure_pins();
     } else {
         for (int i = 0; i < s_nb; i++) {
             s_b[i].rem_pending = 0;
@@ -2674,6 +2715,7 @@ esp_err_t logic_live_check(int index, const logic_block_t *blk)
                   s_b[index].blk.type == LG_ADC_IN || s_b[index].blk.type == LG_ANALOG_OUT ||
                   s_b[index].blk.type == LG_DAC8 || s_b[index].blk.type == LG_ANALOG_RAW) &&
                  blk->a != s_b[index].blk.a) ||
+               (s_b[index].blk.type == LG_THERMO && blk->a != s_b[index].blk.a) ||
                (s_b[index].blk.type == LG_INPUT && blk->b != s_b[index].blk.b));
     if (!bad) {
         bad = logic_live_port_conflict(index, blk);
@@ -2701,6 +2743,7 @@ esp_err_t logic_live_update(int index, const logic_block_t *blk)
         ((cur->type == LG_INPUT || cur->type == LG_OUTPUT || cur->type == LG_ADC_IN ||
           cur->type == LG_ANALOG_OUT || cur->type == LG_DAC8 ||
           cur->type == LG_ANALOG_RAW) && blk->a != cur->a) ||
+        (cur->type == LG_THERMO && blk->a != cur->a) ||
         (cur->type == LG_INPUT && blk->b != cur->b)) {
         unlock();
         return ESP_ERR_INVALID_STATE;
@@ -3170,6 +3213,36 @@ void logic_notify_done(uint8_t idx, uint8_t result)
         } else {
             b->nfn_until_ms = now_ms + 500;
         }
+    }
+    unlock();
+}
+
+int logic_thermo_list(uint8_t *indices, uint8_t *pins, int cap)
+{
+    if (!indices || !pins || cap <= 0) {
+        return 0;
+    }
+    int n = 0;
+    lock();
+    for (int i = 0; i < s_nb && n < cap; i++) {
+        if (s_b[i].blk.type == LG_THERMO && logic_thermo_pin_valid((int)s_b[i].blk.a)) {
+            indices[n] = (uint8_t)i;
+            pins[n] = (uint8_t)s_b[i].blk.a;
+            n++;
+        }
+    }
+    unlock();
+    return n;
+}
+
+void logic_thermo_publish(int index, int16_t tenths, bool negative, bool valid)
+{
+    lock();
+    if (index >= 0 && index < s_nb && s_b[index].blk.type == LG_THERMO) {
+        bstate_t *b = &s_b[index];
+        b->thermo_valid = valid ? 1 : 0;
+        b->thermo_tenths = valid ? tenths : 0;
+        b->thermo_negative = (valid && negative) ? 1 : 0;
     }
     unlock();
 }

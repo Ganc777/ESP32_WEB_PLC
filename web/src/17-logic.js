@@ -8,15 +8,15 @@ var LG = {
   DELAY: 9, SR: 10, COUNTER: 11, GENERATOR: 12, SEQUENCER: 13, REMOTE: 14,
   SMS_IN: 15, SMS_OUT: 16, CALL_IN: 17, CALL_OUT: 18,
   ADC_IN: 19, COMP: 20, ANALOG_OUT: 21, DAC8: 22, ANALOG_CONST: 23, ANALOG_RAW: 24,
-  ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40, REMOTE_EM: 41, INDICATOR: 42
+  ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40, REMOTE_EM: 41, INDICATOR: 42, THERMO: 43
 };
 var LG_NAMES = ['Дискр. вход', 'Дискр. выход', 'Значение бинарное', 'И', 'ИЛИ', 'НЕ', 'ИСКЛ-ИЛИ',
   'И-НЕ', 'ИЛИ-НЕ', 'Задержка', 'Защёлка', 'Счётчик', 'Генератор', 'Бегущий огонь',
   'Пульт BT', 'Пульт SMS', 'Текст в SMS', 'Вызов вх.', 'Вызов исх.', 'Аналог. вход',
   'Компаратор', 'Дискр. в ЦАП 2 Бит', 'Дискр. в ЦАП 8 Бит', 'Значение аналоговое', 'Аналог. выход',
-  'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML', 'Индикатор'];
-var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 3, 3, 2, 3, 0, 0, 1];
-var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2, 0];
+  'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML', 'Индикатор', 'Термометр DS1820'];
+var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 3, 3, 2, 3, 0, 0, 1, 0];
+var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2, 0, 3];
 var LG_DESC = [
   'Цифровой вход: читает GPIO (подтяжка, инверсия); выход — «уровень»',
   'Цифровой выход: пишет уровень на GPIO (в т.ч. GPIO13 LED) или «Виртуальный» — сквозная передача по схеме; вход — «уровень»',
@@ -60,10 +60,12 @@ var LG_DESC = [
   'Коммутатор дискр.: два аналоговых входа и третий дискретный; при 0 на дискретном входе на выход идёт вход 1, при 1 — вход 2',
   'Пульт TG: как «Пульт BT», но команды приходят от Telegram-бота: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)',
   'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)',
-  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----. Справа список единиц: мВ, В, мА, А, %, °C — выбранная единица только показывается справа от значения и не меняет пересчёт формата.'
+  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----. Справа список единиц: мВ, В, мА, А, %, °C — выбранная единица только показывается справа от значения и не меняет пересчёт формата.',
+  'Термометр DS1820: DS18B20/DS18S20 по 1-Wire, один датчик на выбранном пине (внешняя подтяжка 4,7 кОм к 3,3 В). Выходы: 0 — аналоговый, температура в К×10 (2732 = 273,2 К = 0 °C); 1 — аналоговый, |°C|×10 (155 = 15,5 °C); 2 — дискретный, знак температуры °C (1 — отрицательная).'
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
+var LG_OW_PINS = [2, 14, 15, 18, 19, 25];
 /* «Виртуальный» выход блока «Выход»: без GPIO, только преобразователь/цепочка.
  * Значение должно совпадать с LG_PIN_VIRTUAL в прошивке. */
 var LG_VIRTUAL_PIN = 100;
@@ -541,6 +543,9 @@ function logicParams(b) {
     case LG.SCOPE: return [];   /* единицы и шкала — в самом блоке (подпись осей) */
     case LG.ANALYZER: return [];   /* шкала времени — в самом блоке */
     case LG.INDICATOR: return [{ k: 's1', label: '', kind: 'indicatorfmt' }];
+    case LG.THERMO: return [
+      { k: 'a', label: 'Пин 1-Wire', kind: 'owpin', tip: 'GPIO линии данных DS18B20/DS18S20; нужна внешняя подтяжка 4,7 кОм к 3,3 В' }
+    ];
     default: return [];
   }
 }
@@ -571,6 +576,8 @@ function paramControl(spec, val, block, idx, panel) {
       h += '<option value="' + LG_VIRTUAL_PIN + '"' + (Number(v) === LG_VIRTUAL_PIN ? ' selected' : '') + '>Виртуальный</option>';
     }
     h += '</select>';
+  } else if (spec.kind === 'owpin') {
+    h = '<select data-k="' + spec.k + '" title="' + tip + '">' + pinOptions(LG_OW_PINS, v) + '</select>';
   } else if (spec.kind === 'adc-pin') {
     h = '<select data-k="' + spec.k + '">' + pinOptions(LG_ADC_PINS, v) + '</select>';
   } else if (spec.kind === 'dac-pin') {
@@ -885,6 +892,9 @@ function isAnalogSrcPort(type, port) {
   if (type === LG.COUNTER) {
     return port === 0;   /* верхний выход — текущий счёт, мВ */
   }
+  if (type === LG.THERMO) {
+    return port <= 1;    /* два аналоговых выхода, третий — знак */
+  }
   if (type === LG.GRAPH || type === LG.PID_A) {
     return port === 0;
   }
@@ -937,6 +947,11 @@ function outputPortTitle(type, port, block) {
     case LG.NOT: return 'выход (инверсия)';
     case LG.DELAY: case LG.DELAY_TIMER: return 'сигнал (задержанный)';
     case LG.SR: return 'состояние (защёлка)';
+    case LG.THERMO: {
+      if (port === 0) return 'температура, K ×10 (2732 = 273,2 K = 0 °C)';
+      if (port === 1) return 'температура, °C ×10 по модулю (155 = 15,5 °C)';
+      return 'знак температуры °C (1 — отрицательная)';
+    }
     case LG.COUNTER: {
       if (port === 0) return 'текущее значение счёта, мВ';
       var cn = block ? (Number(block.a) || 1) : 1;
@@ -2127,6 +2142,7 @@ function addBlock(t, px, py) {
   if (t === LG.CALL_IN) { a = 1; b = 5; }                /* по умолчанию: принять, отбой через 5 с после ответа */
   if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* по умолчанию: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
+  if (t === LG.THERMO) a = LG_OW_PINS[0];
   if (t === LG.INDICATOR) { a = 0; b = 0; c = 0; s1 = '####'; }   /* формат по умолчанию */
   if (t === LG.COUNTER) a = 1;                  /* по умолчанию считаем до 1 */
   if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 50;   /* импульс, мс */
@@ -2154,7 +2170,8 @@ var LG_ICONS = {
   func: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>',
   math: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h10M16 5l-7 7 7 7M6 19h10"/></svg>',
   link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 0 1 14 0M8.5 15.5a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>',
-  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  sensor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0Z"/><path d="M12 8v8"/></svg>'
 };
 
 var LG_PALETTE = [
@@ -2174,6 +2191,9 @@ var LG_PALETTE = [
   { g: 'Связь и команды', ic: LG_ICONS.link, types: [
     LG.REMOTE, LG.REMOTE_TG, LG.REMOTE_EM, LG.SMS_IN, LG.CALL_IN,
     LG.TG_OUT, LG.EML_OUT, LG.SMS_OUT, LG.CALL_OUT
+  ] },
+  { g: 'Приложения и датчики', ic: LG_ICONS.sensor, types: [
+    LG.THERMO
   ] }
 ];
 
@@ -2298,7 +2318,7 @@ function paramPinLocked(blk, key) {
   var t = blk.type;
   if (t === LG.INPUT) return key === 'a' || key === 'b';   /* пин / подтяжка */
   if (t === LG.OUTPUT || t === LG.ADC_IN || t === LG.ANALOG_OUT ||
-      t === LG.DAC8 || t === LG.ANALOG_RAW) return key === 'a';   /* пин / ЦАП */
+      t === LG.DAC8 || t === LG.ANALOG_RAW || t === LG.THERMO) return key === 'a';   /* пин / ЦАП / 1-Wire */
   return false;
 }
 

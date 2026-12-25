@@ -42,6 +42,7 @@ idf_component_register(
         "sysinfo.c"
         "telemetry_json.c"
         "time_sync.c"
+        "thermo1820.c"
         "cmux.c"
         "em_remote.c"
         "tg_remote.c"

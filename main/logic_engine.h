@@ -96,6 +96,7 @@ typedef enum {
     LG_REMOTE_TG,   /* пульт по командам Telegram: как LG_REMOTE + выход 1 — связь с ботом (1/0) */
     LG_REMOTE_EM,   /* пульт по командам из тела письма (IMAP): как LG_REMOTE_TG, выход 1 — связь с IMAP (1/0) */
     LG_INDICATOR,   /* аналоговый вход → крупный цифровой индикатор на блоке; выходов нет */
+    LG_THERMO,      /* DS18B20/DS18S20: 0 — K×10, 1 — |°C|×10, 2 — знак °C */
     LG_TYPE_MAX
 } logic_type_t;
 
@@ -161,6 +162,9 @@ int  logic_block_inputs(uint8_t type);
 int  logic_block_inputs_of(const logic_block_t *b);
 int  logic_block_outputs(uint8_t type);
 int  logic_block_outputs_of(const logic_block_t *b);
+bool logic_thermo_pin_valid(int pin);
+int  logic_thermo_list(uint8_t *indices, uint8_t *pins, int cap);
+void logic_thermo_publish(int index, int16_t tenths, bool negative, bool valid);
 const char *logic_type_name(uint8_t type);
 
 /* Заменить всю схему и зафиксировать её в NVS. */

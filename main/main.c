@@ -39,6 +39,7 @@
 #include "shared.h"
 #include "sysinfo.h"
 #include "time_sync.h"
+#include "thermo1820.h"
 #include "web_server.h"
 #include "wifi_net.h"
 
@@ -270,6 +271,7 @@ void app_main(void)
 
     /* Логический граф на свободных выводах GPIO (страница «Логика»). */
     logic_engine_init();
+    thermo1820_init();
     logic_set_sms_sender(modem_sms_send);
     logic_set_call_senders(modem_call_dial, modem_call_hangup);
     /* Уведомления (Telegram/почта/MQTT): фоновая задача, конфиг в NVS. */
