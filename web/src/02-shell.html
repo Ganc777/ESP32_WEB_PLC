@@ -46,7 +46,7 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.50</span>
+      <span class="pill ok">версия 3.4.51</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -296,7 +296,7 @@
           </div>
           <div class="row2">
             <div class="field"><label for="tgProxyType">Тип прокси</label><select id="tgProxyType" title="SOCKS5 (порты 1080/1081) или HTTP CONNECT (3128/3129)"><option value="0">SOCKS5</option><option value="1">HTTP CONNECT</option></select></div>
-            <div class="field"><label for="tgProxyPort">Порт</label><input type="text" inputmode="numeric" id="tgProxyPort" maxlength="5" placeholder="1080" class="mono" title="Порт прокси: SOCKS5 1080/1081, HTTP CONNECT 3128/3129"></div>
+            <div class="field"><label for="tgProxyPort">Порт</label><input type="number" id="tgProxyPort" maxlength="5" placeholder="1080" class="mono" title="Порт прокси: SOCKS5 1080/1081, HTTP CONNECT 3128/3129 Диапазон: 0–65535." min="0" max="65535" step="1"></div>
           </div>
           <div class="field"><label for="tgProxyHost">Адрес прокси</label><input type="text" id="tgProxyHost" maxlength="63" class="mono" placeholder="IP или домен" autocomplete="off" spellcheck="false" title="IP-адрес или доменное имя прокси-сервера. Хранится в NVS"></div>
           <div class="row2">
@@ -308,8 +308,8 @@
             <span class="hint" id="tgProxyHint">Проверяет выбранный тип/TLS через канал по режиму прокси</span>
           </div>          <div class="field"><label>События для отправки</label><div class="nt-events" id="tgEvents"></div></div>
           <div class="row2">
-            <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
-            <div class="field"><label for="tgTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="tgTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+            <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="number" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа» Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="tgTempLo">Температура: возврат, °C</label><input type="number" id="tgTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис) Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Возврат к норме</div></div>
           </div>
           <div class="field"><label for="tgRx" title="Принимать команды пульта из Telegram (ОТКРЫТЬ / ЗАКРЫТЬ / СТОП). Требуется Wi-Fi; групповой чат разрешён, если указан его Chat ID."><input type="checkbox" id="tgRx"> Приём команд Telegram (пульт)</label></div>
           <div class="nt-status" id="tgStatus">Статус: —</div>
@@ -327,7 +327,7 @@
           <div class="note">Письма отправляются через SMTP по SSL (обычно порт 465). Для блока «Пульт EML» входящая почта читается через IMAP по SSL (обычно порт 993) с тем же логином и паролем. Провайдер по умолчанию — Mail.ru: smtp.mail.ru:465 / imap.mail.ru:993. Для Mail.ru нужен «пароль для внешнего приложения» с доступом к почте (IMAP и SMTP); обычный пароль не подойдёт. Все поля хранятся в NVS.</div>
           <div class="row2">
             <div class="field"><label for="emHost">SMTP-сервер</label><input type="text" id="emHost" maxlength="63" class="mono" placeholder="smtp.mail.ru" title="SMTP-сервер, например smtp.mail.ru"></div>
-            <div class="field"><label for="emPort">Порт (465 — SSL)</label><input type="text" inputmode="numeric" id="emPort" maxlength="6" placeholder="465" title="Порт SMTP; для Mail.ru — 465 (SSL, implicit TLS)"></div>
+            <div class="field"><label for="emPort">Порт (465 — SSL)</label><input type="number" id="emPort" maxlength="6" placeholder="465" title="Порт SMTP; для Mail.ru — 465 (SSL, implicit TLS) Диапазон: 1–65535." min="1" max="65535" step="1"></div>
           </div>
           <div class="row2">
             <div class="field"><label for="emUser">Логин (email)</label><input type="password" id="emUser" maxlength="63" autocomplete="off" placeholder="user@mail.ru" title="Логин — полный адрес email"><div class="help">Обычно совпадает с адресом From</div></div>
@@ -339,7 +339,7 @@
           </div>
           <div class="row2">
             <div class="field"><label for="emImapHost">IMAP-сервер (для «Пульт EML»)</label><input type="text" id="emImapHost" maxlength="63" class="mono" placeholder="imap.mail.ru" title="IMAP-сервер входящей почты; Mail.ru — imap.mail.ru"></div>
-            <div class="field"><label for="emImapPort">Порт IMAP (993 — SSL)</label><input type="text" inputmode="numeric" id="emImapPort" maxlength="6" placeholder="993" title="Порт IMAP over TLS; Mail.ru — 993"></div>
+            <div class="field"><label for="emImapPort">Порт IMAP (993 — SSL)</label><input type="number" id="emImapPort" maxlength="6" placeholder="993" title="Порт IMAP over TLS; Mail.ru — 993 Диапазон: 1–65535." min="1" max="65535" step="1"></div>
           </div>
           <div class="field"><label for="emRx">Приём команд по почте</label><select id="emRx" title="Опросить входящие письма через IMAP для блоков «Пульт EML»"><option value="0">выкл.</option><option value="1">вкл.</option></select></div>
           <div class="field" style="max-width:300px"><label for="emImapPeriod">Период проверки почты</label><select id="emImapPeriod" title="Как часто опрашивать входящие письма через IMAP; по умолчанию 1 минута"><option value="1">1 минута</option><option value="2">2 минуты</option><option value="3">3 минуты</option><option value="5">5 минут</option><option value="10">10 минут</option><option value="30">30 минут</option><option value="60">60 минут</option></select><div class="help">По умолчанию — 1 минута</div></div>
@@ -350,8 +350,8 @@
           </div>
           <div class="field"><label>События для отправки</label><div class="nt-events" id="emEvents"></div></div>
           <div class="row2">
-            <div class="field"><label for="emTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="emTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
-            <div class="field"><label for="emTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="emTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+            <div class="field"><label for="emTempHi">Температура: порог, °C</label><input type="number" id="emTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа» Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="emTempLo">Температура: возврат, °C</label><input type="number" id="emTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис) Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Возврат к норме</div></div>
           </div>
           <div class="nt-status" id="emStatus">Статус: —</div>
           <div class="form-actions" style="margin-top:8px">
@@ -367,7 +367,7 @@
           <div class="note">Состояние и события публикуются в MQTT-брокер (Mosquitto, Home Assistant и т.п.) в топик <b>&lt;база&gt;</b> (сейчас <b>tcalldash</b>); <b>&lt;база&gt;/availability</b> — LWT-топик (offline: соединение короткое, на одну отправку, публикация online не ведётся). GPRS-режим (модем SIM800L) пока заглушка — см. README. Адрес, логин и пароль хранятся в NVS.</div>
           <div class="row2">
             <div class="field"><label for="mqHost">MQTT-сервер</label><input type="text" id="mqHost" maxlength="63" class="mono" placeholder="192.168.1.100" title="IP или имя брокера"><div class="help">IP или имя брокера</div></div>
-            <div class="field"><label for="mqPort">Порт</label><input type="text" inputmode="numeric" id="mqPort" maxlength="6" placeholder="1883" title="Порт брокера (обычно 1883)"></div>
+            <div class="field"><label for="mqPort">Порт</label><input type="number" id="mqPort" maxlength="6" placeholder="1883" title="Порт брокера (обычно 1883) Диапазон: 1–65535." min="1" max="65535" step="1"></div>
           </div>
           <div class="row2">
             <div class="field"><label for="mqUser">Логин</label><input type="text" id="mqUser" maxlength="63" autocomplete="off" placeholder="не обязателен" title="Логин брокера; пусто — без авторизации"></div>
@@ -379,12 +379,12 @@
           </div>
           <div class="row2">
             <div class="field"><label for="mqEnable">Отправка включена</label><select id="mqEnable" title="Глобальный флаг публикации в MQTT"><option value="0">нет</option><option value="1">да</option></select></div>
-            <div class="field"><label for="mqPeriod">Период статуса, с</label><input type="text" inputmode="numeric" id="mqPeriod" maxlength="6" placeholder="60" title="Период публикации &lt;база&gt;; 0 — только по событию"></div>
+            <div class="field"><label for="mqPeriod">Период статуса, с</label><input type="number" id="mqPeriod" maxlength="6" placeholder="60" title="Период публикации &lt;база&gt;; 0 — только по событию Диапазон: 0–65535 с." min="0" max="65535" step="1"></div>
           </div>
           <div class="field"><label>События для публикации</label><div class="nt-events" id="mqEvents"></div></div>
           <div class="row2">
-            <div class="field"><label for="mqTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="mqTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
-            <div class="field"><label for="mqTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="mqTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+            <div class="field"><label for="mqTempHi">Температура: порог, °C</label><input type="number" id="mqTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа» Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="mqTempLo">Температура: возврат, °C</label><input type="number" id="mqTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис) Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Возврат к норме</div></div>
           </div>
           <div class="nt-status" id="mqStatus">Статус: —</div>
           <div class="form-actions" style="margin-top:8px">
@@ -801,7 +801,7 @@
             <button class="btn small" id="logicFullscreen" title="Полноэкранный режим: только холст" aria-pressed="false"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M3 9h14v10H3z" fill="currentColor" stroke="none"/></svg></button>
             <button class="btn small lg-grid-btn" id="logicGridV" type="button" aria-pressed="false" title="Выровнять блоки по сетке вертикали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M7.175 4v16M12.35 4v16M17.525 4v16" fill="none" stroke-width="1.6"/></svg></button>
             <button class="btn small lg-grid-btn" id="logicGridH" type="button" aria-pressed="false" title="Выровнять блоки по сетке горизонтали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M2 8h20.7M2 12h20.7M2 16h20.7" fill="none" stroke-width="1.6"/></svg></button>
-            <label class="lg-r lg-grid-step" title="Шаг сетки, px (размер клетки); по умолчанию 55"><span>Шаг</span><input type="number" id="logicGridStep" min="1" max="4000" step="1" value="168" title="Шаг сетки, px (размер клетки); по умолчанию 55"></label>
+            <label class="lg-r lg-grid-step" title="Шаг сетки, px (размер клетки); диапазон 1–4000; по умолчанию 55"><span>Шаг</span><input type="number" id="logicGridStep" min="1" max="4000" step="1" value="168" title="Шаг сетки, px (размер клетки); диапазон 1–4000; по умолчанию 55"></label>
             <label class="lg-r" title="Радиус петли связей (разворота провода) R, px; петля включается при |ΔY| &lt; 2R (5…200, хранится в NVS платы)"><span>R</span><input type="number" id="wireLoopR" min="5" max="200" step="1" value="30"></label>
           </span>
           <span class="spacer"></span>

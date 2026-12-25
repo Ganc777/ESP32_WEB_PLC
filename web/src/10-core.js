@@ -231,6 +231,44 @@ function setView(name) {
  * HTTP-запрос на каждый элемент — данные идут пакетом (см. docs/UI_REFRESH_RULE.md). */
 var UI_LIVE_PERIOD_MS = 1000;
 
+/* Числовые поля: HTML min/max — это диапазон, который обязан совпадать с
+ * ограничениями движка/сервера. Во время ввода недопустимое значение только
+ * подсвечивается и не применяется; при подтверждении/потере фокуса
+ * ограничивается границей. Это не даёт сохранить значение вне диапазона. */
+function numberInputValid(t) {
+  if (!t || t.type !== 'number') return true;
+  if (t.value.trim() === '') return true;
+  var v = Number(t.value);
+  if (!isFinite(v)) return false;
+  if (t.min !== '' && v < Number(t.min)) return false;
+  if (t.max !== '' && v > Number(t.max)) return false;
+  return true;
+}
+
+function clampNumberInput(t) {
+  if (!t || t.type !== 'number' || t.value.trim() === '') return;
+  var v = Number(t.value);
+  if (!isFinite(v)) return;
+  var changed = false;
+  if (t.min !== '' && v < Number(t.min)) { v = Number(t.min); changed = true; }
+  if (t.max !== '' && v > Number(t.max)) { v = Number(t.max); changed = true; }
+  if (changed) t.value = String(v);
+  t.classList.remove('invalid');
+}
+
+document.addEventListener('input', function (e) {
+  var t = e.target;
+  if (!t || t.type !== 'number') return;
+  if (!numberInputValid(t)) t.classList.add('invalid');
+  else t.classList.remove('invalid');
+});
+document.addEventListener('change', function (e) {
+  clampNumberInput(e.target);
+});
+document.addEventListener('focusout', function (e) {
+  clampNumberInput(e.target);
+});
+
 /* ---------- сеть ---------- */
 function fetchJSON(url, opts) {
   opts = opts || {};

@@ -205,6 +205,19 @@ function toggleLogicFullscreen() {
 /* Варианты шкалы времени (секунд на деление). 1/2/5 с — чтобы разглядеть
  * короткие импульсы вроде 100 мс (на 60–120 с они были бы меньше пикселя). */
 var TRACE_MS = 40;   /* период отсчёта трассы на плате (LG_TRACE_MS) */
+var LG_INT32_MIN = -2147483648;
+var LG_INT32_MAX = 2147483647;
+function clampInt32(v) {
+  v = Math.round(Number(v) || 0);
+  return Math.max(LG_INT32_MIN, Math.min(LG_INT32_MAX, v));
+}
+function parseMinSecValue(s) {
+  var m = /^\s*(\d{1,2}):(\d{1,2}):(\d{1,2})\s*$/.exec(String(s || ''));
+  if (!m) return null;
+  var hh = Number(m[1]), mm = Number(m[2]), ss = Number(m[3]);
+  if (hh > 23 || mm > 59 || ss > 59) return null;
+  return hh * 3600 + mm * 60 + ss;
+}
 
 function timeScaleOptions(val) {
   var list = [1, 2, 5, 10, 20];
@@ -571,7 +584,7 @@ function logicParams(b) {
       { k: 'a', label: 'Точек', kind: 'num', tip: 'число точек графика', min: 2, max: 6, step: 1 },
       { k: 'b', label: 'Линеаризация', kind: 'graphmode', tip: 'линейная (между точками) или ступенчатая (держать предыдущую)' },
       { k: 'c', label: 'Края', kind: 'graphedge', tip: 'за пределами точек: держать крайнее значение или продлевать по наклону' },
-      { k: 's2', label: 'Точки', kind: 'graphpoints', tip: 'пары X,Y через «;»: x1,y1;x2,y2;… X должны идти по возрастанию; без привязки к 3300' }
+      { k: 's2', label: 'Точки', kind: 'graphpoints', tip: 'пары X,Y через «;»: x1,y1;x2,y2;… X должны идти по возрастанию; целые −2147483648…2147483647 мВ; без привязки к 3300' }
     ];
     case LG.SCOPE: return [];   /* единицы и шкала — в самом блоке (подпись осей) */
     case LG.ANALYZER: return [];   /* шкала времени — в самом блоке */
@@ -741,7 +754,7 @@ function paramControl(spec, val, block, idx, panel) {
     var secs = Number(v) || 0;
     var hh = Math.floor(secs / 3600), mm = Math.floor((secs % 3600) / 60), ss = secs % 60;
     var pp = function (n) { return ('0' + n).slice(-2); };
-    h = '<input type="text" data-k="' + spec.k + '" data-minsec="1" value="' + pp(hh) + ':' + pp(mm) + ':' + pp(ss) + '" maxlength="8" inputmode="numeric" style="width:74px">';
+    h = '<input type="text" data-k="' + spec.k + '" data-minsec="1" value="' + pp(hh) + ':' + pp(mm) + ':' + pp(ss) + '" maxlength="8" inputmode="numeric" style="width:74px;color:inherit" title="чч:мм:сс, диапазон 00:00:00…23:59:59">';
   } else if (spec.kind === 'eventtype') {
     var EV = ['Питание от USB', 'Заряд АКБ', 'Время не установлено',
       'Время не синхронизировано', 'Перезагрузка', 'WiFi соединение', 'Батарея ниже 3В',
@@ -1205,7 +1218,7 @@ function graphParse(s) {
   if (s) {
     s.split(';').forEach(function (pair) {
       var m = pair.split(',');
-      if (m.length === 2) out.push({ x: Math.round(Number(m[0])) || 0, y: Math.round(Number(m[1])) || 0 });
+        if (m.length === 2) out.push({ x: clampInt32(m[0]), y: clampInt32(m[1]) });
     });
   }
   return out;
@@ -1252,8 +1265,8 @@ function renderBlocks() {
       for (var r = 0; r < n; r++) {
         var p = pts[r] || { x: 0, y: 0 };
         params += '<div class="gp-row"><span class="gpi">' + (r + 1) + '</span>' +
-                  '<input type="number" class="gp-x" data-bi="' + i + '" data-gp="' + r + '" value="' + p.x + '" title="X' + (r + 1) + ', мВ" placeholder="X">' +
-                  '<input type="number" class="gp-y" data-bi="' + i + '" data-gp="' + r + '" value="' + p.y + '" title="Y' + (r + 1) + ', мВ" placeholder="Y"></div>';
+                  '<input type="number" class="gp-x" data-bi="' + i + '" data-gp="' + r + '" value="' + p.x + '" title="X' + (r + 1) + ', мВ (целое, −2147483648…2147483647)" placeholder="X" min="' + LG_INT32_MIN + '" max="' + LG_INT32_MAX + '" step="1">' +
+                  '<input type="number" class="gp-y" data-bi="' + i + '" data-gp="' + r + '" value="' + p.y + '" title="Y' + (r + 1) + ', мВ (целое, −2147483648…2147483647)" placeholder="Y" min="' + LG_INT32_MIN + '" max="' + LG_INT32_MAX + '" step="1"></div>';
       }
     } else {
       for (var s = 0; s < specs.length; s++) {
@@ -1286,8 +1299,10 @@ function renderBlocks() {
       };
       var boundSel = function (idx, ch) {
         var c = ch === 0 ? sch1 : sch2;
+        var fd = IND_FORMATS[c.fmt] || IND_FORMATS[0];
+        var hi = (32767 / fd.div).toFixed(fd.dec);
         return '<input type="number" data-scope-bound="' + idx + '" data-bi="' + i + '" value="' + scopeInputValue(bd[idx], c) +
-          '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка входа ' + (ch + 1) + ' (' + IND_FORMATS[c.fmt].f + ', ' + IND_UNITS[c.unit] + ')">';
+          '" min="0" max="' + hi + '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка входа ' + (ch + 1) + ' (' + fd.f + ', ' + IND_UNITS[c.unit] + '), диапазон 0…' + hi + ' ' + IND_UNITS[c.unit] + '">';
       };
       var timeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление)">' +
         timeScaleOptions(b.c) +
@@ -1596,7 +1611,7 @@ function selectBlock(i) {
       h += '<div class="lp"><label class="lbl" title="Калибровочный коэффициент (e/1000), 1.000 = без поправки">Калибровка</label>' +
            '<span class="coeff">' + coeff.toFixed(3) + '</span></div>';
       h += '<div class="lp"><label class="lbl" title="Напряжение, измеренное мультиметром (на входе делителя, если он включён)">Измеренное, мВ</label>' +
-           '<input type="number" id="calMeasured" value=""></div>';
+           '<input type="number" id="calMeasured" value="" min="1" max="1000000" step="1" title="Измеренное мультиметром напряжение, мВ (целое, 1…1000000)"></div>';
       h += '<div class="form-actions" style="margin-top:2px">' +
            '<button class="btn small" id="calCalc" title="Считает e = измеренное / текущее напряжение. Выполняй при запущенной программе, чтобы значение было актуальным">Рассчитать</button>' +
            '<button class="btn small" id="calReset" title="Вернуть калибровку к 1.000">Сбросить 1.000</button></div>';
@@ -1605,7 +1620,7 @@ function selectBlock(i) {
       h += '<div class="lp"><label class="lbl" title="Полная шкала ЦАП, мВ (калибровка). По умолчанию 3300">Шкала ЦАП, мВ</label>' +
            '<span class="coeff">' + fs + '</span></div>';
       h += '<div class="lp"><label class="lbl" title="Напряжение, измеренное мультиметром на выходе ЦАП (при запущенной программе)">Измеренное, мВ</label>' +
-           '<input type="number" id="calMeasured" value=""></div>';
+           '<input type="number" id="calMeasured" value="" min="1" max="10000" step="1" title="Измеренное на выходе ЦАП напряжение, мВ (целое, 1…10000)"></div>';
       h += '<div class="form-actions" style="margin-top:2px">' +
            '<button class="btn small" id="calCalc" title="Считает шкалу = измеренное × 3300 ÷ текущий выход. Программа должна быть запущена">Рассчитать</button>' +
            '<button class="btn small" id="calReset" title="Вернуть калибровку к заводской (шкала 3300)">Сброс калибровки</button></div>';
@@ -2768,11 +2783,16 @@ function bindLogicUI() {
       L.blocks[idx][k] = ((Number(tp[0]) || 0) * 60) + (Number(tp[1]) || 0);
     }
     else if (t.dataset && t.dataset.minsec !== undefined) {
-      var ms = (t.value || '').split(':');
-      var hh2 = Math.max(0, Number(ms[0]) || 0);
-      var mm2 = Math.max(0, Math.min(59, Number(ms[1]) || 0));
-      var ss2 = Math.max(0, Math.min(59, Number(ms[2]) || 0));
-      L.blocks[idx][k] = Math.min(86400, hh2 * 3600 + mm2 * 60 + ss2);
+      var secv = parseMinSecValue(t.value);
+      if (secv === null) {
+        var oldsec = Number(L.blocks[idx][k]) || 0;
+        var op = function (n) { return ('0' + n).slice(-2); };
+        t.value = op(Math.floor(oldsec / 3600)) + ':' + op(Math.floor((oldsec % 3600) / 60)) + ':' + op(oldsec % 60);
+        t.classList.add('invalid');
+        return;
+      }
+      t.classList.remove('invalid');
+      L.blocks[idx][k] = secv;
     }
     else {
       var nv = Number(t.value);
@@ -2797,8 +2817,8 @@ function bindLogicUI() {
     var blk = L.blocks[bi];
     var pts = graphParse(blk.s2);
     while (pts.length <= r) pts.push({ x: 0, y: 0 });
-    if (t.classList.contains('gp-x')) pts[r].x = Number(t.value) || 0;
-    else pts[r].y = Number(t.value) || 0;
+    if (t.classList.contains('gp-x')) pts[r].x = clampInt32(t.value);
+    else pts[r].y = clampInt32(t.value);
     blk.s2 = graphSerial(pts);
     if (!L.running) L.dirty = true;
   }
@@ -2806,6 +2826,10 @@ function bindLogicUI() {
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t.classList && (t.classList.contains('gp-x') || t.classList.contains('gp-y'))) {
+      if (!numberInputValid(t)) {
+        t.classList.add('invalid');
+        return;   /* не применяем X/Y вне целого диапазона int32 */
+      }
       /* Снимок истории — до первого ввода: иначе отмена набранного значения
        * вернёт уже изменённое состояние (applyGraphPoint применяется по input). */
       if (!t.dataset.lgHist) {
@@ -2850,6 +2874,13 @@ function bindLogicUI() {
       if (t.value.trim() === '' || !isFinite(numNow) || numNow < minNow || numNow > maxNow) {
         t.classList.add('invalid');
         return;   /* не применяем недопустимое значение, ждём завершения ввода */
+      }
+      t.classList.remove('invalid');
+    }
+    if (t.dataset && t.dataset.minsec !== undefined) {
+      if (parseMinSecValue(t.value) === null) {
+        t.classList.add('invalid');
+        return;   /* чч 00–23, мм/сс 00–59; неверное время не применяем */
       }
       t.classList.remove('invalid');
     }
@@ -2923,7 +2954,11 @@ function bindLogicUI() {
         var bb = L.blocks[bi3];
         var bd3 = scopeParseBounds(bb.s2);
         var ch3 = idx3 % 2;
-        bd3[idx3] = scopeFromInput(Number(t.value) || 0, scopeChannel(bb, ch3));
+        var sc3 = scopeChannel(bb, ch3);
+        var mv3 = scopeFromInput(Number(t.value) || 0, sc3);
+        mv3 = Math.max(0, Math.min(32767, mv3));
+        t.value = scopeInputValue(mv3, sc3);
+        bd3[idx3] = mv3;
         bb.s2 = scopeSerialBounds(bd3);
         if (L.running) queueLive(bi3); else L.dirty = true;
         clearScopeHist();

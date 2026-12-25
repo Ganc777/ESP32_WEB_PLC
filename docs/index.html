@@ -1312,7 +1312,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.50</span>
+      <span class="pill ok">версия 3.4.51</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -1562,7 +1562,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           </div>
           <div class="row2">
             <div class="field"><label for="tgProxyType">Тип прокси</label><select id="tgProxyType" title="SOCKS5 (порты 1080/1081) или HTTP CONNECT (3128/3129)"><option value="0">SOCKS5</option><option value="1">HTTP CONNECT</option></select></div>
-            <div class="field"><label for="tgProxyPort">Порт</label><input type="text" inputmode="numeric" id="tgProxyPort" maxlength="5" placeholder="1080" class="mono" title="Порт прокси: SOCKS5 1080/1081, HTTP CONNECT 3128/3129"></div>
+            <div class="field"><label for="tgProxyPort">Порт</label><input type="number" id="tgProxyPort" maxlength="5" placeholder="1080" class="mono" title="Порт прокси: SOCKS5 1080/1081, HTTP CONNECT 3128/3129 Диапазон: 0–65535." min="0" max="65535" step="1"></div>
           </div>
           <div class="field"><label for="tgProxyHost">Адрес прокси</label><input type="text" id="tgProxyHost" maxlength="63" class="mono" placeholder="IP или домен" autocomplete="off" spellcheck="false" title="IP-адрес или доменное имя прокси-сервера. Хранится в NVS"></div>
           <div class="row2">
@@ -1574,8 +1574,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
             <span class="hint" id="tgProxyHint">Проверяет выбранный тип/TLS через канал по режиму прокси</span>
           </div>          <div class="field"><label>События для отправки</label><div class="nt-events" id="tgEvents"></div></div>
           <div class="row2">
-            <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
-            <div class="field"><label for="tgTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="tgTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+            <div class="field"><label for="tgTempHi">Температура: порог, °C</label><input type="number" id="tgTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа» Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="tgTempLo">Температура: возврат, °C</label><input type="number" id="tgTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис) Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Возврат к норме</div></div>
           </div>
           <div class="field"><label for="tgRx" title="Принимать команды пульта из Telegram (ОТКРЫТЬ / ЗАКРЫТЬ / СТОП). Требуется Wi-Fi; групповой чат разрешён, если указан его Chat ID."><input type="checkbox" id="tgRx"> Приём команд Telegram (пульт)</label></div>
           <div class="nt-status" id="tgStatus">Статус: —</div>
@@ -1593,7 +1593,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           <div class="note">Письма отправляются через SMTP по SSL (обычно порт 465). Для блока «Пульт EML» входящая почта читается через IMAP по SSL (обычно порт 993) с тем же логином и паролем. Провайдер по умолчанию — Mail.ru: smtp.mail.ru:465 / imap.mail.ru:993. Для Mail.ru нужен «пароль для внешнего приложения» с доступом к почте (IMAP и SMTP); обычный пароль не подойдёт. Все поля хранятся в NVS.</div>
           <div class="row2">
             <div class="field"><label for="emHost">SMTP-сервер</label><input type="text" id="emHost" maxlength="63" class="mono" placeholder="smtp.mail.ru" title="SMTP-сервер, например smtp.mail.ru"></div>
-            <div class="field"><label for="emPort">Порт (465 — SSL)</label><input type="text" inputmode="numeric" id="emPort" maxlength="6" placeholder="465" title="Порт SMTP; для Mail.ru — 465 (SSL, implicit TLS)"></div>
+            <div class="field"><label for="emPort">Порт (465 — SSL)</label><input type="number" id="emPort" maxlength="6" placeholder="465" title="Порт SMTP; для Mail.ru — 465 (SSL, implicit TLS) Диапазон: 1–65535." min="1" max="65535" step="1"></div>
           </div>
           <div class="row2">
             <div class="field"><label for="emUser">Логин (email)</label><input type="password" id="emUser" maxlength="63" autocomplete="off" placeholder="user@mail.ru" title="Логин — полный адрес email"><div class="help">Обычно совпадает с адресом From</div></div>
@@ -1605,7 +1605,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           </div>
           <div class="row2">
             <div class="field"><label for="emImapHost">IMAP-сервер (для «Пульт EML»)</label><input type="text" id="emImapHost" maxlength="63" class="mono" placeholder="imap.mail.ru" title="IMAP-сервер входящей почты; Mail.ru — imap.mail.ru"></div>
-            <div class="field"><label for="emImapPort">Порт IMAP (993 — SSL)</label><input type="text" inputmode="numeric" id="emImapPort" maxlength="6" placeholder="993" title="Порт IMAP over TLS; Mail.ru — 993"></div>
+            <div class="field"><label for="emImapPort">Порт IMAP (993 — SSL)</label><input type="number" id="emImapPort" maxlength="6" placeholder="993" title="Порт IMAP over TLS; Mail.ru — 993 Диапазон: 1–65535." min="1" max="65535" step="1"></div>
           </div>
           <div class="field"><label for="emRx">Приём команд по почте</label><select id="emRx" title="Опросить входящие письма через IMAP для блоков «Пульт EML»"><option value="0">выкл.</option><option value="1">вкл.</option></select></div>
           <div class="field" style="max-width:300px"><label for="emImapPeriod">Период проверки почты</label><select id="emImapPeriod" title="Как часто опрашивать входящие письма через IMAP; по умолчанию 1 минута"><option value="1">1 минута</option><option value="2">2 минуты</option><option value="3">3 минуты</option><option value="5">5 минут</option><option value="10">10 минут</option><option value="30">30 минут</option><option value="60">60 минут</option></select><div class="help">По умолчанию — 1 минута</div></div>
@@ -1616,8 +1616,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           </div>
           <div class="field"><label>События для отправки</label><div class="nt-events" id="emEvents"></div></div>
           <div class="row2">
-            <div class="field"><label for="emTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="emTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
-            <div class="field"><label for="emTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="emTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+            <div class="field"><label for="emTempHi">Температура: порог, °C</label><input type="number" id="emTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа» Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="emTempLo">Температура: возврат, °C</label><input type="number" id="emTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис) Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Возврат к норме</div></div>
           </div>
           <div class="nt-status" id="emStatus">Статус: —</div>
           <div class="form-actions" style="margin-top:8px">
@@ -1633,7 +1633,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           <div class="note">Состояние и события публикуются в MQTT-брокер (Mosquitto, Home Assistant и т.п.) в топик <b>&lt;база&gt;</b> (сейчас <b>tcalldash</b>); <b>&lt;база&gt;/availability</b> — LWT-топик (offline: соединение короткое, на одну отправку, публикация online не ведётся). GPRS-режим (модем SIM800L) пока заглушка — см. README. Адрес, логин и пароль хранятся в NVS.</div>
           <div class="row2">
             <div class="field"><label for="mqHost">MQTT-сервер</label><input type="text" id="mqHost" maxlength="63" class="mono" placeholder="192.168.1.100" title="IP или имя брокера"><div class="help">IP или имя брокера</div></div>
-            <div class="field"><label for="mqPort">Порт</label><input type="text" inputmode="numeric" id="mqPort" maxlength="6" placeholder="1883" title="Порт брокера (обычно 1883)"></div>
+            <div class="field"><label for="mqPort">Порт</label><input type="number" id="mqPort" maxlength="6" placeholder="1883" title="Порт брокера (обычно 1883) Диапазон: 1–65535." min="1" max="65535" step="1"></div>
           </div>
           <div class="row2">
             <div class="field"><label for="mqUser">Логин</label><input type="text" id="mqUser" maxlength="63" autocomplete="off" placeholder="не обязателен" title="Логин брокера; пусто — без авторизации"></div>
@@ -1645,12 +1645,12 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           </div>
           <div class="row2">
             <div class="field"><label for="mqEnable">Отправка включена</label><select id="mqEnable" title="Глобальный флаг публикации в MQTT"><option value="0">нет</option><option value="1">да</option></select></div>
-            <div class="field"><label for="mqPeriod">Период статуса, с</label><input type="text" inputmode="numeric" id="mqPeriod" maxlength="6" placeholder="60" title="Период публикации &lt;база&gt;; 0 — только по событию"></div>
+            <div class="field"><label for="mqPeriod">Период статуса, с</label><input type="number" id="mqPeriod" maxlength="6" placeholder="60" title="Период публикации &lt;база&gt;; 0 — только по событию Диапазон: 0–65535 с." min="0" max="65535" step="1"></div>
           </div>
           <div class="field"><label>События для публикации</label><div class="nt-events" id="mqEvents"></div></div>
           <div class="row2">
-            <div class="field"><label for="mqTempHi">Температура: порог, °C</label><input type="text" inputmode="numeric" id="mqTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа»"><div class="help">Событие при превышении</div></div>
-            <div class="field"><label for="mqTempLo">Температура: возврат, °C</label><input type="text" inputmode="numeric" id="mqTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис)"><div class="help">Возврат к норме</div></div>
+            <div class="field"><label for="mqTempHi">Температура: порог, °C</label><input type="number" id="mqTempHi" maxlength="6" title="Температура чипа выше этого значения — событие «Температура чипа» Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Событие при превышении</div></div>
+            <div class="field"><label for="mqTempLo">Температура: возврат, °C</label><input type="number" id="mqTempLo" maxlength="6" title="Обратное событие «норма» — когда температура опустится ниже этого значения (гистерезис) Диапазон: 0–255 °C." min="0" max="255" step="1"><div class="help">Возврат к норме</div></div>
           </div>
           <div class="nt-status" id="mqStatus">Статус: —</div>
           <div class="form-actions" style="margin-top:8px">
@@ -2067,7 +2067,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
             <button class="btn small" id="logicFullscreen" title="Полноэкранный режим: только холст" aria-pressed="false"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M3 9h14v10H3z" fill="currentColor" stroke="none"/></svg></button>
             <button class="btn small lg-grid-btn" id="logicGridV" type="button" aria-pressed="false" title="Выровнять блоки по сетке вертикали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M7.175 4v16M12.35 4v16M17.525 4v16" fill="none" stroke-width="1.6"/></svg></button>
             <button class="btn small lg-grid-btn" id="logicGridH" type="button" aria-pressed="false" title="Выровнять блоки по сетке горизонтали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M2 8h20.7M2 12h20.7M2 16h20.7" fill="none" stroke-width="1.6"/></svg></button>
-            <label class="lg-r lg-grid-step" title="Шаг сетки, px (размер клетки); по умолчанию 55"><span>Шаг</span><input type="number" id="logicGridStep" min="1" max="4000" step="1" value="168" title="Шаг сетки, px (размер клетки); по умолчанию 55"></label>
+            <label class="lg-r lg-grid-step" title="Шаг сетки, px (размер клетки); диапазон 1–4000; по умолчанию 55"><span>Шаг</span><input type="number" id="logicGridStep" min="1" max="4000" step="1" value="168" title="Шаг сетки, px (размер клетки); диапазон 1–4000; по умолчанию 55"></label>
             <label class="lg-r" title="Радиус петли связей (разворота провода) R, px; петля включается при |ΔY| &lt; 2R (5…200, хранится в NVS платы)"><span>R</span><input type="number" id="wireLoopR" min="5" max="200" step="1" value="30"></label>
           </span>
           <span class="spacer"></span>
@@ -3106,6 +3106,44 @@ function setView(name) {
  * не реже раза в секунду. Новые приборы/поля не должны создавать отдельный
  * HTTP-запрос на каждый элемент — данные идут пакетом (см. docs/UI_REFRESH_RULE.md). */
 var UI_LIVE_PERIOD_MS = 1000;
+
+/* Числовые поля: HTML min/max — это диапазон, который обязан совпадать с
+ * ограничениями движка/сервера. Во время ввода недопустимое значение только
+ * подсвечивается и не применяется; при подтверждении/потере фокуса
+ * ограничивается границей. Это не даёт сохранить значение вне диапазона. */
+function numberInputValid(t) {
+  if (!t || t.type !== 'number') return true;
+  if (t.value.trim() === '') return true;
+  var v = Number(t.value);
+  if (!isFinite(v)) return false;
+  if (t.min !== '' && v < Number(t.min)) return false;
+  if (t.max !== '' && v > Number(t.max)) return false;
+  return true;
+}
+
+function clampNumberInput(t) {
+  if (!t || t.type !== 'number' || t.value.trim() === '') return;
+  var v = Number(t.value);
+  if (!isFinite(v)) return;
+  var changed = false;
+  if (t.min !== '' && v < Number(t.min)) { v = Number(t.min); changed = true; }
+  if (t.max !== '' && v > Number(t.max)) { v = Number(t.max); changed = true; }
+  if (changed) t.value = String(v);
+  t.classList.remove('invalid');
+}
+
+document.addEventListener('input', function (e) {
+  var t = e.target;
+  if (!t || t.type !== 'number') return;
+  if (!numberInputValid(t)) t.classList.add('invalid');
+  else t.classList.remove('invalid');
+});
+document.addEventListener('change', function (e) {
+  clampNumberInput(e.target);
+});
+document.addEventListener('focusout', function (e) {
+  clampNumberInput(e.target);
+});
 
 /* ---------- сеть ---------- */
 function fetchJSON(url, opts) {
@@ -6292,6 +6330,19 @@ function toggleLogicFullscreen() {
 /* Варианты шкалы времени (секунд на деление). 1/2/5 с — чтобы разглядеть
  * короткие импульсы вроде 100 мс (на 60–120 с они были бы меньше пикселя). */
 var TRACE_MS = 40;   /* период отсчёта трассы на плате (LG_TRACE_MS) */
+var LG_INT32_MIN = -2147483648;
+var LG_INT32_MAX = 2147483647;
+function clampInt32(v) {
+  v = Math.round(Number(v) || 0);
+  return Math.max(LG_INT32_MIN, Math.min(LG_INT32_MAX, v));
+}
+function parseMinSecValue(s) {
+  var m = /^\s*(\d{1,2}):(\d{1,2}):(\d{1,2})\s*$/.exec(String(s || ''));
+  if (!m) return null;
+  var hh = Number(m[1]), mm = Number(m[2]), ss = Number(m[3]);
+  if (hh > 23 || mm > 59 || ss > 59) return null;
+  return hh * 3600 + mm * 60 + ss;
+}
 
 function timeScaleOptions(val) {
   var list = [1, 2, 5, 10, 20];
@@ -6658,7 +6709,7 @@ function logicParams(b) {
       { k: 'a', label: 'Точек', kind: 'num', tip: 'число точек графика', min: 2, max: 6, step: 1 },
       { k: 'b', label: 'Линеаризация', kind: 'graphmode', tip: 'линейная (между точками) или ступенчатая (держать предыдущую)' },
       { k: 'c', label: 'Края', kind: 'graphedge', tip: 'за пределами точек: держать крайнее значение или продлевать по наклону' },
-      { k: 's2', label: 'Точки', kind: 'graphpoints', tip: 'пары X,Y через «;»: x1,y1;x2,y2;… X должны идти по возрастанию; без привязки к 3300' }
+      { k: 's2', label: 'Точки', kind: 'graphpoints', tip: 'пары X,Y через «;»: x1,y1;x2,y2;… X должны идти по возрастанию; целые −2147483648…2147483647 мВ; без привязки к 3300' }
     ];
     case LG.SCOPE: return [];   /* единицы и шкала — в самом блоке (подпись осей) */
     case LG.ANALYZER: return [];   /* шкала времени — в самом блоке */
@@ -6828,7 +6879,7 @@ function paramControl(spec, val, block, idx, panel) {
     var secs = Number(v) || 0;
     var hh = Math.floor(secs / 3600), mm = Math.floor((secs % 3600) / 60), ss = secs % 60;
     var pp = function (n) { return ('0' + n).slice(-2); };
-    h = '<input type="text" data-k="' + spec.k + '" data-minsec="1" value="' + pp(hh) + ':' + pp(mm) + ':' + pp(ss) + '" maxlength="8" inputmode="numeric" style="width:74px">';
+    h = '<input type="text" data-k="' + spec.k + '" data-minsec="1" value="' + pp(hh) + ':' + pp(mm) + ':' + pp(ss) + '" maxlength="8" inputmode="numeric" style="width:74px;color:inherit" title="чч:мм:сс, диапазон 00:00:00…23:59:59">';
   } else if (spec.kind === 'eventtype') {
     var EV = ['Питание от USB', 'Заряд АКБ', 'Время не установлено',
       'Время не синхронизировано', 'Перезагрузка', 'WiFi соединение', 'Батарея ниже 3В',
@@ -7292,7 +7343,7 @@ function graphParse(s) {
   if (s) {
     s.split(';').forEach(function (pair) {
       var m = pair.split(',');
-      if (m.length === 2) out.push({ x: Math.round(Number(m[0])) || 0, y: Math.round(Number(m[1])) || 0 });
+        if (m.length === 2) out.push({ x: clampInt32(m[0]), y: clampInt32(m[1]) });
     });
   }
   return out;
@@ -7339,8 +7390,8 @@ function renderBlocks() {
       for (var r = 0; r < n; r++) {
         var p = pts[r] || { x: 0, y: 0 };
         params += '<div class="gp-row"><span class="gpi">' + (r + 1) + '</span>' +
-                  '<input type="number" class="gp-x" data-bi="' + i + '" data-gp="' + r + '" value="' + p.x + '" title="X' + (r + 1) + ', мВ" placeholder="X">' +
-                  '<input type="number" class="gp-y" data-bi="' + i + '" data-gp="' + r + '" value="' + p.y + '" title="Y' + (r + 1) + ', мВ" placeholder="Y"></div>';
+                  '<input type="number" class="gp-x" data-bi="' + i + '" data-gp="' + r + '" value="' + p.x + '" title="X' + (r + 1) + ', мВ (целое, −2147483648…2147483647)" placeholder="X" min="' + LG_INT32_MIN + '" max="' + LG_INT32_MAX + '" step="1">' +
+                  '<input type="number" class="gp-y" data-bi="' + i + '" data-gp="' + r + '" value="' + p.y + '" title="Y' + (r + 1) + ', мВ (целое, −2147483648…2147483647)" placeholder="Y" min="' + LG_INT32_MIN + '" max="' + LG_INT32_MAX + '" step="1"></div>';
       }
     } else {
       for (var s = 0; s < specs.length; s++) {
@@ -7373,8 +7424,10 @@ function renderBlocks() {
       };
       var boundSel = function (idx, ch) {
         var c = ch === 0 ? sch1 : sch2;
+        var fd = IND_FORMATS[c.fmt] || IND_FORMATS[0];
+        var hi = (32767 / fd.div).toFixed(fd.dec);
         return '<input type="number" data-scope-bound="' + idx + '" data-bi="' + i + '" value="' + scopeInputValue(bd[idx], c) +
-          '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка входа ' + (ch + 1) + ' (' + IND_FORMATS[c.fmt].f + ', ' + IND_UNITS[c.unit] + ')">';
+          '" min="0" max="' + hi + '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка входа ' + (ch + 1) + ' (' + fd.f + ', ' + IND_UNITS[c.unit] + '), диапазон 0…' + hi + ' ' + IND_UNITS[c.unit] + '">';
       };
       var timeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление)">' +
         timeScaleOptions(b.c) +
@@ -7683,7 +7736,7 @@ function selectBlock(i) {
       h += '<div class="lp"><label class="lbl" title="Калибровочный коэффициент (e/1000), 1.000 = без поправки">Калибровка</label>' +
            '<span class="coeff">' + coeff.toFixed(3) + '</span></div>';
       h += '<div class="lp"><label class="lbl" title="Напряжение, измеренное мультиметром (на входе делителя, если он включён)">Измеренное, мВ</label>' +
-           '<input type="number" id="calMeasured" value=""></div>';
+           '<input type="number" id="calMeasured" value="" min="1" max="1000000" step="1" title="Измеренное мультиметром напряжение, мВ (целое, 1…1000000)"></div>';
       h += '<div class="form-actions" style="margin-top:2px">' +
            '<button class="btn small" id="calCalc" title="Считает e = измеренное / текущее напряжение. Выполняй при запущенной программе, чтобы значение было актуальным">Рассчитать</button>' +
            '<button class="btn small" id="calReset" title="Вернуть калибровку к 1.000">Сбросить 1.000</button></div>';
@@ -7692,7 +7745,7 @@ function selectBlock(i) {
       h += '<div class="lp"><label class="lbl" title="Полная шкала ЦАП, мВ (калибровка). По умолчанию 3300">Шкала ЦАП, мВ</label>' +
            '<span class="coeff">' + fs + '</span></div>';
       h += '<div class="lp"><label class="lbl" title="Напряжение, измеренное мультиметром на выходе ЦАП (при запущенной программе)">Измеренное, мВ</label>' +
-           '<input type="number" id="calMeasured" value=""></div>';
+           '<input type="number" id="calMeasured" value="" min="1" max="10000" step="1" title="Измеренное на выходе ЦАП напряжение, мВ (целое, 1…10000)"></div>';
       h += '<div class="form-actions" style="margin-top:2px">' +
            '<button class="btn small" id="calCalc" title="Считает шкалу = измеренное × 3300 ÷ текущий выход. Программа должна быть запущена">Рассчитать</button>' +
            '<button class="btn small" id="calReset" title="Вернуть калибровку к заводской (шкала 3300)">Сброс калибровки</button></div>';
@@ -8855,11 +8908,16 @@ function bindLogicUI() {
       L.blocks[idx][k] = ((Number(tp[0]) || 0) * 60) + (Number(tp[1]) || 0);
     }
     else if (t.dataset && t.dataset.minsec !== undefined) {
-      var ms = (t.value || '').split(':');
-      var hh2 = Math.max(0, Number(ms[0]) || 0);
-      var mm2 = Math.max(0, Math.min(59, Number(ms[1]) || 0));
-      var ss2 = Math.max(0, Math.min(59, Number(ms[2]) || 0));
-      L.blocks[idx][k] = Math.min(86400, hh2 * 3600 + mm2 * 60 + ss2);
+      var secv = parseMinSecValue(t.value);
+      if (secv === null) {
+        var oldsec = Number(L.blocks[idx][k]) || 0;
+        var op = function (n) { return ('0' + n).slice(-2); };
+        t.value = op(Math.floor(oldsec / 3600)) + ':' + op(Math.floor((oldsec % 3600) / 60)) + ':' + op(oldsec % 60);
+        t.classList.add('invalid');
+        return;
+      }
+      t.classList.remove('invalid');
+      L.blocks[idx][k] = secv;
     }
     else {
       var nv = Number(t.value);
@@ -8884,8 +8942,8 @@ function bindLogicUI() {
     var blk = L.blocks[bi];
     var pts = graphParse(blk.s2);
     while (pts.length <= r) pts.push({ x: 0, y: 0 });
-    if (t.classList.contains('gp-x')) pts[r].x = Number(t.value) || 0;
-    else pts[r].y = Number(t.value) || 0;
+    if (t.classList.contains('gp-x')) pts[r].x = clampInt32(t.value);
+    else pts[r].y = clampInt32(t.value);
     blk.s2 = graphSerial(pts);
     if (!L.running) L.dirty = true;
   }
@@ -8893,6 +8951,10 @@ function bindLogicUI() {
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t.classList && (t.classList.contains('gp-x') || t.classList.contains('gp-y'))) {
+      if (!numberInputValid(t)) {
+        t.classList.add('invalid');
+        return;   /* не применяем X/Y вне целого диапазона int32 */
+      }
       /* Снимок истории — до первого ввода: иначе отмена набранного значения
        * вернёт уже изменённое состояние (applyGraphPoint применяется по input). */
       if (!t.dataset.lgHist) {
@@ -8937,6 +8999,13 @@ function bindLogicUI() {
       if (t.value.trim() === '' || !isFinite(numNow) || numNow < minNow || numNow > maxNow) {
         t.classList.add('invalid');
         return;   /* не применяем недопустимое значение, ждём завершения ввода */
+      }
+      t.classList.remove('invalid');
+    }
+    if (t.dataset && t.dataset.minsec !== undefined) {
+      if (parseMinSecValue(t.value) === null) {
+        t.classList.add('invalid');
+        return;   /* чч 00–23, мм/сс 00–59; неверное время не применяем */
       }
       t.classList.remove('invalid');
     }
@@ -9010,7 +9079,11 @@ function bindLogicUI() {
         var bb = L.blocks[bi3];
         var bd3 = scopeParseBounds(bb.s2);
         var ch3 = idx3 % 2;
-        bd3[idx3] = scopeFromInput(Number(t.value) || 0, scopeChannel(bb, ch3));
+        var sc3 = scopeChannel(bb, ch3);
+        var mv3 = scopeFromInput(Number(t.value) || 0, sc3);
+        mv3 = Math.max(0, Math.min(32767, mv3));
+        t.value = scopeInputValue(mv3, sc3);
+        bd3[idx3] = mv3;
         bb.s2 = scopeSerialBounds(bd3);
         if (L.running) queueLive(bi3); else L.dirty = true;
         clearScopeHist();
