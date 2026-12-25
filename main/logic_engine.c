@@ -117,7 +117,7 @@ typedef struct {
  * генератор, счётчик, защёлку, компаратор, состояние пульта и остаток импульса.
  * Этого достаточно, чтобы после перезагрузки программа продолжила с того же шага. */
 #define LOGIC_RESUME_MAGIC   0x4C52534Du   /* 'LRSM' */
-#define LOGIC_RESUME_VERSION 2u
+#define LOGIC_RESUME_VERSION 3u
 typedef struct {
     uint32_t counter;
     uint32_t seq_phase;
@@ -132,7 +132,7 @@ typedef struct {
     uint8_t  comp_state;
     uint8_t  rem_state;
     uint8_t  prev_in;       /* битовая маска prev_in[0..LG_MAX_IN-1] */
-    uint8_t  out;           /* битовая маска выходов out[0..LG_MAX_OUT-1] */
+    uint16_t out;           /* битовая маска выходов out[0..LG_MAX_OUT-1] */
 } logic_resume_block_t;
 typedef struct {
     uint32_t magic;
@@ -434,6 +434,21 @@ int logic_block_outputs(uint8_t type)
         return 0;
     }
     return 1;   /* в т.ч. Дискр. в ЦАП 2 Бит / 8 Бит / Аналоговый выход: выход дублирует выставленное мВ */
+}
+
+int logic_block_outputs_of(const logic_block_t *b)
+{
+    if (!b) {
+        return 0;
+    }
+    if (b->type == LG_COUNTER) {
+        const int n = (int)b->a;
+        if (n >= 1 && n <= LG_MAX_OUT) {
+            return n;   /* выходы 1…N: единица только на достигнутом счёте */
+        }
+        return 1;       /* N > 10: один выход достижения N */
+    }
+    return logic_block_outputs(b->type);
 }
 
 const char *logic_type_name(uint8_t type)
@@ -1269,13 +1284,30 @@ static void evaluate_tick(void)
             b->out[0] = b->sr_q;
             break;
         case LG_COUNTER: {
+            uint32_t n = (uint32_t)blk->a;
+            if (n < 1) {
+                n = 1;
+            }
             if (i1) {
                 b->counter = 0;
             } else if (edge_detect(b->prev_in[0], i0, blk->d)) {
-                b->counter++;
+                if (b->counter < n) {
+                    b->counter++;   /* после N счёт стоит до сброса */
+                }
             }
-            const uint32_t n = (uint32_t)blk->a;
-            b->out[0] = (n > 0 && b->counter >= n) ? 1 : 0;
+            if (b->counter > n) {
+                b->counter = n;
+            }
+            for (int k = 0; k < LG_MAX_OUT; k++) {
+                b->out[k] = 0;
+            }
+            if (n <= (uint32_t)LG_MAX_OUT) {
+                if (b->counter >= 1) {
+                    b->out[b->counter - 1] = 1;   /* только достигнутый счёт */
+                }
+            } else if (b->counter >= n) {
+                b->out[0] = 1;                    /* один выход достижения N */
+            }
             break;
         }
         case LG_GENERATOR: {
@@ -2071,6 +2103,8 @@ void logic_engine_init(void)
         uint32_t gen = 0;
         const bool gen_ok = nvs_get_u32(h, "gen", &gen) == ESP_OK;
         s_cfg_gen = gen_ok ? gen : 0;
+        int32_t cfg_ver = 0;
+        const bool cfg_ver_absent = nvs_get_i32(h, "cver", &cfg_ver) != ESP_OK;
         /* v3.4.19 и раньше: logic_block_t = 140 байт; в 3.4.20 добавлены
          * str3/str4 (24+24). Старые блобы «blk» и обёртки bNNN читаем и
          * расширяем на месте, чтобы обновление не стирало схемы. */
@@ -2142,6 +2176,19 @@ void logic_engine_init(void)
                 }
             }
         }
+        /* Однократная миграция старых схем: у счётчика раньше был один
+         * выход «счёт достигнут N». Теперь при N ≤ 10 выходы 1…N, поэтому
+         * старую связь с порта 0 переносим на последний выход N. */
+        if (cfg_ver_absent && wire_ok && nb >= 0 && nb <= LOGIC_MAX_BLOCKS) {
+            for (int i = 0; i < nw; i++) {
+                const int fb = s_cfg.wires[i].from_blk;
+                if (fb >= 0 && fb < nb && s_cfg.blocks[fb].type == LG_COUNTER &&
+                    s_cfg.blocks[fb].a >= 2 && s_cfg.blocks[fb].a <= 10 &&
+                    s_cfg.wires[i].from_port == 0) {
+                    s_cfg.wires[i].from_port = (uint8_t)(s_cfg.blocks[fb].a - 1);
+                }
+            }
+        }
         const bool blk_ok = gen_ok ? blob_ok : (blob_ok || all_keys);
         bool valid = nb >= 0 && nb <= LOGIC_MAX_BLOCKS && nw >= 0 && nw <= LOGIC_MAX_WIRES &&
                      blk_ok && wire_ok;
@@ -2152,7 +2199,7 @@ void logic_engine_init(void)
         }
         for (int i = 0; i < nw && valid; i++) {
             if (s_cfg.wires[i].from_blk >= (uint8_t)nb || s_cfg.wires[i].to_blk >= (uint8_t)nb ||
-                s_cfg.wires[i].from_port >= LG_MAX_OUT ||
+                s_cfg.wires[i].from_port >= (uint8_t)logic_block_outputs_of(&s_cfg.blocks[s_cfg.wires[i].from_blk]) ||
                 s_cfg.wires[i].to_port >= (uint8_t)logic_block_inputs_of(&s_cfg.blocks[s_cfg.wires[i].to_blk])) {
                 valid = false;
             }
@@ -2190,6 +2237,13 @@ void logic_engine_init(void)
                      (int)nb, (int)nw, (unsigned)blk_len, (unsigned)wire_len,
                      (int)blob_ok, (int)wire_ok, (int)all_keys, (unsigned)s_cfg_gen);
             nvs_erase_all(h);   /* освободить место от старой/повреждённой конфигурации */
+        }
+        if (cfg_ver_absent) {
+            if (valid && wire_ok) {
+                nvs_set_blob(h, "wires", s_cfg.wires, (size_t)nw * sizeof(logic_wire_t));
+            }
+            nvs_set_i32(h, "cver", 1);
+            nvs_commit(h);
         }
         nvs_close(h);
     }
@@ -2299,7 +2353,7 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
         if (wires[i].from_blk >= (uint8_t)nb || wires[i].to_blk >= (uint8_t)nb) {
             return ESP_ERR_INVALID_ARG;
         }
-        if (wires[i].from_port >= LG_MAX_OUT) {
+        if (wires[i].from_port >= (uint8_t)logic_block_outputs_of(&blocks[wires[i].from_blk])) {
             return ESP_ERR_INVALID_ARG;
         }
         if (wires[i].to_port >= (uint8_t)logic_block_inputs_of(&blocks[wires[i].to_blk])) {
@@ -2479,7 +2533,7 @@ static void logic_resume_capture_locked(bool was_running)
         }
         for (int p = 0; p < LG_MAX_OUT; p++) {
             if (b->out[p]) {
-                r->out |= (uint8_t)(1u << p);
+                r->out |= (uint16_t)(1u << p);
             }
         }
         if (b->blk.type == LG_SEQUENCER && b->seq_running) {
@@ -2556,19 +2610,59 @@ bool logic_is_running(void)
     return s_running;
 }
 
+/* Нельзя уменьшать число входов/выходов блока, если к отключаемым портам
+ * ещё подключены связи: иначе провода останутся в несуществующих портах. */
+static bool logic_live_port_conflict(int index, const logic_block_t *next)
+{
+    const logic_block_t *cur = &s_b[index].blk;
+    const int old_in = logic_block_inputs_of(cur);
+    const int new_in = logic_block_inputs_of(next);
+    const int old_out = logic_block_outputs_of(cur);
+    const int new_out = logic_block_outputs_of(next);
+    if (cur->type == LG_COUNTER) {
+        const bool old_small = cur->a >= 1 && cur->a <= LG_MAX_OUT;
+        const bool new_small = next->a >= 1 && next->a <= LG_MAX_OUT;
+        if (old_small != new_small) {
+            for (int i = 0; i < s_nw; i++) {
+                if (s_w[i].from_blk == (uint8_t)index) {
+                    return true;   /* у единственного/последнего выхода меняется смысл */
+                }
+            }
+        }
+    }
+    if (new_in < old_in) {
+        for (int i = 0; i < s_nw; i++) {
+            if (s_w[i].to_blk == (uint8_t)index && s_w[i].to_port >= (uint8_t)new_in) {
+                return true;
+            }
+        }
+    }
+    if (new_out < old_out) {
+        for (int i = 0; i < s_nw; i++) {
+            if (s_w[i].from_blk == (uint8_t)index && s_w[i].from_port >= (uint8_t)new_out) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 esp_err_t logic_live_check(int index, const logic_block_t *blk)
 {
     if (!blk) {
         return ESP_ERR_INVALID_ARG;
     }
     lock();
-    const bool bad = (index < 0 || index >= s_nb) ||
-                     (blk->type != s_b[index].blk.type) ||
-                     (((s_b[index].blk.type == LG_INPUT || s_b[index].blk.type == LG_OUTPUT ||
-                        s_b[index].blk.type == LG_ADC_IN || s_b[index].blk.type == LG_ANALOG_OUT ||
-                        s_b[index].blk.type == LG_DAC8 || s_b[index].blk.type == LG_ANALOG_RAW) &&
-                       blk->a != s_b[index].blk.a) ||
-                     (s_b[index].blk.type == LG_INPUT && blk->b != s_b[index].blk.b));
+    bool bad = (index < 0 || index >= s_nb) ||
+               (blk->type != s_b[index].blk.type) ||
+               (((s_b[index].blk.type == LG_INPUT || s_b[index].blk.type == LG_OUTPUT ||
+                  s_b[index].blk.type == LG_ADC_IN || s_b[index].blk.type == LG_ANALOG_OUT ||
+                  s_b[index].blk.type == LG_DAC8 || s_b[index].blk.type == LG_ANALOG_RAW) &&
+                 blk->a != s_b[index].blk.a) ||
+               (s_b[index].blk.type == LG_INPUT && blk->b != s_b[index].blk.b));
+    if (!bad) {
+        bad = logic_live_port_conflict(index, blk);
+    }
     unlock();
     return bad ? ESP_ERR_INVALID_STATE : ESP_OK;
 }
@@ -2580,6 +2674,10 @@ esp_err_t logic_live_update(int index, const logic_block_t *blk)
     }
     lock();
     if (index < 0 || index >= s_nb) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (logic_live_port_conflict(index, blk)) {
         unlock();
         return ESP_ERR_INVALID_STATE;
     }

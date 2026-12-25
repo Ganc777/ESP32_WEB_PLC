@@ -12,7 +12,8 @@
 //
 // Важно/ограничения:
 //   - 128 блоков (LOGIC_MAX_BLOCKS), 256 связей (LOGIC_MAX_WIRES).
-//   - Вентиль до 8 входов (LG_MAX_IN), блок до 4 выходов (LG_MAX_OUT).
+//   - Вентиль до 8 входов (LG_MAX_IN), обычный блок до 4 выходов,
+//     «Счётчик» до 10 выходов (LG_MAX_OUT = 10).
 //   - Защёлки (Пульт/RS/счётчик/компаратор/ПИД) сохраняются в NVS.
 //   - Длинные задержки «Задержки таймер» — битовое кольцо (секунды, до 24 ч).
 //==============================================================
@@ -30,7 +31,7 @@
 #define LOGIC_MAX_DELAY_MS 2000
 #define LOGIC_MAX_TIMER_S 86400  /* таймер задержки: до 24 ч */
 #define LG_MAX_IN   8
-#define LG_MAX_OUT  4
+#define LG_MAX_OUT  10
 
 /* «Виртуальный» пин блока «Выход»: GPIO не занимается, сигнал проходит сквозь
  * блок (с возможной инверсией) — для цепочек/преобразователей, когда свободных
@@ -158,6 +159,7 @@ void logic_engine_init(void);
 int  logic_block_inputs(uint8_t type);
 int  logic_block_inputs_of(const logic_block_t *b);
 int  logic_block_outputs(uint8_t type);
+int  logic_block_outputs_of(const logic_block_t *b);
 const char *logic_type_name(uint8_t type);
 
 /* Заменить всю схему и зафиксировать её в NVS. */

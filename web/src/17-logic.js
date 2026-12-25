@@ -29,7 +29,7 @@ var LG_DESC = [
   'ИЛИ-НЕ (NOR): инверсия ИЛИ (2–8 входов)',
   'Задержка: пропускает сигнал с задержкой (мс); задерживает включение/отключение/оба фронта, инверсия',
   'RS-защёлка: входы set/reset (уровни) ставят/сбрасывают выход; «Сохранять при сбросе» — запись в NVS',
-  'Счётчик импульсов до N: вход «счёт» (по фронту), вход «сброс»; выход 1 при достижении N',
+  'Счётчик импульсов до N: вход «счёт» (по фронту), вход «сброс»; при N ≤ 10 — N выходов, единица только на достигнутом счёте; при N > 10 — один выход достижения N',
   'Генератор: меандр (период/импульс, мс) непрерывно или пачкой; входы «вкл (гейт)» и «старт пачки»',
   'Бегущий огонь: 1–4 выхода по шагам (длительность «Шаг, мс»), режимы цикла и пуска; вход «запуск»',
   'Пульт BT: реагирует на BLE-команду; действие — включить/отключить/переключить/импульс («Импульс, мс»); выход «сигнал»',
@@ -806,6 +806,48 @@ function logicInCount(b) {
   return LG_IN[b.type] || 0;
 }
 
+/* Число выходов блока. У счётчика при N ≤ 10 их N (порт i — достигнут
+ * счёт i+1), при N > 10 остаётся один выход достижения N. */
+function logicOutCount(b) {
+  if (!b) return 0;
+  if (b.type === LG.COUNTER) {
+    var n = Number(b.a) || 1;
+    if (n >= 1 && n <= 10) return n;
+    return 1;
+  }
+  return LG_OUT[b.type] || 0;
+}
+
+/* true, если новое число портов оставит существующие связи на несуществующих
+ * входах/выходах. Для счётчика смена режима N≤10 ↔ N>10 меняет смысл
+ * единственного/последнего выхода, поэтому при наличии любых связей запрещена. */
+function logicChangeBlocked(idx, next) {
+  var cur = L.blocks[idx];
+  if (!cur || !next) return false;
+  var oldIn = logicInCount(cur), newIn = logicInCount(next);
+  var oldOut = logicOutCount(cur), newOut = logicOutCount(next);
+  if (newIn < oldIn) {
+    for (var i = 0; i < L.wires.length; i++) {
+      if (L.wires[i].to === idx && L.wires[i].toPort >= newIn) return true;
+    }
+  }
+  if (cur.type === LG.COUNTER) {
+    var oldSmall = cur.a >= 1 && cur.a <= 10;
+    var newSmall = next.a >= 1 && next.a <= 10;
+    if (oldSmall !== newSmall) {
+      for (var j = 0; j < L.wires.length; j++) {
+        if (L.wires[j].from === idx) return true;
+      }
+    }
+  }
+  if (newOut < oldOut) {
+    for (var w = 0; w < L.wires.length; w++) {
+      if (L.wires[w].from === idx && L.wires[w].fromPort >= newOut) return true;
+    }
+  }
+  return false;
+}
+
 /* Тип сигнала определяет цвет портов и линий:
  *   цифровой: точка/линия синие (lvl0), при активности красные (lvl1) + пульсация;
  *   аналоговый: точка/линия зелёные (0 мВ), при >0 мВ фиолетовые (analog.lvl1).
@@ -840,7 +882,7 @@ function isAnalogSrcPort(type, port) {
   return isAnalogSrc(type);
 }
 
-function outputPortTitle(type, port) {
+function outputPortTitle(type, port, block) {
   if (type === LG.PID || type === LG.PID_A) {
     return port === 0 ? (type === LG.PID_A ? 'выход, мВ (нагрев/охлаждение)' : 'нагрев/охлаждение (ШИМ)')
       : (port === 1 ? 'ошибка регулирования' : 'достигнут баланс');
@@ -886,7 +928,10 @@ function outputPortTitle(type, port) {
     case LG.NOT: return 'выход (инверсия)';
     case LG.DELAY: case LG.DELAY_TIMER: return 'сигнал (задержанный)';
     case LG.SR: return 'состояние (защёлка)';
-    case LG.COUNTER: return 'счёт достигнут N';
+    case LG.COUNTER: {
+      var cn = block ? (Number(block.a) || 1) : 1;
+      return cn <= 10 ? ('счёт достиг ' + (port + 1) + ' из ' + cn) : 'счёт достигнут N';
+    }
     case LG.GENERATOR: return 'сигнал (период «Период, мс», импульс «Импульс, мс»)';
     case LG.REMOTE: return 'сигнал (уровень или импульс «Импульс, мс»)';
     case LG.REMOTE_TG:
@@ -968,7 +1013,7 @@ function portInDigital(bi, port) {
 
 function portY(i, isOut, index) {
   var b = L.blocks[i];
-  var n = isOut ? (LG_OUT[b.type] || 0) : logicInCount(b);
+  var n = isOut ? logicOutCount(b) : logicInCount(b);
   if (!n) return 0;
   var hh = L.h[i] || 48;
   return hh * (index + 1) / (n + 1);
@@ -1207,7 +1252,7 @@ function renderBlocks() {
     if (!card) continue;
     L.h[j] = card.offsetHeight;
     var bb = L.blocks[j];
-    var nin = logicInCount(bb), nout = LG_OUT[bb.type] || 0;
+    var nin = logicInCount(bb), nout = logicOutCount(bb);
     /* увеличиваем карточку, чтобы N портов помещались без наложения */
     var need = Math.max(nin, nout) * 22 + 28;
     if (L.h[j] < need) {
@@ -1243,7 +1288,7 @@ function renderBlocks() {
         op.className = 'lg-port out' + (opLvl ? ' lvl1' : ' lvl0');
       }
       op.style.top = (portY(j, true, p) - 7) + 'px';
-      op.dataset.out = j; op.dataset.op = p; op.title = outputPortTitle(bb.type, p);
+      op.dataset.out = j; op.dataset.op = p; op.title = outputPortTitle(bb.type, p, bb);
       card.appendChild(op);
     }
   }
@@ -1354,7 +1399,7 @@ function updateLive() {
       }
     }
     var outs = card.querySelectorAll('.lg-port.out');
-    var nout = LG_OUT[b.type] || 0;
+    var nout = logicOutCount(b);
     for (var p = 0; p < nout && p < outs.length; p++) {
       if (isAnalogSrcPort(b.type, p)) {
         var aOn = L.mv && L.mv[i] ? (L.mv[i][p] > 0) : false;
@@ -2590,6 +2635,17 @@ function bindLogicUI() {
     var blk = t.closest('.lg-block');
     var idx = blk ? Number(blk.dataset.i) : L.selected;
     if (idx < 0 || idx >= L.blocks.length) return;
+    var blkNow = L.blocks[idx];
+    if (k === 'a' && (blkNow.type === LG.COUNTER || blkNow.type === LG.AND ||
+        blkNow.type === LG.OR || blkNow.type === LG.XOR ||
+        blkNow.type === LG.NAND || blkNow.type === LG.NOR)) {
+      var nextCand = Number(t.value);
+      if (isFinite(nextCand) && logicChangeBlocked(idx, { type: blkNow.type, a: nextCand })) {
+        toast('Нельзя изменить', 'К уменьшаемым входам или выходам подключены связи. Сначала отключите их.', 'warn');
+        t.value = String(blkNow.a);
+        return;
+      }
+    }
     if (k === 'de') L.blocks[idx].d = (L.blocks[idx].d & 1) | (Number(t.value) << 1);
     else if (k === 'ct') L.blocks[idx].c = (L.blocks[idx].c & 1) | Number(t.value);
     else if (k === 'cl') L.blocks[idx].c = (L.blocks[idx].c & ~1) | Number(t.value);
