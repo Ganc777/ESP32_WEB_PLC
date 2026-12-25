@@ -1312,7 +1312,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.51</span>
+      <span class="pill ok">версия 3.4.52</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6300,7 +6300,14 @@ function logicEnter() {
    * следующий тик, и графики обновлялись рывками раз в 3–4 с. Трассы компактны
    * (150/300/450 отсчётов для 6/12/18 с), а защита от наложения запросов не даёт им
    * наслаиваться. */
-  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, UI_LIVE_PERIOD_MS || 1000);
+  /* Пакет трасс объёмнее JSON логики — сдвигаем его на полсекунды, чтобы
+   * два тяжёлых ответа не уходили в Wi-Fi одновременно. Период остаётся 1 с. */
+  if (!L.traceTimer) {
+    L.traceTimer = setTimeout(function () {
+      tracePoll();
+      if (L.traceTimer) L.traceTimer = setInterval(tracePoll, UI_LIVE_PERIOD_MS || 1000);
+    }, 500);
+  }
 }
 function logicLeave() {
   if (L.timer) { clearInterval(L.timer); L.timer = null; }
@@ -10048,8 +10055,13 @@ function boot() {
    * сразу через setView(). */
   setInterval(pollWifi, 12000);
   setInterval(pollDevices, 5000);
-  pollSimChip();
-  setInterval(pollSimChip, UI_LIVE_PERIOD_MS);
+  /* Не отправляем все секундные запросы одним залпом: сначала status,
+   * небольшой brief модема — со сдвигом 400 мс. Это снижает пик занятых
+   * сокетов/буферов Wi-Fi, не меняя период обновления 1 с. */
+  setTimeout(function () {
+    pollSimChip();
+    setInterval(pollSimChip, UI_LIVE_PERIOD_MS);
+  }, 400);
   /* Скрытая вкладка не опрашивает плату; при возврате сразу обновляем экран и
    * не даём watchConnection пометить плату отключённой из-за старой метки. */
   document.addEventListener('visibilitychange', function () {

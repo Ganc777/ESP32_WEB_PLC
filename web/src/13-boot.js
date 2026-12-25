@@ -165,8 +165,13 @@ function boot() {
    * сразу через setView(). */
   setInterval(pollWifi, 12000);
   setInterval(pollDevices, 5000);
-  pollSimChip();
-  setInterval(pollSimChip, UI_LIVE_PERIOD_MS);
+  /* Не отправляем все секундные запросы одним залпом: сначала status,
+   * небольшой brief модема — со сдвигом 400 мс. Это снижает пик занятых
+   * сокетов/буферов Wi-Fi, не меняя период обновления 1 с. */
+  setTimeout(function () {
+    pollSimChip();
+    setInterval(pollSimChip, UI_LIVE_PERIOD_MS);
+  }, 400);
   /* Скрытая вкладка не опрашивает плату; при возврате сразу обновляем экран и
    * не даём watchConnection пометить плату отключённой из-за старой метки. */
   document.addEventListener('visibilitychange', function () {

@@ -175,7 +175,14 @@ function logicEnter() {
    * следующий тик, и графики обновлялись рывками раз в 3–4 с. Трассы компактны
    * (150/300/450 отсчётов для 6/12/18 с), а защита от наложения запросов не даёт им
    * наслаиваться. */
-  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, UI_LIVE_PERIOD_MS || 1000);
+  /* Пакет трасс объёмнее JSON логики — сдвигаем его на полсекунды, чтобы
+   * два тяжёлых ответа не уходили в Wi-Fi одновременно. Период остаётся 1 с. */
+  if (!L.traceTimer) {
+    L.traceTimer = setTimeout(function () {
+      tracePoll();
+      if (L.traceTimer) L.traceTimer = setInterval(tracePoll, UI_LIVE_PERIOD_MS || 1000);
+    }, 500);
+  }
 }
 function logicLeave() {
   if (L.timer) { clearInterval(L.timer); L.timer = null; }
