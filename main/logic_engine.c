@@ -339,6 +339,43 @@ uint8_t logic_trace_type(int index)
     return t;
 }
 
+int logic_block_count(void)
+{
+    lock();
+    const int n = s_nb;
+    unlock();
+    return n;
+}
+
+int logic_trace_plan(int index, uint8_t *type, int *n, int *stopped)
+{
+    if (!type || !n || !stopped) {
+        return 0;
+    }
+    int ok = 0;
+    lock();
+    if (index >= 0 && index < s_nb && s_trace[index].active) {
+        const logic_block_t *b = &s_b[index].blk;
+        if (b->type == LG_SCOPE || b->type == LG_ANALYZER) {
+            int per_div = b->c > 0 ? (int)b->c : 20;
+            const int64_t full_ms = (int64_t)per_div * 6 * 1000;
+            int64_t cnt = (full_ms + LG_TRACE_MS / 2) / LG_TRACE_MS;
+            if (cnt < 1) {
+                cnt = 1;
+            }
+            if (cnt > LG_TRACE_MAX) {
+                cnt = LG_TRACE_MAX;
+            }
+            *type = b->type;
+            *n = (int)cnt;
+            *stopped = b->d ? 1 : 0;
+            ok = 1;
+        }
+    }
+    unlock();
+    return ok;
+}
+
 typedef struct {
     int32_t nb, nw;
     int32_t running;

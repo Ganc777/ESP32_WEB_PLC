@@ -84,7 +84,7 @@ var LG_W = 168;   /* ширина карточки блока для расчё�
 
 var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], timer: null,
           bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, h: [], scopeHist: {}, anlHist: {},
-            livePending: {}, liveTimer: null, traceCursor: 0 };
+            livePending: {}, liveTimer: null, traceBusy: false };
 
 /* Сетка редактора логики. Две независимые оси:
  *   v — вертикальные линии, по ним выравнивается/притягивается X (левая грань);
@@ -169,13 +169,13 @@ function logicEnter() {
   bindLogicUI();
   loadLogic();
   loadLoopR();
-  if (!L.timer) L.timer = setInterval(pollLogic, 1500);
+  if (!L.timer) L.timer = setInterval(pollLogic, UI_LIVE_PERIOD_MS || 1000);
   /* Приборы должны обновляться раз в секунду, как раньше. В 3.1.2 интервал
    * временно подняли до 2 с; при медленном ответе флаг _trBusy мог пропустить
    * следующий тик, и графики обновлялись рывками раз в 3–4 с. Трассы компактны
    * (150/300/450 отсчётов для 6/12/18 с), а защита от наложения запросов не даёт им
    * наслаиваться. */
-  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, 1000);
+  if (!L.traceTimer) L.traceTimer = setInterval(tracePoll, UI_LIVE_PERIOD_MS || 1000);
 }
 function logicLeave() {
   if (L.timer) { clearInterval(L.timer); L.timer = null; }
@@ -216,15 +216,11 @@ function timeScaleOptions(val) {
   return out;
 }
 
-/* Осциллограф/анализатор: интервал опроса 1,5 с, а при шкале 10 с — 1 с.
- * Частый опрос несколькими вкладками перегружал Wi‑Fi/TCP; с 3.1.2 — с запасом. */
+/* Правило обновления: активная страница логики опрашивается раз в секунду.
+ * Трассы всех приборов приходят одним пакетным запросом, поэтому число
+ * приборов не увеличивает число HTTP-соединений. */
 function scopePollInterval() {
-  var iv = 1500;
-  for (var i = 0; i < L.blocks.length; i++) {
-    var t = L.blocks[i].type;
-    if ((t === LG.SCOPE || t === LG.ANALYZER) && Number(L.blocks[i].c) === 10) iv = 1000;
-  }
-  return iv;
+  return UI_LIVE_PERIOD_MS || 1000;
 }
 function recomputeScopePoll() {
   if (!L.timer) return;
@@ -1792,78 +1788,74 @@ function pollLogic() {
   }).catch(function () {}).then(function () { L.pollBusy = false; });
 }
 
-/* Трасса приборов: страница забирает с платы готовый буфер (40 мс/отсчёт),
- * поэтому короткие импульсы не теряются. Свой таймер, раз в секунду. */
+/* Трассы всех приборов одним бинарным запросом раз в секунду.
+ * Правило обновления интерфейса: страница обновляется не реже раза в секунду,
+ * но не открывает по HTTP-соединению на каждый прибор. Ответ /api/logic/traces:
+ * 54 01 <count u16>; далее для каждого прибора 8-байтовый заголовок
+ * <index><type><decim><0><samples u16><0,0>, затем точки трассы.
+ * decim — шаг прореживания, его учитывает scopeDraw/analyzerDraw. */
 function tracePoll() {
-  if (S.view !== 'logic' || document.hidden) return;
-  if (!L.running) return;   /* остановленная программа не тратит трафик на трассы */
-  /* Не больше трёх трасс одновременно: иначе при нескольких приборах
-   * запросы занимают все HTTP-сокеты платы и /api/logic перестаёт
-   * успевать с ответом (начинаются обрывы соединения и замирание UI). */
-  var budget = 3;
-  var n = L.blocks.length;
-  for (var pass = 0; pass < n && budget > 0; pass++) {
-    var i = (Number(L.traceCursor) || 0) % n;
-    L.traceCursor = (i + 1) % n;
-    var t = L.blocks[i].type;
-    if (t !== LG.SCOPE && t !== LG.ANALYZER) continue;
-    if (L.blocks[i].d) continue;   /* «стоп» (анализатор и осциллограф): не обновляем */
-    if (L.blocks[i]._trBusy) continue;
-    traceFetch(i);
-    budget--;
-  }
-}
-
-function traceFetch(i) {
-  var b = L.blocks[i];
-  if (b._trBusy) return;                    /* не плодим параллельные запросы */
-  b._trBusy = true;
+  if (S.view !== 'logic' || document.hidden || !L.running || L.traceBusy) return;
+  L.traceBusy = true;
   var ctrl = null, timer = null;
   if (typeof AbortController !== 'undefined') {
     ctrl = new AbortController();
-    timer = setTimeout(function () { ctrl.abort(); }, 6000);
+    timer = setTimeout(function () { ctrl.abort(); }, 4000);
   }
-  var perDiv = Number(b.c) || 20;
-  var full = perDiv * 6;                    /* 60 или 120 с */
-  var n = Math.round(full * 1000 / TRACE_MS);
-  fetch('/api/logic/trace?b=' + i + '&n=' + n, {
-    cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
-  })
+  fetch('/api/logic/traces', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
     .then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.arrayBuffer();
     })
     .then(function (buf) {
       var dv = new DataView(buf);
-      var cnt = dv.getUint16(0, true);
-      var k;
-      if (b.type === LG.SCOPE) {
-        var h1 = [], h2 = [];
-        for (k = 0; k < cnt; k++) {
-          h1.push(dv.getInt16(2 + k * 2, true));
-          h2.push(dv.getInt16(2 + cnt * 2 + k * 2, true));
+      if (dv.byteLength < 4 || dv.getUint8(0) !== 0x54 || dv.getUint8(1) !== 1) return;
+      var cnt = dv.getUint16(2, true), off = 4;
+      for (var q = 0; q < cnt; q++) {
+        if (off + 8 > dv.byteLength) break;
+        var bi = dv.getUint8(off), bt = dv.getUint8(off + 1);
+        var decim = Math.max(1, dv.getUint8(off + 2) || 1);
+        var samples = dv.getUint16(off + 4, true);
+        off += 8;
+        var k;
+        if (bt === LG.SCOPE) {
+          if (samples * 4 > dv.byteLength - off) break;
+          var h1 = new Array(samples), h2 = new Array(samples);
+          for (k = 0; k < samples; k++) {
+            h1[k] = dv.getInt16(off + k * 2, true);
+            h2[k] = dv.getInt16(off + samples * 2 + k * 2, true);
+          }
+          off += samples * 4;
+          if (bi < L.blocks.length && L.blocks[bi].type === LG.SCOPE) {
+            var hs = L.scopeHist[bi] || (L.scopeHist[bi] = { h1: [], h2: [] });
+            hs.h1 = h1; hs.h2 = h2; hs.decim = decim;
+            scopeDraw(bi, hs);
+          }
+        } else if (bt === LG.ANALYZER) {
+          if (samples > dv.byteLength - off) break;
+          var a = [], b2 = [], c = [], d = [];
+          for (k = 0; k < samples; k++) {
+            var v = dv.getUint8(off + k);
+            a.push(v & 1 ? 1 : 0);
+            b2.push(v & 2 ? 1 : 0);
+            c.push(v & 4 ? 1 : 0);
+            d.push(v & 8 ? 1 : 0);
+          }
+          off += samples;
+          if (bi < L.blocks.length && L.blocks[bi].type === LG.ANALYZER) {
+            var ha = L.anlHist[bi] || (L.anlHist[bi] = { h1: [], h2: [], h3: [], h4: [] });
+            ha.h1 = a; ha.h2 = b2; ha.h3 = c; ha.h4 = d; ha.decim = decim;
+            analyzerDraw(bi, ha);
+          }
+        } else {
+          break;
         }
-        var hs = L.scopeHist[i] || (L.scopeHist[i] = { h1: [], h2: [] });
-        hs.h1 = h1; hs.h2 = h2;
-        scopeDraw(i, hs);
-      } else {
-        var a = [], b2 = [], c = [], d = [];
-        for (k = 0; k < cnt; k++) {
-          var v = dv.getUint8(2 + k);
-          a.push(v & 1 ? 1 : 0);
-          b2.push(v & 2 ? 1 : 0);
-          c.push(v & 4 ? 1 : 0);
-          d.push(v & 8 ? 1 : 0);
-        }
-        var ha = L.anlHist[i] || (L.anlHist[i] = { h1: [], h2: [], h3: [], h4: [] });
-        ha.h1 = a; ha.h2 = b2; ha.h3 = c; ha.h4 = d;
-        analyzerDraw(i, ha);
       }
     })
     .catch(function () {})
     .then(function () {
       if (timer) clearTimeout(timer);
-      b._trBusy = false;
+      L.traceBusy = false;
     });
 }
 
@@ -1905,8 +1897,10 @@ function analyzerDraw(i, h) {
     ctx.stroke();
   }
 
-  /* Трасса с платы: отсчёт каждые 40 мс (LG_TRACE_MS), окно = full секунд. */
-  var winSamples = Math.round(full * 1000 / TRACE_MS);
+  /* Трасса с платы: шаг LG_TRACE_MS × decim (пакет может прореживать
+   * длинные окна, чтобы суммарный трафик всех приборов оставался в бюджете). */
+  var decim = Math.max(1, Number(h.decim) || 1);
+  var winSamples = Math.round(full * 1000 / (TRACE_MS * decim));
   var n = h.h1.length;
   var stepX = (w - pad.l - pad.r) / (winSamples - 1);
   var mapX = function (k) { return (w - pad.r) - (n - 1 - k) * stepX; };
@@ -2037,8 +2031,10 @@ function scopeDraw(i, h) {
   var full = perDiv * 6;                        /* вся шкала: 6 делений */
   drawGrid(ctx, w, ch, pad, 4, full / 10);      /* вертик. линии каждые 10 с */
 
-  /* Трасса с платы: отсчёт каждые 40 мс (LG_TRACE_MS), окно = full секунд. */
-  var winSamples = Math.round(full * 1000 / TRACE_MS);
+  /* Трасса с платы: шаг LG_TRACE_MS × decim (пакет может прореживать
+   * длинные окна, чтобы суммарный трафик всех приборов оставался в бюджете). */
+  var decim = Math.max(1, Number(h.decim) || 1);
+  var winSamples = Math.round(full * 1000 / (TRACE_MS * decim));
   var v1 = h.h1, v2 = h.h2;
   var n = v1.length;
   var plotH = ch - pad.t - pad.b;

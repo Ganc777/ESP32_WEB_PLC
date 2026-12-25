@@ -172,7 +172,7 @@ function simEnter() {
   simPoll();
   if (!SIM.apnLoaded) loadSimApn(false);
   if (!SIM.inputsLoaded) { SIM.inputsLoaded = true; loadSimInputs(); }
-  if (!SIM.timer) SIM.timer = setInterval(simPoll, 2000);
+  if (!SIM.timer) SIM.timer = setInterval(simPoll, UI_LIVE_PERIOD_MS);
 }
 
 function simLeave() {

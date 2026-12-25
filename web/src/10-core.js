@@ -226,6 +226,11 @@ function setView(name) {
   if (name === 'logic') logicEnter(); else logicLeave();
 }
 
+/* Правило обновления интерфейса: живые данные активного экрана обновляются
+ * не реже раза в секунду. Новые приборы/поля не должны создавать отдельный
+ * HTTP-запрос на каждый элемент — данные идут пакетом (см. docs/UI_REFRESH_RULE.md). */
+var UI_LIVE_PERIOD_MS = 1000;
+
 /* ---------- сеть ---------- */
 function fetchJSON(url, opts) {
   opts = opts || {};

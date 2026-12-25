@@ -2717,6 +2717,13 @@ static esp_err_t logic_get(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* Рабочие буферы трасс — статически в PSRAM: их нет в куче запросов,
+ * поэтому опрос не фрагментирует внутреннюю RAM. HTTPD обслуживает
+ * запросы последовательно, общие массивы безопасны для обоих обработчиков. */
+EXT_RAM_BSS_ATTR static int16_t s_trace_ch1[LG_TRACE_MAX];
+EXT_RAM_BSS_ATTR static int16_t s_trace_ch2[LG_TRACE_MAX];
+EXT_RAM_BSS_ATTR static uint8_t s_trace_dig[LG_TRACE_MAX];
+
 /* Трасса прибора: /api/logic/trace?b=<индекс>&n=<отсчётов>.
  * Бинарный ответ: uint16 count, затем int16 ch1[count], int16 ch2[count]
  * (осциллограф) или uint8 dig[count] (анализатор). Так страница забирает
@@ -2724,9 +2731,6 @@ static esp_err_t logic_get(httpd_req_t *req)
 static esp_err_t logic_trace_dump(httpd_req_t *req)
 {
     web_request_begin();
-    EXT_RAM_BSS_ATTR static int16_t ch1[LG_TRACE_MAX];
-    EXT_RAM_BSS_ATTR static int16_t ch2[LG_TRACE_MAX];
-    EXT_RAM_BSS_ATTR static uint8_t dig[LG_TRACE_MAX];
     char qs[64] = {0};
     int idx = -1, n = 0;
     if (httpd_req_get_url_query_str(req, qs, sizeof(qs)) == ESP_OK) {
@@ -2750,7 +2754,7 @@ static esp_err_t logic_trace_dump(httpd_req_t *req)
         send_json_error(req, "404 Not Found", "блок не осциллограф/анализатор");
         return ESP_OK;
     }
-    const int got = logic_trace_get(idx, n, ch1, ch2, dig);
+    const int got = logic_trace_get(idx, n, s_trace_ch1, s_trace_ch2, s_trace_dig);
     if (got <= 0) {
         send_json_error(req, "204 No Content", "трасса пуста");
         return ESP_OK;
@@ -2760,10 +2764,99 @@ static esp_err_t logic_trace_dump(httpd_req_t *req)
     const uint8_t hdr[2] = { (uint8_t)(got & 0xFF), (uint8_t)((got >> 8) & 0xFF) };
     httpd_resp_send_chunk(req, (const char *)hdr, sizeof(hdr));
     if (type == LG_SCOPE) {
-        httpd_resp_send_chunk(req, (const char *)ch1, (size_t)got * sizeof(int16_t));
-        httpd_resp_send_chunk(req, (const char *)ch2, (size_t)got * sizeof(int16_t));
+        httpd_resp_send_chunk(req, (const char *)s_trace_ch1, (size_t)got * sizeof(int16_t));
+        httpd_resp_send_chunk(req, (const char *)s_trace_ch2, (size_t)got * sizeof(int16_t));
     } else {
-        httpd_resp_send_chunk(req, (const char *)dig, (size_t)got);
+        httpd_resp_send_chunk(req, (const char *)s_trace_dig, (size_t)got);
+    }
+    httpd_resp_send_chunk(req, NULL, 0);
+    return ESP_OK;
+}
+
+/* Пакет всех трасс одним запросом раз в секунду. Это ключевая часть правила
+ * обновления интерфейса: число HTTP-соединений не зависит от числа приборов.
+ * Формат (little-endian):
+ *   54 01 <count u16>
+ *   для каждого прибора: <index u8><type u8><decim u8><0><samples u16><0,0>
+ *   затем для LG_SCOPE: samples × int16 ch1, samples × int16 ch2;
+ *   для LG_ANALYZER: samples × uint8 (4 бита каналов).
+ * decim — шаг прореживания: отсчёты идут через decim интервалов TRACE_MS.
+ * Суммарный объём отсчётов ограничен TRACE_BATCH_BUDGET, поэтому память и
+ * трафик не растут с числом/длиной окон приборов; все приборы при этом
+ * присутствуют в одном ответе и обновляются раз в секунду. */
+#define TRACE_BATCH_BUDGET 24576
+#define TRACE_BATCH_MAGIC 0x54
+#define TRACE_BATCH_VERSION 1
+
+static esp_err_t logic_traces_dump(httpd_req_t *req)
+{
+    web_request_begin();
+    const int nb = logic_block_count();
+    int count = 0;
+    int64_t total_bytes = 0;
+    for (int i = 0; i < nb; i++) {
+        uint8_t type;
+        int n, stopped;
+        if (!logic_trace_plan(i, &type, &n, &stopped) || stopped) {
+            continue;
+        }
+        count++;
+        total_bytes += (int64_t)n * (type == LG_SCOPE ? 4 : 1);
+    }
+    int decim = 1;
+    if (total_bytes > TRACE_BATCH_BUDGET) {
+        decim = (int)((total_bytes + TRACE_BATCH_BUDGET - 1) / TRACE_BATCH_BUDGET);
+        if (decim < 1) {
+            decim = 1;
+        }
+        if (decim > 255) {
+            decim = 255;
+        }
+    }
+
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    uint8_t start[4] = { TRACE_BATCH_MAGIC, TRACE_BATCH_VERSION,
+                         (uint8_t)(count & 0xFF), (uint8_t)((count >> 8) & 0xFF) };
+    if (httpd_resp_send_chunk(req, (const char *)start, sizeof(start)) != ESP_OK) {
+        return ESP_OK;
+    }
+
+    for (int i = 0; i < nb; i++) {
+        uint8_t type;
+        int n, stopped;
+        if (!logic_trace_plan(i, &type, &n, &stopped) || stopped) {
+            continue;
+        }
+        const int got = logic_trace_get(i, n, s_trace_ch1, s_trace_ch2, s_trace_dig);
+        int ret = got > 0 ? (got + decim - 1) / decim : 0;
+        if (ret > 0 && decim > 1) {
+            for (int k = 0; k < ret; k++) {
+                const int src = got - 1 - (ret - 1 - k) * decim;
+                s_trace_ch1[k] = s_trace_ch1[src];
+                s_trace_ch2[k] = s_trace_ch2[src];
+                s_trace_dig[k] = s_trace_dig[src];
+            }
+        }
+        uint8_t meta[8] = { (uint8_t)i, type, (uint8_t)decim, 0,
+                            (uint8_t)(ret & 0xFF), (uint8_t)((ret >> 8) & 0xFF), 0, 0 };
+        if (httpd_resp_send_chunk(req, (const char *)meta, sizeof(meta)) != ESP_OK) {
+            return ESP_OK;
+        }
+        if (ret <= 0) {
+            continue;
+        }
+        if (type == LG_SCOPE) {
+            if (httpd_resp_send_chunk(req, (const char *)s_trace_ch1,
+                                      (size_t)ret * sizeof(int16_t)) != ESP_OK ||
+                httpd_resp_send_chunk(req, (const char *)s_trace_ch2,
+                                      (size_t)ret * sizeof(int16_t)) != ESP_OK) {
+                return ESP_OK;
+            }
+        } else if (httpd_resp_send_chunk(req, (const char *)s_trace_dig,
+                                         (size_t)ret) != ESP_OK) {
+            return ESP_OK;
+        }
     }
     httpd_resp_send_chunk(req, NULL, 0);
     return ESP_OK;
@@ -3053,6 +3146,7 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/api/logic/clear", HTTP_POST, logic_clear_post);
     add_method(s_server, "/api/logic/calib", HTTP_POST, logic_calib_post);
     add_method(s_server, "/api/logic/trace", HTTP_GET, logic_trace_dump);
+    add_method(s_server, "/api/logic/traces", HTTP_GET, logic_traces_dump);
     add_method(s_server, "/api/settings/ntp", HTTP_POST, settings_ntp_post);
     add_method(s_server, "/api/settings/timesrc", HTTP_POST, settings_timesrc_post);
     add_method(s_server, "/api/notify", HTTP_GET, notify_get);

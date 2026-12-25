@@ -246,5 +246,12 @@ int logic_trace_get(int index, int n, int16_t *ch1, int16_t *ch2, uint8_t *dig);
 /* Тип трассируемого блока: LG_SCOPE / LG_ANALYZER или 0. */
 uint8_t logic_trace_type(int index);
 
+/* Число блоков в работающей схеме и план одной трассы для пакетного опроса:
+ * type — LG_SCOPE/LG_ANALYZER, n — сколько последних отсчётов нужно окну
+ * графика, stopped — 1 для прибора в режиме «стоп». Возвращает 0, если
+ * блок не является активной трассой. */
+int logic_block_count(void);
+int logic_trace_plan(int index, uint8_t *type, int *n, int *stopped);
+
 /* Допустимые свободные выводы. Возвращает true, если вывод можно использовать в блоке. */
 bool logic_pin_valid(int pin, bool for_output);

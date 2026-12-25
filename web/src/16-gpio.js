@@ -37,7 +37,7 @@ var GP_RIGHT = [
 function gpioEnter() {
   bindGpioUI();
   gpioPoll();
-  if (!GP.timer) GP.timer = setInterval(gpioPoll, 1000);
+  if (!GP.timer) GP.timer = setInterval(gpioPoll, UI_LIVE_PERIOD_MS);
 }
 
 function gpioLeave() {

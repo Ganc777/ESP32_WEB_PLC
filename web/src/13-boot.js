@@ -157,7 +157,7 @@ function boot() {
   }
 
   pollAll();
-  setInterval(pollStatus, 1000);
+  setInterval(pollStatus, UI_LIVE_PERIOD_MS);
   setInterval(watchConnection, 500);
   /* Wi-Fi-карточка нужна только на «Системе»; на других вкладках
    * pollWifi() сразу выходит. Интервал 12 с вместо 8 с — за ночь это
@@ -166,7 +166,7 @@ function boot() {
   setInterval(pollWifi, 12000);
   setInterval(pollDevices, 5000);
   pollSimChip();
-  setInterval(pollSimChip, 15000);
+  setInterval(pollSimChip, UI_LIVE_PERIOD_MS);
   /* Скрытая вкладка не опрашивает плату; при возврате сразу обновляем экран и
    * не даём watchConnection пометить плату отключённой из-за старой метки. */
   document.addEventListener('visibilitychange', function () {
