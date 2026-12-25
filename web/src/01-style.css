@@ -812,8 +812,8 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   color: var(--text); font-size: 12px;
 }
 .lg-block .lg-params { padding: 4px 8px 7px; display: flex; flex-direction: column; gap: 5px; }
-.lp { display: flex; align-items: center; gap: 6px; }
-.lp .lbl { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.lp { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.lp .lbl { font-size: 10.5px; color: var(--text-3); white-space: nowrap; flex: 0 0 auto; }
 /* Текстовые блоки: заголовок «добавить», онлайн-предпросмотр и две галочки. */
 .tp-add { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .tp-add-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -837,7 +837,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .lp .tp-add-inline .tp-opt input.tp-disc-val { flex: 0 0 72px; width: 72px; }
 .lg-params.lg-params-text { flex-wrap: nowrap; align-items: center; gap: 12px; overflow-x: auto; }
 .lg-params.lg-params-text > .lp { flex: 0 0 auto; }
-.lg-params.lg-params-text .lp > input[type=text] { width: 230px; }
+.lg-params.lg-params-text .lp > input[type=text] { flex: 0 0 230px; width: 230px; }
 
 /* Блок «Индикатор»: крупное табло по ширине обычного блока и одно поле формата. */
 .ind-display {
@@ -876,7 +876,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   background: var(--surface-2); color: var(--text); font-size: 11.5px;
 }
 .lp input[type=number] { width: 60px; }
-.lp input[type=text] { width: 100%; min-width: 0; }
+.lp input[type=text] { flex: 1 1 0; width: auto; min-width: 0; }
 .gp-row { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
 .gp-row .gpi { font-size: 9.5px; color: var(--text-3); width: 14px; text-align: right; }
 .gp-row input[type=number] {
