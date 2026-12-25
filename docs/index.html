@@ -1312,7 +1312,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.40</span>
+      <span class="pill ok">версия 3.4.41</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6097,7 +6097,7 @@ var LG_NAMES = ['Дискр. вход', 'Дискр. выход', 'Значен�
   'Пульт BT', 'Пульт SMS', 'Текст в SMS', 'Вызов вх.', 'Вызов исх.', 'Аналог. вход',
   'Компаратор', 'Дискр. в ЦАП 2 Бит', 'Дискр. в ЦАП 8 Бит', 'Значение аналоговое', 'Аналог. выход',
   'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML', 'Индикатор', 'Термометр DS1820'];
-var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 3, 3, 2, 3, 0, 0, 1, 0];
+var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 3, 3, 2, 3, 0, 0, 2, 0];
 var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2, 0, 3];
 var LG_DESC = [
   'Цифровой вход: читает GPIO (подтяжка, инверсия); выход — «уровень»',
@@ -6142,8 +6142,8 @@ var LG_DESC = [
   'Коммутатор дискр.: два аналоговых входа и третий дискретный; при 0 на дискретном входе на выход идёт вход 1, при 1 — вход 2',
   'Пульт TG: как «Пульт BT», но команды приходят от Telegram-бота: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)',
   'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)',
-  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----. Справа список единиц: мВ, В, мА, А, %, °C — выбранная единица только показывается справа от значения и не меняет пересчёт формата.',
-  'Термометр DS1820: DS18B20/DS18S20 по 1-Wire, один датчик на выбранном пине (внешняя подтяжка 4,7 кОм к 3,3 В). Выходы: 0 — аналоговый, температура в К×10 (2732 = 273,2 К = 0 °C); 1 — аналоговый, |°C|×10 (155 = 15,5 °C); 2 — дискретный, знак температуры °C (1 — отрицательная).'
+  'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----. Справа список единиц: мВ, В, мА, А, %, °C — выбранная единица только показывается справа от значения и не меняет пересчёт формата. Второй вход — дискретный: при 1 перед числом выводится знак минус.',
+  'Термометр DS1820: DS18B20/DS18S20 по 1-Wire, один датчик на выбранном пине (внутренняя подтяжка включается автоматически; для длинной линии рекомендуется внешняя 4,7 кОм к 3,3 В). Выходы: 0 — аналоговый, температура в К×10 (2732 = 273,2 К = 0 °C); 1 — аналоговый, |°C|×10 (155 = 15,5 °C); 2 — дискретный, знак температуры °C (1 — отрицательная). Внутренняя подтяжка выбранного пина включается автоматически. На блоке и в панели параметров отображаются поля «Температура, K» и «Температура, °C» с десятыми; незначащие нули не выводятся.'
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
@@ -6372,6 +6372,23 @@ function indicatorFormatDef(b) {
   var oldDec = Math.round(Number(b && b.c));
   if (!(oldDec >= 0) || oldDec > 3) oldDec = 0;
   return IND_FORMATS[oldDec];
+}
+function indicatorDisplayText(b, mv, bi) {
+  var minus = (bi >= 0 && portInDigital(bi, 1)) ? '-' : '';
+  return minus + indicatorText(b, mv);
+}
+function tenthsSignedText(v, neg) {
+  var a = Math.abs(Math.round(Number(v) || 0));
+  var s = String(Math.floor(a / 10));
+  if (a % 10) s += ',' + (a % 10);
+  if (neg) s = '-' + s;
+  return s;
+}
+function thermometerLiveFields(bi) {
+  var mv = (L.mv && L.mv[bi]) ? L.mv[bi] : [];
+  if (!(Number(mv[0]) > 0)) return { k: '—', c: '—' };
+  var neg = !!(L.live && L.live[bi] && L.live[bi][2]);
+  return { k: tenthsSignedText(mv[0], false), c: tenthsSignedText(mv[1], neg) };
 }
 function indicatorText(b, mv) {
   var fd = indicatorFormatDef(b);
@@ -6626,7 +6643,9 @@ function logicParams(b) {
     case LG.ANALYZER: return [];   /* шкала времени — в самом блоке */
     case LG.INDICATOR: return [{ k: 's1', label: '', kind: 'indicatorfmt' }];
     case LG.THERMO: return [
-      { k: 'a', label: 'Пин 1-Wire', kind: 'owpin', tip: 'GPIO линии данных DS18B20/DS18S20; нужна внешняя подтяжка 4,7 кОм к 3,3 В' }
+      { k: 'a', label: 'Пин 1-Wire', kind: 'owpin', tip: 'GPIO линии данных DS18B20/DS18S20; внутренняя подтяжка включается автоматически' },
+      { k: 'live-k', label: 'Температура, K', kind: 'live-thermo-k', tip: 'текущая температура в Кельвинах с десятыми (обновляется онлайн)' },
+      { k: 'live-c', label: 'Температура, °C', kind: 'live-thermo-c', tip: 'текущая температура в Цельсиях со знаком, с десятыми (обновляется онлайн)' }
     ];
     default: return [];
   }
@@ -6683,6 +6702,10 @@ function paramControl(spec, val, block, idx, panel) {
   } else if (spec.kind === 'live-count') {
     var mc = (L.mv && L.mv[idx]) ? (L.mv[idx][0] || 0) : 0;
     h = '<span class="coeff" data-live="count" data-bi="' + idx + '">' + mc + '</span>';
+  } else if (spec.kind === 'live-thermo-k' || spec.kind === 'live-thermo-c') {
+    var th = thermometerLiveFields(idx);
+    var tk = (spec.kind === 'live-thermo-k') ? 'thermo-k' : 'thermo-c';
+    h = '<span class="coeff" data-live="' + tk + '" data-bi="' + idx + '">' + (tk === 'thermo-k' ? th.k : th.c) + '</span>';
   } else if (spec.kind === 'num') {
     h = '<input type="number" data-k="' + spec.k + '" value="' + v + '" title="' + tip + '"' +
         (spec.min !== undefined ? ' min="' + spec.min + '"' : '') +
@@ -6963,6 +6986,7 @@ function isAnalogSink(type) {
 /* Порт-ориентированный вариант: у «Коммутатора дискр.» входы A/B аналоговые,
  * а вход «выбор» (порт 2) — цифровой. */
 function isAnalogSinkPort(type, port) {
+  if (type === LG.INDICATOR) return port === 0;   /* вход 1 — дискретный знак минус */
   if (type === LG.SWITCH_D) return port !== 2;
   if (isTextMessageBlock(type)) return port === 2;
   return isAnalogSink(type);
@@ -7081,7 +7105,7 @@ function inputPortTitle(type, port) {
     case LG.ANALOG_MATH: return port === 0 ? 'A, мВ' : 'B, мВ';
     case LG.DAC8: return 'бит ' + port;
     case LG.SCOPE: case LG.ANALYZER: return 'канал ' + (port + 1);
-    case LG.INDICATOR: return 'вход, мВ';
+    case LG.INDICATOR: return port === 0 ? 'вход, мВ' : 'знак минус (1 — показать минус перед числом)';
     default: return 'вход ' + (port + 1);
   }
 }
@@ -7298,7 +7322,7 @@ function renderBlocks() {
     var indicatorView = '';
     if (b.type === LG.INDICATOR) {
       indicatorView = '<div class="ind-display" data-ind-display="' + i + '" title="Показание аналогового входа"><span class="ind-val">' +
-        esc(indicatorText(b, portInMv(i, 0))) + '</span><span class="ind-unit">' + esc(indicatorUnit(b)) + '</span></div>';
+        esc(indicatorDisplayText(b, portInMv(i, 0), i)) + '</span><span class="ind-unit">' + esc(indicatorUnit(b)) + '</span></div>';
     }
     if (b.type === LG.SCOPE) {
       var bd = scopeParseBounds(b.s2);
@@ -7525,7 +7549,7 @@ function updateLive() {
     var ibi = Number(ive.dataset.indDisplay);
     if (ibi >= 0 && ibi < L.blocks.length) {
       var ivv = ive.querySelector('.ind-val');
-      if (ivv) ivv.textContent = indicatorText(L.blocks[ibi], portInMv(ibi, 0));
+      if (ivv) ivv.textContent = indicatorDisplayText(L.blocks[ibi], portInMv(ibi, 0), ibi);
       var ivu = ive.querySelector('.ind-unit');
       if (ivu) ivu.textContent = indicatorUnit(L.blocks[ibi]);
     }
@@ -7546,6 +7570,9 @@ function updateLive() {
       sp.textContent = L.dtmf || '—';
     } else if (sp.dataset.live === 'count') {
       sp.textContent = String((L.mv && L.mv[bi]) ? (L.mv[bi][0] || 0) : 0);
+    } else if (sp.dataset.live === 'thermo-k' || sp.dataset.live === 'thermo-c') {
+      var thv = thermometerLiveFields(bi);
+      sp.textContent = sp.dataset.live === 'thermo-k' ? thv.k : thv.c;
     } else {
       var mv = blockInMv(bi);
       sp.textContent = (mv === null ? '—' : mv + ' мВ');
@@ -7569,6 +7596,9 @@ function updateLive() {
         ps.textContent = L.dtmf || '—';
       } else if (ps.dataset.live === 'count') {
         ps.textContent = String((L.mv && L.mv[pbi]) ? (L.mv[pbi][0] || 0) : 0);
+      } else if (ps.dataset.live === 'thermo-k' || ps.dataset.live === 'thermo-c') {
+        var pthv = thermometerLiveFields(pbi);
+        ps.textContent = ps.dataset.live === 'thermo-k' ? pthv.k : pthv.c;
       } else {
         var pmv = blockInMv(pbi);
         ps.textContent = (pmv === null ? '—' : pmv + ' мВ');

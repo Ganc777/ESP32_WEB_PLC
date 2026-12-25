@@ -358,7 +358,7 @@ int logic_block_inputs(uint8_t type)
     case LG_EML_OUT:
         return 3;   /* запуск, дискретный вход (ДА/НЕТ), аналоговый вход */
     case LG_INDICATOR:
-        return 1;   /* аналоговый вход, мВ */
+        return 2;   /* вход, мВ + дискретный знак минус */
     case LG_SCOPE:
         return 2;   /* два аналоговых входа */
     case LG_ANALYZER:
@@ -807,6 +807,24 @@ static void release_pins(void)
     }
 }
 
+static void configure_thermo_input(const logic_block_t *b)
+{
+    const int pin = (int)b->a;
+    if (b->type != LG_THERMO || !logic_thermo_pin_valid(pin)) {
+        return;
+    }
+    /* Подтяжка включается сразу при выборе пина — датчик можно подключать
+     * напрямую, без внешнего резистора. Во время чтения задача термометра
+     * переключит пин в open-drain, сохранив подтяжку. */
+    gpio_config_t io = { 0 };
+    io.pin_bit_mask = 1ULL << pin;
+    io.mode = GPIO_MODE_INPUT;
+    io.pull_up_en = GPIO_PULLUP_ENABLE;
+    io.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    io.intr_type = GPIO_INTR_DISABLE;
+    gpio_config(&io);
+}
+
 static void configure_pins(void)
 {
     for (int i = 0; i < s_nb; i++) {
@@ -833,6 +851,8 @@ static void configure_pins(void)
             io.intr_type = GPIO_INTR_DISABLE;
             gpio_config(&io);
             gpio_set_level((gpio_num_t)pin, 0);
+        } else if (b->type == LG_THERMO) {
+            configure_thermo_input(b);
         }
     }
 }
@@ -2495,9 +2515,16 @@ void logic_set_running(bool on)
     } else {
         for (int i = 0; i < s_nb; i++) {
             s_b[i].rem_pending = 0;
-        }
-        release_pins();   /* освободить выходные выводы для страницы GPIO */
-        persist_save();   /* запомнить защёлки при остановке */
+          }
+          release_pins();   /* освободить выходные выводы для страницы GPIO */
+          /* Термометр остаётся в режиме входа с подтяжкой, даже когда
+           * программа остановлена: выбранный пин подготовлен к датчику. */
+          for (int i = 0; i < s_nb; i++) {
+              if (s_b[i].blk.type == LG_THERMO) {
+                  configure_thermo_input(&s_b[i].blk);
+              }
+          }
+          persist_save();   /* запомнить защёлки при остановке */
     }
     const esp_err_t err = save_cfg();
     s_cfg_dirty = false;
