@@ -1515,8 +1515,8 @@ static esp_err_t bt_scan_post(httpd_req_t *req)
     query_param(query, "hold", hold, sizeof(hold));
     query_param(query, "stop", stop, sizeof(stop));
     if (stop[0] == '1') {
-        /* Диалог добавления устройства закрыт: назад к обычной политике
-         * (сканировать, только пока какое-то сохранённое устройство не найдено). */
+  /* Диалог добавления закрыт: выключаем и hold, и связанный force_scan;
+   * автоматического фонового сканирования нет. */
         bt_scan_hold(false);
         send_ok(req);
         return ESP_OK;
