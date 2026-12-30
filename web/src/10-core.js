@@ -387,8 +387,18 @@ function pollStatus() {
       S.lastEventId = 0;
       S.lastLightSeq = 0;
       S.history = [];
+      /* ID событий после перезагрузки начинаются снова с 1. Старый S.events
+       * с такими же id раньше заставлял onNewEvent() считать НОВЫЕ команды
+       * дубликатами и молча их выбрасывать. */
+      S.events = [];
+      S.eventsLoaded = false;
       S.prevUptime = st.uptime;
       S.lastPoll = Date.now();
+      if (typeof renderEventLists === 'function') renderEventLists();
+      if (typeof loadEvents === 'function') {
+        S.eventsLoaded = true;
+        loadEvents();
+      }
       return;
     }
     S.prevUptime = st.uptime;

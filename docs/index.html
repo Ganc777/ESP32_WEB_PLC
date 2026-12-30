@@ -1312,7 +1312,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.66</span>
+      <span class="pill ok">версия 3.4.67</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -3263,8 +3263,18 @@ function pollStatus() {
       S.lastEventId = 0;
       S.lastLightSeq = 0;
       S.history = [];
+      /* ID событий после перезагрузки начинаются снова с 1. Старый S.events
+       * с такими же id раньше заставлял onNewEvent() считать НОВЫЕ команды
+       * дубликатами и молча их выбрасывать. */
+      S.events = [];
+      S.eventsLoaded = false;
       S.prevUptime = st.uptime;
       S.lastPoll = Date.now();
+      if (typeof renderEventLists === 'function') renderEventLists();
+      if (typeof loadEvents === 'function') {
+        S.eventsLoaded = true;
+        loadEvents();
+      }
       return;
     }
     S.prevUptime = st.uptime;
@@ -3966,9 +3976,11 @@ function loadEvents() {
 function onNewEvent(ev, backlog) {
   S.events = S.events || [];
   /* Убираем дубликаты: после перезагрузки или сброса курсора плата может
-   * снова прислать накопленные события, а один и тот же id не должен встречаться дважды. */
+   * снова прислать накопленные события. Ключ — загрузка платы + id: после
+   * перезагрузки счётчик id начинается заново, это уже другое событие. */
+  var evBoot = ev.boot || 0;
   for (var i = 0; i < S.events.length; i++) {
-    if (S.events[i].id === ev.id) return;
+    if (S.events[i].id === ev.id && (S.events[i].boot || 0) === evBoot) return;
   }
   S.events.unshift(ev);
   if (S.events.length > EVENT_KEEP) S.events.length = EVENT_KEEP;
@@ -10075,6 +10087,11 @@ function boot() {
     setView('system');   /* также загружает карточки настроек на странице «Система» */
   }
 
+  /* Журнал нужен и на «Системе», а не только после входа на «Пульты». */
+  if (typeof loadEvents === 'function') {
+    S.eventsLoaded = true;
+    loadEvents();
+  }
   pollAll();
   setInterval(pollStatus, UI_LIVE_PERIOD_MS);
   setInterval(watchConnection, 500);

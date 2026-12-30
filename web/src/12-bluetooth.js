@@ -145,9 +145,11 @@ function loadEvents() {
 function onNewEvent(ev, backlog) {
   S.events = S.events || [];
   /* Убираем дубликаты: после перезагрузки или сброса курсора плата может
-   * снова прислать накопленные события, а один и тот же id не должен встречаться дважды. */
+   * снова прислать накопленные события. Ключ — загрузка платы + id: после
+   * перезагрузки счётчик id начинается заново, это уже другое событие. */
+  var evBoot = ev.boot || 0;
   for (var i = 0; i < S.events.length; i++) {
-    if (S.events[i].id === ev.id) return;
+    if (S.events[i].id === ev.id && (S.events[i].boot || 0) === evBoot) return;
   }
   S.events.unshift(ev);
   if (S.events.length > EVENT_KEEP) S.events.length = EVENT_KEEP;

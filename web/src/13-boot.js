@@ -156,6 +156,11 @@ function boot() {
     setView('system');   /* также загружает карточки настроек на странице «Система» */
   }
 
+  /* Журнал нужен и на «Системе», а не только после входа на «Пульты». */
+  if (typeof loadEvents === 'function') {
+    S.eventsLoaded = true;
+    loadEvents();
+  }
   pollAll();
   setInterval(pollStatus, UI_LIVE_PERIOD_MS);
   setInterval(watchConnection, 500);

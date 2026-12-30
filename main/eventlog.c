@@ -21,6 +21,7 @@
 void led_flash_ms(uint32_t ms);
 
 static const char *TAG = "eventlog";
+uint32_t diag_boots(void);
 
 /* Кольцо большое (CFG_BT_MAX_EVENTS записей, ~160 КБ), поэтому размещается в PSRAM;
  * во внутренней RAM хранится небольшой резерв на случай, если выделение не удастся. */
@@ -208,9 +209,10 @@ int event_to_json(const sysdash_event_t *ev, char *dst, size_t dst_size)
     const int64_t ts_ms = wall_ms - (up_ms - ev_ms);
 
     int n = snprintf(dst, dst_size,
-                     "{\"id\":%u,\"kind\":\"%s\",\"device\":\"%s\",\"source\":\"%s\","
+                     "{\"id\":%u,\"boot\":%u,\"kind\":\"%s\",\"device\":\"%s\",\"source\":\"%s\","
                      "\"message\":\"%s\",\"value\":%d,\"uptime\":%u,\"ms\":%u,\"ts\":%lld}",
-                     (unsigned)ev->id, event_kind_name((int)ev->kind), device, source, message,
+                     (unsigned)ev->id, (unsigned)diag_boots(),
+                     event_kind_name((int)ev->kind), device, source, message,
                      (int)ev->value, (unsigned)ev->uptime_s, (unsigned)ev->uptime_ms,
                      (long long)ts_ms);
     if (n < 0 || (size_t)n >= dst_size) {
