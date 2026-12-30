@@ -2541,14 +2541,27 @@ static void status_task(void *arg)
          * проснулось или вошло в радиус, нужно поймать сразу, даже когда все
          * остальные уже подключены. */
         const bool someone_missing = link_count() < bond_count_cached();
-        if (someone_missing) {
+        const bool force_scan = s_scan_hold || s_pair.active ||
+                                (s_force_scan_until_us != 0 &&
+                                 esp_timer_get_time() < s_force_scan_until_us);
+        if (someone_missing || force_scan) {
             if (s_missing_since_us == 0) {
                 s_missing_since_us = esp_timer_get_time();
             }
+            bt_scan_kick();
         } else {
             s_missing_since_us = 0;
+            /* Все сохранённые пульты на связи — не занимаем 50–83 % эфира
+             * постоянным сканированием. Новый пульт ищется явной кнопкой
+             * «Обновить»/«Добавить»; при потере связи bonded-пульта
+             * someone_missing снова станет true и скан запустится сам. */
+            if (s_scanning) {
+                ble_gap_disc_cancel();
+                s_scanning = false;
+                s_scan_stopped_us = esp_timer_get_time();
+                s_last_kick_us = 0;
+            }
         }
-        bt_scan_kick();
 
         /* Bonded-устройства, ещё не сохранённые, достигаются так же: колбэк
          * discovery ставит подключение в очередь, как только пир рекламируется.
@@ -2577,11 +2590,11 @@ static void scan_task(void *arg)
     /* Без экономии энергии: радио слушает 100 % времени. Проснувшийся пульт или
      * мышь, вошедшая в радиус, должны быть пойманы на своей первой же рекламе,
      * поэтому никакого рабочего цикла для экономии нет. */
-    /* 50 мс прослушивания на 60 мс (83 %): первая реклама после пробуждения ещё
-     * ловится, но радио остаётся достаточно воздуха для Wi-Fi. Рабочий цикл 100 %
-     * морил веб-сервер голодом, пока он вообще не переставал отвечать. */
+    /* 30 мс прослушивания на 60 мс (50 %): при поиске/подключении пультов
+     * этого хватает, а Wi-Fi получает больше воздуха. При всех подключённых
+     * bonded-пультах фоновый скан вообще останавливается (status_task). */
     params.itvl = 0x0060;
-    params.window = 0x0050;
+    params.window = 0x0030;
     params.passive = 0;
     params.filter_duplicates = 0;
     s_scanning = true;
