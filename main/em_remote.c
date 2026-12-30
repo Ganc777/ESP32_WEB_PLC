@@ -58,10 +58,30 @@ static uint32_t s_uidvalidity;
 static uint32_t s_last_uid;
 static int64_t s_next_ms;
 static int64_t s_last_err_log_ms;
+static uint32_t s_uidnext_seen;
+static uint32_t s_polls;
+static uint32_t s_ok_polls;
+static uint32_t s_new_total;
+static uint32_t s_last_new;
 
 bool em_remote_online(void) { return s_online; }
 bool em_remote_checked(void) { return s_checked; }
 const char *em_remote_error(void) { return s_err; }
+
+void em_remote_get_diag(em_remote_diag_t *out)
+{
+    if (!out) {
+        return;
+    }
+    out->uidvalidity = s_uidvalidity;
+    out->last_uid = s_last_uid;
+    out->uidnext = s_uidnext_seen;
+    out->polls = s_polls;
+    out->ok_polls = s_ok_polls;
+    out->new_uids = s_new_total;
+    out->last_new = s_last_new;
+    out->skip = s_skip;
+}
 
 void em_remote_network_changed(void)
 {
@@ -511,6 +531,11 @@ void em_remote_poll(const notify_cfg_t *c)
         s_checked = false;
         s_next_ms = 0;
         s_last_err_log_ms = 0;
+        s_uidnext_seen = 0;
+        s_polls = 0;
+        s_ok_polls = 0;
+        s_new_total = 0;
+        s_last_new = 0;
     }
     if (!c->em_rx || !c->em_imap_host[0] || !c->em_user[0] || !c->em_pass[0]) {
         s_online = false;
@@ -539,6 +564,7 @@ void em_remote_poll(const notify_cfg_t *c)
     }
 
     s_checked = true;
+    s_polls++;
     esp_tls_cfg_t tc = { 0 };
     tc.skip_common_name = true;
     tc.timeout_ms = 12000;
@@ -612,16 +638,23 @@ void em_remote_poll(const notify_cfg_t *c)
         em_note_error("IMAP: сервер не сообщил UIDNEXT", "");
         goto out;
     }
-    if (s_skip || (s_uidvalidity && uidvalid != s_uidvalidity)) {
+    s_uidnext_seen = uidnext;
+    /* Отсутствие UIDVALIDITY в ответе (uidvalid=0) — не смена ящика:
+     * иначе каждый такой опрос сбрасывал бы baseline и навсегда пропускал
+     * все новые письма. Сбрасываемся только при непустом новом значении. */
+    const bool uidvalid_changed = uidvalid && s_uidvalidity &&
+                                  uidvalid != s_uidvalidity;
+    if (s_skip || uidvalid_changed) {
         s_uidvalidity = uidvalid ? uidvalid : s_uidvalidity;
         s_last_uid = uidnext - 1;
         s_skip = false;
+        s_last_new = 0;
         ok = true;
         ESP_LOGI(TAG, "IMAP baseline: UIDNEXT=%lu (старые письма пропущены)",
                  (unsigned long)uidnext);
         goto out;
     }
-    if (uidvalid && uidvalid != s_uidvalidity) {
+    if (uidvalid && !s_uidvalidity) {
         s_uidvalidity = uidvalid;
     }
     {
@@ -641,6 +674,8 @@ void em_remote_poll(const notify_cfg_t *c)
                          (unsigned long)uids[0], (unsigned long)uids[nu - 1],
                          (unsigned long)s_last_uid);
             }
+            s_last_new = (uint32_t)nu;
+            s_new_total += (uint32_t)nu;
             const int nterms = collect_terms();
             bool all_ok = true;
             for (int ui = 0; ui < nu && all_ok; ui++) {
@@ -690,7 +725,14 @@ void em_remote_poll(const notify_cfg_t *c)
             }
             /* Только реально проверенные UID. Если их больше 64, остаток
              * выберется следующим опросом из того же диапазона. */
-            s_last_uid = nu > 0 ? uids[nu - 1] : new_max;
+            if (nu > 0) {
+                s_last_uid = uids[nu - 1];
+            } else if ((new_max - s_last_uid) > 256u) {
+                /* Пустой SEARCH может быть временной задержкой индекса
+                 * сервера. Несколько опросов повторяем тот же диапазон;
+                 * даём подождать, но не разрешаем ему расти бесконечно. */
+                s_last_uid = new_max;
+            }
         }
         ok = true;
     }
@@ -699,6 +741,7 @@ out:
     if (ok) {
         imap_cmd(tls, "A999 LOGOUT");
         s_online = true;
+        s_ok_polls++;
         int64_t period = (int64_t)(c->em_imap_period ? c->em_imap_period : 1) * 60000LL;
         if (period < 60000LL) period = 60000LL;
         if (period > 3600000LL) period = 3600000LL;

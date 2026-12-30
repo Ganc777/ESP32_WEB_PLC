@@ -2611,6 +2611,11 @@ static void scan_task(void *arg)
 /* ---- публичный API ------------------------------------------------------ */
 void bt_init(void)
 {
+    /* Информационные простыни NimBLE/GATT о каждом сканировании заполняли
+     * кольцо системного лога за ~35 минут, вытесняя ошибки за сутки.
+     * Предупреждения и ошибки остаются видны; диагностика сканирования — DEBUG. */
+    esp_log_level_set("NimBLE", ESP_LOG_WARN);
+    esp_log_level_set(TAG, ESP_LOG_WARN);
     memset(&s_status, 0, sizeof(s_status));
     memset(s_links, 0, sizeof(s_links));
     memset(s_subs, 0, sizeof(s_subs));

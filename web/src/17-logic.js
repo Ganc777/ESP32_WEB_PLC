@@ -2444,11 +2444,15 @@ function takeLiveBatch() {
   return out;
 }
 
-function flushLive() {
-  var blocks = takeLiveBatch();
-  if (!blocks.length) return Promise.resolve();
-  return fetch('/api/logic/live', {
-    method: 'POST', cache: 'no-store',
+  function flushLive() {
+    /* Один POST за раз: на медленной плате параллельные live-запросы
+     * складывались в очередь httpd и выглядели как замирание. */
+    if (L.liveBusy) return L.livePromise || Promise.resolve();
+    var blocks = takeLiveBatch();
+    if (!blocks.length) return Promise.resolve();
+    L.liveBusy = true;
+    L.livePromise = fetch('/api/logic/live', {
+      method: 'POST', cache: 'no-store',
     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
     body: JSON.stringify({ blocks: blocks })
   }).then(function (r) {
@@ -2456,11 +2460,19 @@ function flushLive() {
       if (!r.ok || b.ok === false) throw new Error(b.error || ('HTTP ' + r.status));
       L.dirty = false;
     });
-  }).catch(function (e) {
-    L.dirty = true;
-    toast('Не применено', e.message, 'bad');
-  });
-}
+    }).catch(function (e) {
+      L.dirty = true;
+      toast('Не применено', e.message, 'bad');
+    }).then(function () {
+      L.liveBusy = false;
+      L.livePromise = null;
+      if (L.livePending && Object.keys(L.livePending).length) {
+        if (L.liveTimer) clearTimeout(L.liveTimer);
+        L.liveTimer = setTimeout(flushLive, 150);
+      }
+    });
+    return L.livePromise;
+  }
 
 function logicBlockDiffers(a, b) {
   if (!a || !b) return true;

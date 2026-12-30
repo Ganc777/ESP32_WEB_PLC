@@ -3075,12 +3075,24 @@ static esp_err_t guarded_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
     const bool track = strcmp(req->uri, "/api/ota") != 0;
+    const int64_t started_us = esp_timer_get_time();
     if (track) {
         web_request_begin();
     }
     const esp_err_t err = fn(req);
     if (track) {
         web_request_end();
+    }
+    const int64_t dur_ms = (esp_timer_get_time() - started_us) / 1000LL;
+    if (dur_ms >= 300) {
+        /* Диагностика замираний: видно, какой именно обработчик держал
+         * единственную задачу httpd. Query-часть URI не печатаем. */
+        const char *q = strchr(req->uri, '?');
+        const int plen = q ? (int)(q - req->uri) : (int)strlen(req->uri);
+        const char *method = req->method == HTTP_GET ? "GET" :
+                             (req->method == HTTP_POST ? "POST" : "HTTP");
+        ESP_LOGW("httpd_slow", "%s %.*s: %lld ms", method, plen, req->uri,
+                 (long long)dur_ms);
     }
     return err;
 }
@@ -3113,9 +3125,9 @@ esp_err_t web_server_start(void)
     cfg.max_open_sockets = 10;
     cfg.lru_purge_enable = true;
   /* Обработчики рендерят JSON в этой задаче. Core dump показал переполнение
-  * стека httpd при 6144 Б (паника «A stack overflow in task httpd»): 8 КиБ —
-  * минимальный безопасный запас для snprintf/JSON и цепочки вызовов httpd. */
-  cfg.stack_size = 8192;
+  * стека при 6144 Б; после 4 суток эксплуатации запас 8 КиБ сократился до
+  * ~1,3 КиБ. 10 КиБ дают запас на глубокие вызовы и редкие вложенные IRQ. */
+  cfg.stack_size = 10240;
     cfg.recv_wait_timeout = 8;
     cfg.send_wait_timeout = 8;
 

@@ -493,18 +493,27 @@ void notify_status_json(char *out, size_t cap)
     }
     char imt[320];
     json_esc(imap_text, imt, sizeof(imt));
+    em_remote_diag_t ed;
+    em_remote_get_diag(&ed);
     snprintf(out, cap,
              "\"tg\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
              "\"em\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
              "\"mq\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
              "\"proxy\":{\"state\":%u,\"text\":\"%s\",\"ok\":%lu,\"fail\":%lu,\"ms\":%lu},"
-             "\"imap\":{\"enabled\":%u,\"state\":%u,\"text\":\"%s\"}",
+             "\"imap\":{\"enabled\":%u,\"state\":%u,\"text\":\"%s\","
+             "\"uidvalid\":%lu,\"lastUid\":%lu,\"uidnext\":%lu,"
+             "\"polls\":%lu,\"okPolls\":%lu,\"newUids\":%lu,"
+             "\"lastNew\":%lu,\"skip\":%u}",
              (unsigned)st[0].state, st[0].text, (unsigned long)st[0].sent,
              (unsigned)st[1].state, st[1].text, (unsigned long)st[1].sent,
              (unsigned)st[2].state, st[2].text, (unsigned long)st[2].sent,
              (unsigned)px.state, pxt, (unsigned long)px.ok,
              (unsigned long)px.fail, (unsigned long)px.ms,
-             (unsigned)(nc.em_rx ? 1 : 0), imap_state, imt);
+             (unsigned)(nc.em_rx ? 1 : 0), imap_state, imt,
+             (unsigned long)ed.uidvalidity, (unsigned long)ed.last_uid,
+             (unsigned long)ed.uidnext, (unsigned long)ed.polls,
+             (unsigned long)ed.ok_polls, (unsigned long)ed.new_uids,
+             (unsigned long)ed.last_new, (unsigned)(ed.skip ? 1 : 0));
 }
 
 /* ------------------------------------------------------- состояния событий */

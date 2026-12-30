@@ -29,6 +29,7 @@
 #include "esp_psram.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_coexist.h"
 #include "eventlog.h"
 #include "gpio_test.h"
 #include "logic_engine.h"
@@ -261,6 +262,16 @@ void app_main(void)
     ESP_ERROR_CHECK(time_sync_init());
 
     bt_init();
+    /* BLE-контроллер инициализируется после Wi-Fi и в некоторых сборках
+     * переписывает preference; подтверждаем приоритет Wi-Fi ещё раз. */
+    {
+        const esp_err_t coex_err = esp_coex_preference_set(ESP_COEX_PREFER_WIFI);
+        if (coex_err == ESP_OK) {
+            ESP_LOGI(TAG, "radio preference Wi-Fi after BLE: ESP_OK");
+        } else {
+            ESP_LOGW(TAG, "radio preference Wi-Fi after BLE: %s", esp_err_to_name(coex_err));
+        }
+    }
 
     /* IP5306 был инициализирован и защёлкнут в самом начале (power_hold_early). */
 

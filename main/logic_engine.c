@@ -175,6 +175,13 @@ typedef struct {
     uint32_t gen;
     logic_block_t blk;
 } logic_blk_ovl_t;
+/* Снимок live-правок для записи в NVS ВНЕ блокировки логики: иначе erase/commit
+ * флеша останавливает httpd на /api/logic и весь интерфейс на секунды.
+ * Только задача логики заполняет и пишет этот буфер. */
+EXT_RAM_BSS_ATTR static logic_block_t s_live_batch[LOGIC_MAX_BLOCKS];
+static uint8_t s_live_batch_mask[(LOGIC_MAX_BLOCKS + 7) / 8];
+static uint32_t s_live_batch_gen;
+static int s_live_batch_nb;
 static bool s_boot_flag = true;       /* устанавливается один раз за загрузку, для LG_EVENT "reboot" */
 static int s_nb;
 static int s_nw;
@@ -746,12 +753,6 @@ static void blk_key(int i, char *out, size_t cap)
     snprintf(out, cap, "b%03d", i);
 }
 
-static void cfg_dirty_clear(void)
-{
-    s_cfg_dirty = false;
-    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
-}
-
 static esp_err_t save_cfg(void)
 {
     nvs_handle_t h;
@@ -767,7 +768,7 @@ static esp_err_t save_cfg(void)
 
     /* Полное сохранение пишет ТОЛЬКО цельный снимок: «blk» (nb блоков),
      * связи, счётчики и новое поколение gen. Отдельные ключи bNNN сюда не
-     * пишем — их обновляют лишь live-правки (save_cfg_blocks). Раньше здесь
+     * пишем — их обновляют лишь live-правки (save_live_batch). Раньше здесь
      * было ещё nb записей по одному блоку; на 38 блоках это ~10,7 КБ флеш-
      * записей за раз — NVS заполнялся и при очистке страниц срабатывал
      * INT_WDT (сброс посреди сохранения). Теперь записей вдвое меньше. */
@@ -802,9 +803,10 @@ static esp_err_t save_cfg(void)
     }
     return err;
 }
-/* Live-правка: пишем только изменённые блоки (по одному ключу на блок).
- * Связи/счётчики/run не меняются — wires и остальное не перезаписываем. */
-static esp_err_t save_cfg_blocks(void)
+/* Запись заранее снятого снимка live-правок. Вызывается без удержания
+ * s_lock: пока идёт флеш-операция, HTTP-обработчики могут читать состояние
+ * и принимать новые правки (они останутся dirty до следующего снимка). */
+static esp_err_t save_live_batch(void)
 {
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
@@ -812,16 +814,15 @@ static esp_err_t save_cfg_blocks(void)
         return err;
     }
     int wrote = 0;
-    for (int i = 0; i < s_nb && err == ESP_OK; i++) {
-        if (!(s_cfg_dirty_mask[i >> 3] & (uint8_t)(1u << (i & 7)))) {
+    for (int i = 0; i < s_live_batch_nb && err == ESP_OK; i++) {
+        if (!(s_live_batch_mask[i >> 3] & (uint8_t)(1u << (i & 7)))) {
             continue;
         }
         char key[16];
         blk_key(i, key, sizeof(key));
-        s_cfg.blocks[i] = s_b[i].blk;
         logic_blk_ovl_t ov;
-        ov.gen = s_cfg_gen;
-        ov.blk = s_b[i].blk;
+        ov.gen = s_live_batch_gen;
+        ov.blk = s_live_batch[i];
         err = nvs_set_blob(h, key, &ov, sizeof(ov));
         wrote++;
     }
@@ -830,6 +831,25 @@ static esp_err_t save_cfg_blocks(void)
     }
     nvs_close(h);
     return err;
+}
+
+/* Вызывать только под s_lock(). Копирует dirty-блоки в PSRAM-снимок и
+ * освобождает биты для следующих live-правок. */
+static int live_batch_prepare_locked(void)
+{
+    s_live_batch_nb = s_nb;
+    s_live_batch_gen = s_cfg_gen;
+    memcpy(s_live_batch_mask, s_cfg_dirty_mask, sizeof(s_live_batch_mask));
+    int cnt = 0;
+    for (int i = 0; i < s_nb; i++) {
+        if (s_live_batch_mask[i >> 3] & (uint8_t)(1u << (i & 7))) {
+            s_live_batch[i] = s_b[i].blk;
+            cnt++;
+        }
+    }
+    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
+    s_cfg_dirty = false;
+    return cnt;
 }
 
 /* --- отложенное сохранение live-правок (один коммит после паузы) --- */
@@ -2290,15 +2310,29 @@ static void logic_task(void *arg)
             s_persist_dirty = false;
         }
         /* Live-правка параметров блока: пишем в NVS один раз после паузы
-         * ≥ 1.5 с, а не на каждое изменение поля — подряд идущие стирания
-         * flash поднимали INT_WDT (прерывания отключаются на стирание). */
+         * ≥ 1.5 с, а не на каждое изменение поля. Самую флеш-запись делаем
+         * ПОСЛЕ unlock: иначе httpd на /api/logic ждёт мьютекс и все запросы
+         * страницы встают колонной на время erase/commit. */
         if (s_cfg_dirty && (esp_timer_get_time() - s_cfg_dirty_us) >= 1500000LL) {
+            int batch = 0;
             lock();
-            if (s_cfg_dirty) {
-                save_cfg_blocks();
-                cfg_dirty_clear();
+            if (s_cfg_dirty &&
+                (esp_timer_get_time() - s_cfg_dirty_us) >= 1500000LL) {
+                batch = live_batch_prepare_locked();
             }
             unlock();
+            if (batch > 0) {
+                const int64_t save_t0 = esp_timer_get_time();
+                const esp_err_t save_err = save_live_batch();
+                const int64_t save_ms = (esp_timer_get_time() - save_t0) / 1000LL;
+                if (save_err != ESP_OK) {
+                    ESP_LOGW(TAG, "live save failed: %s (%d blocks, %lld ms)",
+                             esp_err_to_name(save_err), batch, (long long)save_ms);
+                } else if (save_ms >= 50) {
+                    ESP_LOGI(TAG, "live save: %d blocks, %lld ms", batch,
+                             (long long)save_ms);
+                }
+            }
         }
     }
 }
