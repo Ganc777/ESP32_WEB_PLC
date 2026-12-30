@@ -526,7 +526,12 @@ static ev_states_t s_prev;
 static bool s_prev_init;
 static bool s_temp_on;            /* температура «выше порога» (с гистерезисом) */
 static uint64_t s_boot_ms;        /* время старта (для усадки/перезагрузки) */
-static bool s_boot_sent;
+/* По биту на канал: отчёт о перезагрузке считается отправленным только после
+ * успешной постановки в очередь. Раньше один bool ставился до enqueue_msg(),
+ * и при полной очереди отчёт терялся навсегда. */
+static uint8_t s_boot_sent_mask;
+/* Троттлинг предупреждения о переполнении очереди уведомлений. */
+static int64_t s_enq_fail_log_ms[NOTIFY_CH_COUNT];
 
 /* Температура чипа: состояние «выше порога» с гистерезисом (порог возврата). */
 static bool temp_state(bool valid, float t)
@@ -1346,6 +1351,15 @@ bool notify_block_request(uint8_t ch, const char *text, uint8_t idx)
     return true;
 }
 
+static void enqueue_failed(uint8_t ch, uint16_t ev, const char *why)
+{
+    const int64_t now = esp_timer_get_time() / 1000LL;
+    if (now - s_enq_fail_log_ms[ch] >= 5000LL) {
+        s_enq_fail_log_ms[ch] = now;
+        ESP_LOGW(TAG, "enqueue ch=%u ev=%u failed: %s", (unsigned)ch, (unsigned)ev, why);
+    }
+}
+
 /* Ставит сообщение в очередь (не блокирует вызывающего). */
 static bool enqueue_msg(uint8_t ch, uint16_t ev, bool test, const char *title, const char *body)
 {
@@ -1354,6 +1368,7 @@ static bool enqueue_msg(uint8_t ch, uint16_t ev, bool test, const char *title, c
     }
     nmsg_t *m = calloc(1, sizeof(nmsg_t));
     if (!m) {
+        enqueue_failed(ch, ev, "no memory");
         return false;
     }
     m->ch = ch;
@@ -1364,6 +1379,7 @@ static bool enqueue_msg(uint8_t ch, uint16_t ev, bool test, const char *title, c
     copy_s(m->body, sizeof(m->body), body);
     if (xQueueSend(s_q[ch], &m, 0) != pdTRUE) {
         free(m);   /* очередь полна — сообщение теряется (как и в примере при переполнении) */
+        enqueue_failed(ch, ev, "queue full");
         return false;
     }
     return true;
@@ -1517,14 +1533,14 @@ static void check_periodic(void)
  * как в примере: за это время успевают подняться Wi-Fi и устойчивое TLS). */
 static void check_boot_report(void)
 {
-    if (s_boot_sent) {
+    const uint8_t all = (uint8_t)((1u << NOTIFY_CH_COUNT) - 1u);
+    if (s_boot_sent_mask == all) {
         return;
     }
     const uint64_t up = (uint64_t)(esp_timer_get_time() / 1000LL) - s_boot_ms;
     if (up < 180000) {
         return;
     }
-    s_boot_sent = true;
     notify_cfg_t c;
     lock();
     c = s_cfg;
@@ -1536,8 +1552,18 @@ static void check_boot_report(void)
     EXT_RAM_BSS_ATTR static char body[NOTIFY_MSG_MAX];
     build_status_block(body, sizeof(body));
     for (uint8_t ch = 0; ch < NOTIFY_CH_COUNT; ch++) {
+        const uint8_t bit = (uint8_t)(1u << ch);
+        if (s_boot_sent_mask & bit) {
+            continue;
+        }
         if (en[ch] && (masks[ch] & NOTE_REBOOT)) {
-            enqueue_msg(ch, NOTE_REBOOT, false, title, body);
+            /* Повторяем раз в секунду, пока очередь занята: отчёт о
+             * перезагрузке нельзя потерять из-за временного переполнения. */
+            if (enqueue_msg(ch, NOTE_REBOOT, false, title, body)) {
+                s_boot_sent_mask |= bit;
+            }
+        } else {
+            s_boot_sent_mask |= bit;   /* канал/событие выключены — больше не ждём */
         }
     }
 }
@@ -1790,21 +1816,29 @@ static void notify_task(void *arg)
     }
 }
 
+static void drain_tg_queue(void)
+{
+    nmsg_t *m = NULL;
+    while (xQueueReceive(s_q[NOTIFY_CH_TG], &m, 0) == pdTRUE && m) {
+        notify_handle_message(NOTIFY_CH_TG, m);
+    }
+}
+
 /* tg_rx: приём Telegram-команд и отправка очереди Telegram в одном канале.
+ * Исходящую очередь разбираем ДО getUpdates, чтобы долгий опрос не задерживал
+ * отправку и она не переполнялась (так терялся отчёт о перезагрузке).
  * em_rx: приём IMAP и отправка почты. Задачи независимы друг от друга и от MQTT. */
 static void tg_rx_task(void *arg)
 {
     (void)arg;
     for (;;) {
+        drain_tg_queue();
         notify_cfg_t c;
         lock();
         c = s_cfg;
         unlock();
         tg_remote_poll(&c);
-        nmsg_t *m = NULL;
-        while (xQueueReceive(s_q[NOTIFY_CH_TG], &m, 0) == pdTRUE && m) {
-            notify_handle_message(NOTIFY_CH_TG, m);
-        }
+        drain_tg_queue();
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }

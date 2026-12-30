@@ -116,7 +116,9 @@ static bool tg_get_updates(const char *token, long long offset, int timeout_s, i
         }
         char perr[96] = "";
         size_t rlen = 0;
-        const int timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 30) * 1000;
+        /* Короткий getUpdates (timeout=0) не должен на 30 с удерживать
+         * задачу, которая также отправляет очередь Telegram. */
+        const int timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 8) * 1000;
         const int code = tg_https_request(px, ifr, path, false, NULL, timeout_ms,
                                           s_rxbuf, sizeof(s_rxbuf), &rlen, perr, sizeof(perr));
         acc.len = rlen;
@@ -128,7 +130,7 @@ static bool tg_get_updates(const char *token, long long offset, int timeout_s, i
     esp_http_client_config_t cfg = {
         .url = url,
         .method = HTTP_METHOD_GET,
-        .timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 30) * 1000,
+        .timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 8) * 1000,
         .skip_cert_common_name_check = true,
         .buffer_size = 1024,
         .buffer_size_tx = 512,
