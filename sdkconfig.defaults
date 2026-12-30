@@ -63,6 +63,11 @@ CONFIG_BT_NIMBLE_EXT_ADV=n
 # Хост-буферы NimBLE — в PSRAM: внутренняя RAM нужна Wi-Fi RX/TX-буферам,
 # особенно при фоновом пассивном сканировании.
 CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+# Рекомендация Espressif для BLE+Wi-Fi coexist: контроллер и хост BT — на
+# ядре 1, задача Wi-Fi — на ядре 0 (CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_0
+# остаётся значением по умолчанию).
+CONFIG_BTDM_CTRL_PINNED_TO_CORE_1=y
+CONFIG_BT_NIMBLE_PINNED_TO_CORE_1=y
 
 # ---- FreeRTOS introspection used by the telemetry ----
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
