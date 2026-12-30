@@ -692,6 +692,9 @@ static void persist_capture(void)
     for (int i = 0; i < s_nb; i++) {
         s_persist[i] = persist_value_of(i);
     }
+    for (int i = s_nb; i < LOGIC_MAX_BLOCKS; i++) {
+        s_persist[i] = 0;
+    }
 }
 
 static void persist_restore(void)
@@ -724,7 +727,9 @@ static void persist_save(void)
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
         return;
     }
-    nvs_set_blob(h, "persist", s_persist, (size_t)s_nb * sizeof(uint32_t));
+    /* Блоб всегда одного размера: при росте схемы (72→79 блоков) старый
+     * короткий блоб больше не считается «несовместимым» и не теряется. */
+    nvs_set_blob(h, "persist", s_persist, sizeof(s_persist));
     nvs_commit(h);
     nvs_close(h);
 }
@@ -738,9 +743,10 @@ static void persist_load(void)
     }
     size_t len = sizeof(s_persist);
     if (nvs_get_blob(h, "persist", s_persist, &len) == ESP_OK &&
-        len == (size_t)s_nb * sizeof(uint32_t)) {
+        len > 0 && len <= sizeof(s_persist) && (len % sizeof(uint32_t)) == 0) {
         persist_restore();
-        ESP_LOGI(TAG, "persist: restored %d blocks", (int)s_nb);
+        ESP_LOGI(TAG, "persist: restored (nb=%d, stored %u bytes)",
+                 (int)s_nb, (unsigned)len);
     } else {
         ESP_LOGW(TAG, "persist: not restored (nb=%d, len=%u)", (int)s_nb, (unsigned)len);
     }
@@ -803,6 +809,26 @@ static esp_err_t save_cfg(void)
     }
     return err;
 }
+
+/* Старт/останов программы меняет только один флаг. Полную схему (79 блоков,
+ * 98 связей ≈ 16 КБ) при этом переписывать нельзя: NVS быстро заполнялся,
+ * сборка мусора/стирание страницы занимали > 2 с с запрещёнными прерываниями
+ * и давали INT_WDT (сброс платы). */
+static esp_err_t save_run_flag(bool on)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_i32(h, "run", on ? 1 : 0);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
 /* Запись заранее снятого снимка live-правок. Вызывается без удержания
  * s_lock: пока идёт флеш-операция, HTTP-обработчики могут читать состояние
  * и принимать новые правки (они останутся dirty до следующего снимка). */
@@ -2735,9 +2761,9 @@ void logic_set_running(bool on)
           }
           persist_save();   /* запомнить защёлки при остановке */
     }
-    const esp_err_t err = save_cfg();
-    s_cfg_dirty = false;
-    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
+    /* Пишем только флаг run. Несохранённые live-правки остаются в dirty-
+     * очереди и будут записаны штатным save_live_batch() после паузы. */
+    const esp_err_t err = save_run_flag(on);
     unlock();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "running flag not persisted: %s", esp_err_to_name(err));
