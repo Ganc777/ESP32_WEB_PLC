@@ -60,6 +60,9 @@ CONFIG_BT_NIMBLE_MAX_CCCDS=16
 CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=5120
 CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=256
 CONFIG_BT_NIMBLE_EXT_ADV=n
+# Хост-буферы NimBLE — в PSRAM: внутренняя RAM нужна Wi-Fi RX/TX-буферам,
+# особенно при фоновом пассивном сканировании.
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
 
 # ---- FreeRTOS introspection used by the telemetry ----
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
@@ -69,8 +72,8 @@ CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 CONFIG_APP_PROJECT_VER_FROM_CONFIG=y
 CONFIG_APP_PROJECT_VER="1.0.0"
 
-# The scan runs continuously; without this the host refuses every connect
-# with BLE_HS_EBUSY while the radio is listening (remotes took a minute).
+# During the background scan the host must be able to connect; otherwise it
+# refuses with BLE_HS_EBUSY while the radio is listening (remotes took a minute).
 CONFIG_BT_NIMBLE_HOST_ALLOW_CONNECT_WITH_SCAN=y
 
 

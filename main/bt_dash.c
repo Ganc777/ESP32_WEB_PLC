@@ -103,6 +103,8 @@ static EXT_RAM_BSS_ATTR bt_status_t s_status;
 static SemaphoreHandle_t s_lock;
 static volatile bool s_synced;
 static volatile bool s_scanning;
+static volatile bool s_scan_mode_active; /* true — явный активный поиск; false — пассивный фон */
+static volatile bool s_clear_seen_pending;
 static int64_t s_last_scan_us;
 static int64_t s_last_kick_us;
 static int64_t s_last_adv_us;      /* последняя обработанная реклама вообще */
@@ -2492,8 +2494,8 @@ static void status_task(void *arg)
             unlock();
         }
 
-        /* Автономный фоновый скан отключён (см. force_scan ниже): на ESP32 он
-         * конфликтовал с Wi‑Fi. Скан запускается только с кнопки/диалога. */
+        /* Фоновый скан — пассивный и только для пропавших bonded-пультов;
+         * активный запускается явно кнопкой/диалогом (см. force_scan). */
         tick++;
         /* Сторож: процедура подключения, которая так и не отчиталась, держала бы
          * флаг "inflight" и навсегда блокировала все будущие подключения. */
@@ -2535,16 +2537,26 @@ static void status_task(void *arg)
             s_scanning = true;
             s_scan_started_us = esp_timer_get_time();
         }
-        /* Автоматического фонового сканирования нет: на ESP32 даже 8,3 %
-         * (10/120 мс) при спящих пультах через час давали лавину wifi:m f null
-         * и остановку HTTP на 12–17 с. Сканируем ТОЛЬКО по явному запросу:
-         * кнопка «Поиск»/«Обновить» или открытый диалог добавления. */
+        /* Автоматический фоновый скан возвращён для быстрого пробуждения
+         * bonded-пультов, но теперь он ПАССИВНЫЙ (без SCAN_REQ/SCAN_RSP):
+         * активный скан только для явного поиска/сопряжения. */
+        const int64_t now_us_scan = esp_timer_get_time();
         const bool force_scan = s_scan_hold || s_pair.active ||
-                                (s_force_scan_until_us != 0 &&
-                                 esp_timer_get_time() < s_force_scan_until_us);
-        if (force_scan) {
+                                (s_force_scan_until_us != 0 && now_us_scan < s_force_scan_until_us);
+        const bool someone_missing = link_count() < bond_count_cached();
+        const bool want_scan = someone_missing || force_scan;
+        const bool want_active = force_scan;
+        if (want_scan) {
+            if (s_scanning && s_scan_mode_active != want_active) {
+                /* Смена пассивный↔активный: отменяем текущий скан; после
+                 * DISC_COMPLETE/паузы bt_scan_kick запустит нужный режим. */
+                ble_gap_disc_cancel();
+                s_scanning = false;
+                s_scan_stopped_us = now_us_scan;
+                s_last_kick_us = now_us_scan;
+            }
             if (s_missing_since_us == 0) {
-                s_missing_since_us = esp_timer_get_time();
+                s_missing_since_us = now_us_scan;
             }
             bt_scan_kick();
         } else {
@@ -2583,19 +2595,17 @@ static void scan_task(void *arg)
     }
     struct ble_gap_disc_params params;
     memset(&params, 0, sizeof(params));
-    /* Без экономии энергии: радио слушает 100 % времени. Проснувшийся пульт или
-     * мышь, вошедшая в радиус, должны быть пойманы на своей первой же рекламе,
-     * поэтому никакого рабочего цикла для экономии нет. */
-    /* Поиск потерявших связь/новых пультов: 10 мс окно раз в 120 мс (8,3 %).
-     * Даже 50 % (30/60 мс) при незаполненном списке bonded-пультов оставляли
-     * Wi-Fi без воздуха настолько, что /api/logic отвечал 12–17 секунд.
-     * При всех подключённых bonded-пультах скан вообще останавливается
-     * (status_task); при активном поиске с кнопки пульт всё равно ловится
-     * за несколько рекламных интервалов. */
-    params.itvl = 0x00C0;
-    params.window = 0x0010;
-    params.passive = 0;
-    params.filter_duplicates = 0;
+    /* Фон для bonded-пультов: пассивный приём (passive), без отправки
+     * SCAN_REQ/SCAN_RSP, и без повторов в NimBLE. Явный поиск/сопряжение —
+     * активный скан. Это разгружает общее радио и внутреннюю RAM. */
+    const bool active_scan = s_scan_mode_active;
+    /* После переноса host-буферов NimBLE в PSRAM (free internal ~60–70 КБ)
+     * можно вернуть быстрое окно: пассивный фон 30 мс из 60 (50 %), активный
+     * явный поиск 50 мс из 60 (83 %). */
+    params.itvl = 0x0060;
+    params.window = active_scan ? 0x0050 : 0x0030;
+    params.passive = active_scan ? 0 : 1;
+    params.filter_duplicates = active_scan ? 0 : 1;
     s_scanning = true;
     /* Один длинный scan вместо цепочки восьмисекундных: перезапуск scan, пока
      * контроллер ещё сносит предыдущий, падает с EBUSY, и радио большую часть
@@ -2716,29 +2726,36 @@ void bt_get_status(bt_status_t *out)
     out->seen = heard;
 }
 
-static esp_err_t scan_start(bool clear_seen)
+static esp_err_t scan_start(bool clear_seen, bool active)
 {
     if (!s_synced) {
         return ESP_ERR_INVALID_STATE;
     }
+    const int64_t now = esp_timer_get_time();
     /* Scan может молча умереть, пока флаг остаётся: контроллер сохраняет
      * состояние "scanning", но ничего не сообщает. Без этой проверки каждый
      * запрос перезапуска отклонялся, и радио молчало минутами. */
     const bool stale = s_scanning &&
-                       (esp_timer_get_time() - s_last_adv_us) > 30LL * 1000 * 1000;
+                       (now - s_last_adv_us) > 30LL * 1000 * 1000;
     if (s_scanning && !stale) {
+        if (clear_seen) {
+            s_last_scan_us = now;
+            lock();
+            memset(s_seen, 0, sizeof(s_seen));
+            unlock();
+        }
+        s_clear_seen_pending = false;
         return ESP_OK;
     }
     if (stale) {
         ESP_LOGW(TAG, "scan looks dead (%.0f s without reports): restarting",
-                 (double)(esp_timer_get_time() - s_last_adv_us) / 1e6);
-        s_scan_stopped_us = esp_timer_get_time();
+                 (double)(now - s_last_adv_us) / 1e6);
+        s_scan_stopped_us = now;
         ble_gap_disc_cancel();
         s_scanning = false;
     }
     /* Страница может долбить "обновить" так быстро, как кликает пользователь;
      * каждый scan стоит задачу и всплеск событий, поэтому ограничиваем частоту. */
-    const int64_t now = esp_timer_get_time();
     if (clear_seen && s_last_scan_us != 0 && now - s_last_scan_us < 3000000LL) {
         return ESP_OK;
     }
@@ -2748,6 +2765,8 @@ static esp_err_t scan_start(bool clear_seen)
         memset(s_seen, 0, sizeof(s_seen));
         unlock();
     }
+    s_scan_mode_active = active;
+    s_clear_seen_pending = false;
     s_status.state = 2;
     /* Занимаем флаг до запуска задачи, иначе два kick'а в одном окне создают два
      * scan, и один из них падает с EBUSY. */
@@ -2756,7 +2775,7 @@ static esp_err_t scan_start(bool clear_seen)
         s_scanning = false;
         return ESP_ERR_NO_MEM;
     }
-    ESP_LOGI(TAG, "scan started (clear=%d)", (int)clear_seen);
+    ESP_LOGI(TAG, "scan started (clear=%d, active=%d)", (int)clear_seen, (int)active);
     return ESP_OK;
 }
 
@@ -2767,7 +2786,10 @@ esp_err_t bt_scan_start(uint32_t duration_ms)
      * ниже. */
     s_force_scan_until_us = esp_timer_get_time() + (int64_t)(duration_ms ? duration_ms : 15000) * 1000LL;
     s_last_kick_us = 0;
-    return scan_start(true);
+    s_clear_seen_pending = true;
+    /* Если сейчас работает фоновый пассивный скан, status_task увидит
+     * force_scan, отменит его и через паузу запустит активный. */
+    return scan_start(true, true);
 }
 
 void bt_set_enabled(bool on)
@@ -2822,7 +2844,7 @@ void bt_set_enabled(bool on)
     } else {
         adv_restart();
         s_last_kick_us = 0;
-        /* Скан — только по явному запросу со страницы «Пульты». */
+        /* Активный скан запустится только при force_scan/сопряжении. */
         ESP_LOGW(TAG, "bluetooth ON");
         eventlog_add(EVT_CONNECT, "Bluetooth", "BLE", "Bluetooth включён", 0);
     }
@@ -2873,8 +2895,8 @@ void bt_scan_hold(bool on)
     }
 }
 
-/* Запуск скана по явному запросу (кнопка/диалог). Автоматического фона нет:
- * он перегружал Wi‑Fi-драйвер на ESP32 при спящих пультах. */
+/* Запуск нужного режима: пассивный фон для пропавших bonded-пультов либо
+ * активный по явному запросу (кнопка/диалог). */
 void bt_scan_kick(void)
 {
     if (!s_bt_enabled) {
@@ -2894,7 +2916,9 @@ void bt_scan_kick(void)
         return;
     }
     s_last_kick_us = now;
-    scan_start(false);
+    const bool active = s_scan_hold || s_pair.active ||
+                        (s_force_scan_until_us != 0 && now < s_force_scan_until_us);
+    scan_start(s_clear_seen_pending, active);
 }
 
 bool bt_is_scanning(void)
