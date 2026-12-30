@@ -103,6 +103,10 @@ static EXT_RAM_BSS_ATTR bt_status_t s_status;
 static SemaphoreHandle_t s_lock;
 static volatile bool s_synced;
 static volatile bool s_scanning;
+/* Номер поколения скана. Старый scan_task завершается, как только видит,
+ * что поколение сменилось, даже если новый скан уже выставил s_scanning=true.
+ * Без этого быстрые перезапуски оставляли задачи-зомби со стеком 4 КБ. */
+static volatile uint32_t s_scan_gen;
 static volatile bool s_scan_mode_active; /* true — явный активный поиск; false — пассивный фон */
 static volatile bool s_clear_seen_pending;
 static int64_t s_last_scan_us;
@@ -2236,6 +2240,15 @@ static int gap_event(struct ble_gap_event *event, void *arg)
     }
 #endif
     case BLE_GAP_EVENT_DISC_COMPLETE: {
+        /* Запоздавшее завершение отменённого старого скана может прийти
+         * после старта нового поколения. Его нельзя принимать за завершение
+         * текущего скана, иначе status_task запустит ещё одну задачу. Новый
+         * скан длится 30 с, поэтому событие в первые 500 мс — чужое. */
+        if (s_scanning &&
+            (esp_timer_get_time() - s_scan_started_us) < 500000LL) {
+            ESP_LOGI(TAG, "stale scan complete ignored");
+            break;
+        }
         s_scanning = false;
         s_scan_stopped_us = esp_timer_get_time();
         ESP_LOGI(TAG, "scan finished");
@@ -2587,9 +2600,11 @@ static void status_task(void *arg)
 /* ---- сканирование ------------------------------------------------------- */
 static void scan_task(void *arg)
 {
-    (void)arg;
+    const uint32_t gen = (uint32_t)(uintptr_t)arg;
     if (!s_synced) {
-        s_scanning = false;
+        if (gen == s_scan_gen) {
+            s_scanning = false;
+        }
         vTaskDelete(NULL);
         return;
     }
@@ -2606,6 +2621,11 @@ static void scan_task(void *arg)
     params.window = active_scan ? 0x0050 : 0x0030;
     params.passive = active_scan ? 0 : 1;
     params.filter_duplicates = active_scan ? 0 : 1;
+    if (gen != s_scan_gen) {
+        /* Пока задача стартовала, её уже сменило новое поколение. */
+        vTaskDelete(NULL);
+        return;
+    }
     s_scanning = true;
     /* Один длинный scan вместо цепочки восьмисекундных: перезапуск scan, пока
      * контроллер ещё сносит предыдущий, падает с EBUSY, и радио большую часть
@@ -2621,10 +2641,14 @@ static void scan_task(void *arg)
          * продолжает работать; запрос нового возвращает EALREADY. Если считать это
          * сбоем, kick перезапускал scan каждую секунду, и радио вообще не слушало. */
         ESP_LOGW(TAG, "scan not started: rc=%d", rc);
-        s_scanning = false;
-        s_last_kick_us = esp_timer_get_time() + 3000000LL;   /* отступаем */
+        if (gen == s_scan_gen) {
+            s_scanning = false;
+            s_last_kick_us = esp_timer_get_time() + 3000000LL;   /* отступаем */
+        }
     }
-    while (s_scanning) {
+    /* Ждём завершения именно своего поколения: новый скан мог уже выставить
+     * s_scanning=true, и старый экземпляр не должен из-за этого жить вечно. */
+    while (s_scanning && gen == s_scan_gen) {
         vTaskDelay(pdMS_TO_TICKS(200));
     }
     vTaskDelete(NULL);
@@ -2770,9 +2794,12 @@ static esp_err_t scan_start(bool clear_seen, bool active)
     s_status.state = 2;
     /* Занимаем флаг до запуска задачи, иначе два kick'а в одном окне создают два
      * scan, и один из них падает с EBUSY. */
+    const uint32_t gen = ++s_scan_gen;
     s_scanning = true;
-    if (xTaskCreate(scan_task, "bt_scan", 4096, NULL, 4, NULL) != pdPASS) {
-        s_scanning = false;
+    if (xTaskCreate(scan_task, "bt_scan", 4096, (void *)(uintptr_t)gen, 4, NULL) != pdPASS) {
+        if (gen == s_scan_gen) {
+            s_scanning = false;
+        }
         return ESP_ERR_NO_MEM;
     }
     ESP_LOGI(TAG, "scan started (clear=%d, active=%d)", (int)clear_seen, (int)active);
