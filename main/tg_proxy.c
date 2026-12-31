@@ -44,6 +44,25 @@ typedef struct {
 
 static tg_proxy_state_t s_state;
 static portMUX_TYPE s_state_mux = portMUX_INITIALIZER_UNLOCKED;
+/* Этап последнего HTTPS-запроса Telegram (диагностика зависаний):
+ * 1 — TCP, 2 — TLS до прокси, 3 — авторизация прокси, 4 — TLS до Telegram,
+ * 5 — отправка HTTP, 6 — чтение HTTP-ответа. */
+static volatile uint8_t s_stage;
+static volatile int64_t s_stage_ms;
+static void stage_set(uint8_t st)
+{
+    s_stage = st;
+    s_stage_ms = esp_timer_get_time() / 1000LL;
+}
+
+uint8_t tg_proxy_last_stage(uint32_t *age_ms)
+{
+    const int64_t now = esp_timer_get_time() / 1000LL;
+    if (age_ms) {
+        *age_ms = s_stage_ms ? (uint32_t)(now - s_stage_ms) : 0;
+    }
+    return s_stage;
+}
 
 bool tg_proxy_applies(const tg_proxy_cfg_t *px, bool over_ppp)
 {
@@ -186,6 +205,7 @@ static int ssl_write_all(tg_conn_t *c, mbedtls_ssl_context *ssl,
             if (deadline_passed(c)) {
                 return -2;
             }
+            vTaskDelay(pdMS_TO_TICKS(2));
             continue;
         }
         return -1;
@@ -208,6 +228,7 @@ static int ssl_read_exact(tg_conn_t *c, mbedtls_ssl_context *ssl,
             if (deadline_passed(c)) {
                 return -2;
             }
+            vTaskDelay(pdMS_TO_TICKS(2));
             continue;
         }
         return -1;
@@ -230,6 +251,7 @@ static int raw_write_all(tg_conn_t *c, const void *data, size_t len)
             if (deadline_passed(c)) {
                 return -2;
             }
+            vTaskDelay(pdMS_TO_TICKS(2));
             continue;
         }
         return -1;
@@ -251,6 +273,7 @@ static int raw_read_exact(tg_conn_t *c, void *data, size_t len)
             if (deadline_passed(c)) {
                 return -2;
             }
+            vTaskDelay(pdMS_TO_TICKS(2));
             continue;
         }
         return -1;
@@ -285,6 +308,7 @@ static int handshake_until(tg_conn_t *c, mbedtls_ssl_context *ssl)
             if (deadline_passed(c)) {
                 return -2;
             }
+            vTaskDelay(pdMS_TO_TICKS(2));
             continue;
         }
         return r;
@@ -307,19 +331,20 @@ static void error_tls(char *err, size_t cap, const char *what, int code)
     }
 }
 
-static int tcp_connect(tg_conn_t *c, const tg_proxy_cfg_t *px,
-                       const struct ifreq *ifr, char *err, size_t err_cap)
+static int tcp_connect_ex(tg_conn_t *c, const char *host, uint16_t port,
+                          const char *what, const struct ifreq *ifr,
+                          char *err, size_t err_cap)
 {
     char portstr[8];
-    snprintf(portstr, sizeof(portstr), "%u", (unsigned)px->port);
+    snprintf(portstr, sizeof(portstr), "%u", (unsigned)port);
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
     struct addrinfo *res = NULL;
-    const int gai = getaddrinfo(px->host, portstr, &hints, &res);
+    const int gai = getaddrinfo(host, portstr, &hints, &res);
     if (gai != 0 || !res) {
-        error_set(err, err_cap, "не удалось найти адрес прокси (DNS)");
+        snprintf(err, err_cap, "не удалось найти адрес %s (DNS)", what);
         return -1;
     }
 
@@ -383,9 +408,9 @@ static int tcp_connect(tg_conn_t *c, const tg_proxy_cfg_t *px,
     freeaddrinfo(res);
     if (sock < 0) {
         if (last_err) {
-            snprintf(err, err_cap, "прокси недоступен (errno %d)", last_err);
+            snprintf(err, err_cap, "%s недоступен (errno %d)", what, last_err);
         } else {
-            error_set(err, err_cap, "прокси недоступен");
+            snprintf(err, err_cap, "%s недоступен", what);
         }
         return -1;
     }
@@ -396,6 +421,12 @@ static int tcp_connect(tg_conn_t *c, const tg_proxy_cfg_t *px,
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     return 0;
+}
+
+static int tcp_connect(tg_conn_t *c, const tg_proxy_cfg_t *px,
+                       const struct ifreq *ifr, char *err, size_t err_cap)
+{
+    return tcp_connect_ex(c, px->host, px->port, "прокси", ifr, err, err_cap);
 }
 
 static int socks5_negotiate(tg_conn_t *c, const tg_proxy_cfg_t *px,
@@ -651,18 +682,21 @@ static tg_conn_t *tunnel_open(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
         error_set(err, err_cap, "нет памяти под TLS");
         return NULL;
     }
+    stage_set(1);
     if (tcp_connect(c, px, ifr, err, err_cap) != 0) {
         conn_free(c);
         return NULL;
     }
     if (px->tls) {
         c->outer_tls = true;
+        stage_set(2);
         if (tls_start(c, &c->outer, px->host, true, err, err_cap) != 0) {
             conn_free(c);
             return NULL;
         }
     }
     int r;
+    stage_set(3);
     if (px->type == TG_PROXY_SOCKS5) {
         r = socks5_negotiate(c, px, err, err_cap);
     } else {
@@ -672,6 +706,33 @@ static tg_conn_t *tunnel_open(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
         conn_free(c);
         return NULL;
     }
+    stage_set(4);
+    if (tls_start(c, &c->inner, TG_TARGET_HOST, false, err, err_cap) != 0) {
+        conn_free(c);
+        return NULL;
+    }
+    return c;
+}
+
+/* Прямой TLS до api.telegram.org без прокси. Использует тот же собственный
+ * mbedtls-клиент с неблокирующими сокетами и общим deadline, что и туннель:
+ * это обходит зависания esp_http_client_perform после многих HTTPS-запросов
+ * (IDFGH-15577), а ожидания WANT_READ/WANT_WRITE не жгут CPU. */
+static tg_conn_t *tunnel_open_direct(const struct ifreq *ifr, int timeout_ms,
+                                     char *err, size_t err_cap)
+{
+    tg_conn_t *c = conn_new(timeout_ms);
+    if (!c) {
+        error_set(err, err_cap, "нет памяти под TLS");
+        return NULL;
+    }
+    stage_set(1);
+    if (tcp_connect_ex(c, TG_TARGET_HOST, 443, "api.telegram.org", ifr,
+                       err, err_cap) != 0) {
+        conn_free(c);
+        return NULL;
+    }
+    stage_set(4);
     if (tls_start(c, &c->inner, TG_TARGET_HOST, false, err, err_cap) != 0) {
         conn_free(c);
         return NULL;
@@ -735,12 +796,14 @@ static int http_exchange(tg_conn_t *c, const char *path, bool post, const char *
         error_set(err, err_cap, "HTTP-заголовок не поместился");
         return -1;
     }
+    stage_set(5);
     if (inner_send(c, hdr, (size_t)n) != 0 ||
         (post && body_len && inner_send(c, body, body_len) != 0)) {
         error_set(err, err_cap, "ошибка отправки HTTPS-запроса");
         return -1;
     }
 
+    stage_set(6);
     char line[384];
     if (inner_read_line(c, line, sizeof(line)) <= 0) {
         error_set(err, err_cap, "нет HTTP-ответа Telegram");
@@ -860,6 +923,7 @@ static int http_exchange(tg_conn_t *c, const char *path, bool post, const char *
                 if (deadline_passed(c)) {
                     break;
                 }
+                vTaskDelay(pdMS_TO_TICKS(2));
             } else {
                 break;
             }
@@ -936,6 +1000,37 @@ int tg_https_request(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
         note_result(px, true, ms, NULL);
     } else if (code >= 100) {
         note_result(px, true, ms, NULL);
+    }
+    return code;
+}
+
+int tg_direct_https_request(const struct ifreq *ifr, const char *path,
+                            bool post, const char *body, int timeout_ms,
+                            char *resp, size_t resp_cap, size_t *resp_len,
+                            char *err, size_t err_cap)
+{
+    if (err && err_cap) {
+        err[0] = '\0';
+    }
+    if (resp && resp_cap) {
+        resp[0] = '\0';
+    }
+    if (resp_len) {
+        *resp_len = 0;
+    }
+    char errtmp[96] = "";
+    tg_conn_t *c = tunnel_open_direct(ifr, timeout_ms, errtmp, sizeof(errtmp));
+    if (!c) {
+        error_set(err, err_cap, errtmp);
+        return -1;
+    }
+    int code = 0;
+    const int r = http_exchange(c, path, post, body, timeout_ms, resp, resp_cap,
+                                resp_len, &code, errtmp, sizeof(errtmp));
+    conn_free(c);
+    if (r < 0) {
+        error_set(err, err_cap, errtmp);
+        return -1;
     }
     return code;
 }

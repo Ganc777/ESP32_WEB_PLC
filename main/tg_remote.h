@@ -9,6 +9,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "notify.h"
 
@@ -23,6 +24,17 @@ bool tg_remote_online(void);
 bool tg_remote_checked(void);
 /* Сбросить результат проверки после смены Wi-Fi <-> PPP. */
 void tg_remote_network_changed(void);
+/* Возраст последнего успешного getUpdates и последней попытки, с; 0xFFFFFFFF —
+ * ещё не было. Нужны для честного статуса: s_online остаётся true, если
+ * следующая попытка зависла внутри TLS и не вернула ошибку. */
+uint32_t tg_remote_last_ok_age_s(void);
+
+typedef struct {
+    uint32_t last_ok_age_s;
+    uint32_t last_poll_age_s;
+    int      last_http;
+} tg_remote_diag_t;
+void tg_remote_get_diag(tg_remote_diag_t *out);
 
 /* Нормализация текста команды: нижний регистр (UTF-8 кириллица), обрезка пробелов. */
 void tg_text_normalize(const char *src, char *dst, size_t cap);

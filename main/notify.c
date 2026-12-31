@@ -406,7 +406,8 @@ static void refresh_status(void)
         } else if (net_health_active() == NET_HEALTH_NONE) {
             set_status(ch, 3, "Нет доступа в интернет");
         } else if (ch == NOTIFY_CH_TG) {
-            if (c.tg_rx && tg_remote_checked() && !tg_remote_online()) {
+            if (c.tg_rx && tg_remote_checked() &&
+                (!tg_remote_online() || tg_remote_last_ok_age_s() > 120)) {
                 set_status(ch, 3, "Сервер Telegram недоступен");
             } else {
                 set_status(ch, 2, "Активен");
@@ -495,6 +496,10 @@ void notify_status_json(char *out, size_t cap)
     json_esc(imap_text, imt, sizeof(imt));
     em_remote_diag_t ed;
     em_remote_get_diag(&ed);
+    tg_remote_diag_t td;
+    tg_remote_get_diag(&td);
+    uint32_t tg_stage_age = 0;
+    const uint8_t tg_stage = tg_proxy_last_stage(&tg_stage_age);
     snprintf(out, cap,
              "\"tg\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
              "\"em\":{\"state\":%u,\"text\":\"%s\",\"sent\":%lu},"
@@ -503,7 +508,9 @@ void notify_status_json(char *out, size_t cap)
              "\"imap\":{\"enabled\":%u,\"state\":%u,\"text\":\"%s\","
              "\"uidvalid\":%lu,\"lastUid\":%lu,\"uidnext\":%lu,"
              "\"polls\":%lu,\"okPolls\":%lu,\"newUids\":%lu,"
-             "\"lastNew\":%lu,\"skip\":%u}",
+             "\"lastNew\":%lu,\"skip\":%u},"
+             "\"tgDiag\":{\"stage\":%u,\"stageAge\":%lu,\"okAge\":%lu,"
+             "\"pollAge\":%lu,\"http\":%d}",
              (unsigned)st[0].state, st[0].text, (unsigned long)st[0].sent,
              (unsigned)st[1].state, st[1].text, (unsigned long)st[1].sent,
              (unsigned)st[2].state, st[2].text, (unsigned long)st[2].sent,
@@ -513,7 +520,10 @@ void notify_status_json(char *out, size_t cap)
              (unsigned long)ed.uidvalidity, (unsigned long)ed.last_uid,
              (unsigned long)ed.uidnext, (unsigned long)ed.polls,
              (unsigned long)ed.ok_polls, (unsigned long)ed.new_uids,
-             (unsigned long)ed.last_new, (unsigned)(ed.skip ? 1 : 0));
+             (unsigned long)ed.last_new, (unsigned)(ed.skip ? 1 : 0),
+             (unsigned)tg_stage, (unsigned long)tg_stage_age,
+             (unsigned long)td.last_ok_age_s,
+             (unsigned long)td.last_poll_age_s, td.last_http);
 }
 
 /* ------------------------------------------------------- состояния событий */

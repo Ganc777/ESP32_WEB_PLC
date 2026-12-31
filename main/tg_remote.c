@@ -15,7 +15,6 @@
 #include "cJSON.h"
 #include "esp_attr.h"
 #include "esp_err.h"
-#include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 
@@ -44,6 +43,9 @@ static bool     s_skip = true;      /* первый запрос после ст
 static long long s_offset;          /* следующий ожидаемый update_id */
 static int64_t  s_next_ms;
 static int64_t  s_last_err_log_ms;
+static volatile int64_t s_last_ok_ms;
+static volatile int64_t s_last_poll_ms;
+static volatile int s_last_http;
 
 bool tg_remote_online(void)
 {
@@ -55,6 +57,27 @@ bool tg_remote_checked(void)
     return s_checked;
 }
 
+uint32_t tg_remote_last_ok_age_s(void)
+{
+    const int64_t last = s_last_ok_ms;
+    if (!last) {
+        return UINT32_MAX;
+    }
+    return (uint32_t)((esp_timer_get_time() / 1000LL - last) / 1000LL);
+}
+
+void tg_remote_get_diag(tg_remote_diag_t *out)
+{
+    if (!out) {
+        return;
+    }
+    const int64_t now = esp_timer_get_time() / 1000LL;
+    out->last_ok_age_s = tg_remote_last_ok_age_s();
+    out->last_poll_age_s = s_last_poll_ms
+        ? (uint32_t)((now - s_last_poll_ms) / 1000LL) : UINT32_MAX;
+    out->last_http = s_last_http;
+}
+
 void tg_remote_network_changed(void)
 {
     /* Маршрут сменился: старый результат/таймаут уже не относится к
@@ -64,147 +87,68 @@ void tg_remote_network_changed(void)
     s_next_ms = 0;
 }
 
-typedef struct {
-    char  *buf;
-    size_t cap;
-    size_t len;
-} tg_acc_t;
-
-static esp_err_t tg_http_event(esp_http_client_event_t *ev)
-{
-    if (ev->event_id == HTTP_EVENT_ON_DATA && ev->data && ev->data_len > 0) {
-        tg_acc_t *a = (tg_acc_t *)ev->user_data;
-        if (a && a->cap > 0 && a->len + 1 < a->cap) {
-            size_t n = (size_t)ev->data_len;
-            if (n > a->cap - 1 - a->len) {
-                n = a->cap - 1 - a->len;
-            }
-            memcpy(a->buf + a->len, ev->data, n);
-            a->len += n;
-            a->buf[a->len] = '\0';
-        }
-    }
-    return ESP_OK;
-}
-
 /* Один getUpdates. offset=-1 — только последнее обновление (для пропуска накопившихся обновлений). */
 static bool tg_get_updates(const char *token, long long offset, int timeout_s, int *http_code,
                            const struct ifreq *ifr, const tg_proxy_cfg_t *px)
 {
-    char url[512];
-    const int n = snprintf(url, sizeof(url),
-                           "https://api.telegram.org/bot%s/getUpdates?offset=%lld&timeout=%d&limit=1",
-                           token, offset, timeout_s);
-    if (n <= 0 || (size_t)n >= sizeof(url)) {
+    char path[520];
+    const int pn = snprintf(path, sizeof(path),
+                            "/bot%s/getUpdates?offset=%lld&timeout=%d&limit=1",
+                            token, offset, timeout_s);
+    if (pn <= 0 || (size_t)pn >= sizeof(path)) {
         if (http_code) {
             *http_code = 0;
         }
         return false;
     }
     s_rxbuf[0] = '\0';
-    tg_acc_t acc = { s_rxbuf, sizeof(s_rxbuf), 0 };
+    char perr[96] = "";
+    size_t rlen = 0;
+    /* Короткий getUpdates (timeout=0) не должен на 30 с удерживать задачу,
+     * которая также отправляет очередь Telegram. */
+    const int timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 8) * 1000;
+    int code;
     if (px && px->mode != TG_PROXY_OFF) {
-        char path[520];
-        const int pn = snprintf(path, sizeof(path),
-                                "/bot%s/getUpdates?offset=%lld&timeout=%d&limit=1",
-                                token, offset, timeout_s);
-        if (pn <= 0 || (size_t)pn >= sizeof(path)) {
-            if (http_code) {
-                *http_code = 0;
-            }
-            return false;
-        }
-        char perr[96] = "";
-        size_t rlen = 0;
-        /* Короткий getUpdates (timeout=0) не должен на 30 с удерживать
-         * задачу, которая также отправляет очередь Telegram. */
-        const int timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 8) * 1000;
-        const int code = tg_https_request(px, ifr, path, false, NULL, timeout_ms,
-                                          s_rxbuf, sizeof(s_rxbuf), &rlen, perr, sizeof(perr));
-        acc.len = rlen;
-        if (http_code) {
-            *http_code = code > 0 ? code : 0;
-        }
-        return code == 200 && rlen > 0;
+        code = tg_https_request(px, ifr, path, false, NULL, timeout_ms,
+                                s_rxbuf, sizeof(s_rxbuf), &rlen, perr, sizeof(perr));
+    } else {
+        code = tg_direct_https_request(ifr, path, false, NULL, timeout_ms,
+                                       s_rxbuf, sizeof(s_rxbuf), &rlen,
+                                       perr, sizeof(perr));
     }
-    esp_http_client_config_t cfg = {
-        .url = url,
-        .method = HTTP_METHOD_GET,
-        .timeout_ms = (timeout_s > 0 ? timeout_s + 15 : 8) * 1000,
-        .skip_cert_common_name_check = true,
-        .buffer_size = 1024,
-        .buffer_size_tx = 512,
-        .event_handler = tg_http_event,
-        .user_data = &acc,
-        .if_name = (struct ifreq *)ifr,
-    };
-    esp_http_client_handle_t h = esp_http_client_init(&cfg);
-    if (!h) {
-        if (http_code) {
-            *http_code = 0;
-        }
-        return false;
-    }
-    esp_http_client_set_header(h, "Accept", "application/json");
-    const esp_err_t e = esp_http_client_perform(h);
-    const int code = esp_http_client_get_status_code(h);
-    esp_http_client_cleanup(h);
     if (http_code) {
-        *http_code = code;
+        *http_code = code > 0 ? code : 0;
     }
-    return e == ESP_OK && code == 200 && acc.len > 0;
+    if (code != 200 && perr[0]) {
+        ESP_LOGW(TAG, "getUpdates %s: %s", (px && px->mode != TG_PROXY_OFF) ? "proxy" : "direct", perr);
+    }
+    return code == 200 && rlen > 0;
 }
 
 /* Небольшой POST в Bot API (например sendMessage с клавиатурой). */
 static bool tg_post_json(const char *token, const char *method, const char *json,
                          const struct ifreq *ifr, const tg_proxy_cfg_t *px)
 {
-    char url[400];
-    const int n = snprintf(url, sizeof(url), "https://api.telegram.org/bot%s/%s", token, method);
-    if (n <= 0 || (size_t)n >= sizeof(url)) {
-        return false;
-    }
     char rbuf[256];
     rbuf[0] = '\0';
-    tg_acc_t acc = { rbuf, sizeof(rbuf), 0 };
-    if (px && px->mode != TG_PROXY_OFF) {
-        char path[300];
-        const int pn = snprintf(path, sizeof(path), "/bot%s/%s", token, method);
-        if (pn <= 0 || (size_t)pn >= sizeof(path)) {
-            return false;
-        }
-        char perr[96] = "";
-        size_t rlen = 0;
-        const int code = tg_https_request(px, ifr, path, true, json, 30000,
-                                          rbuf, sizeof(rbuf), &rlen, perr, sizeof(perr));
-        if (code != 200) {
-            ESP_LOGW(TAG, "%s proxy failed: HTTP %d %s", method, code, perr);
-            return false;
-        }
-        return true;
-    }
-    esp_http_client_config_t cfg = {
-        .url = url,
-        .method = HTTP_METHOD_POST,
-        .timeout_ms = 30000,
-        .skip_cert_common_name_check = true,
-        .buffer_size = 512,
-        .buffer_size_tx = 1024,
-        .event_handler = tg_http_event,
-        .user_data = &acc,
-        .if_name = (struct ifreq *)ifr,
-    };
-    esp_http_client_handle_t h = esp_http_client_init(&cfg);
-    if (!h) {
+    char path[300];
+    const int pn = snprintf(path, sizeof(path), "/bot%s/%s", token, method);
+    if (pn <= 0 || (size_t)pn >= sizeof(path)) {
         return false;
     }
-    esp_http_client_set_header(h, "Content-Type", "application/json");
-    esp_http_client_set_post_field(h, json, (int)strlen(json));
-    const esp_err_t e = esp_http_client_perform(h);
-    const int code = esp_http_client_get_status_code(h);
-    esp_http_client_cleanup(h);
-    if (e != ESP_OK || code != 200) {
-        ESP_LOGW(TAG, "%s failed: %s, HTTP %d", method, esp_err_to_name(e), code);
+    char perr[96] = "";
+    size_t rlen = 0;
+    int code;
+    if (px && px->mode != TG_PROXY_OFF) {
+        code = tg_https_request(px, ifr, path, true, json, 30000,
+                                rbuf, sizeof(rbuf), &rlen, perr, sizeof(perr));
+    } else {
+        code = tg_direct_https_request(ifr, path, true, json, 30000,
+                                       rbuf, sizeof(rbuf), &rlen,
+                                       perr, sizeof(perr));
+    }
+    if (code != 200) {
+        ESP_LOGW(TAG, "%s failed: HTTP %d %s", method, code, perr);
         return false;
     }
     return true;
@@ -400,6 +344,8 @@ void tg_remote_poll(const notify_cfg_t *c)
         s_online = false;
         s_checked = false;
         s_next_ms = 0;
+        s_last_ok_ms = 0;
+        s_last_http = 0;
     }
     if (!c->tg_rx || !c->tg_token[0] || !c->tg_chat[0]) {
         s_online = false;
@@ -427,16 +373,20 @@ void tg_remote_poll(const notify_cfg_t *c)
     }
 
     int code = 0;
+    s_last_poll_ms = now;
+    s_last_http = 0;
     if (s_skip) {
         /* offset=-1 отдаёт только последнее обновление: запоминаем его id и
          * начинаем со следующего, ничего не выполняя (накопившиеся команды не исполняются). */
         s_checked = true;
         if (!tg_get_updates(c->tg_token, -1, 0, &code, ifr_p, px)) {
+            s_last_http = code;
             s_online = false;
             tg_log_err_throttled("getUpdates(skip) failed", code);
             s_next_ms = esp_timer_get_time() / 1000LL + 3000;
             return;
         }
+        s_last_http = code;
         cJSON *root = cJSON_Parse(s_rxbuf);
         if (!root) {
             s_online = false;
@@ -464,17 +414,20 @@ void tg_remote_poll(const notify_cfg_t *c)
         cJSON_Delete(root);
         s_skip = false;
         s_online = true;
+        s_last_ok_ms = esp_timer_get_time() / 1000LL;
         s_next_ms = esp_timer_get_time() / 1000LL + 300;
         return;
     }
 
     s_checked = true;
     if (!tg_get_updates(c->tg_token, s_offset, 0, &code, ifr_p, px)) {
+        s_last_http = code;
         s_online = false;
         tg_log_err_throttled("getUpdates failed", code);
         s_next_ms = esp_timer_get_time() / 1000LL + 3000;
         return;
     }
+    s_last_http = code;
     cJSON *root = cJSON_Parse(s_rxbuf);
     if (!root) {
         s_online = false;
@@ -490,6 +443,7 @@ void tg_remote_poll(const notify_cfg_t *c)
         return;
     }
     s_online = true;
+    s_last_ok_ms = esp_timer_get_time() / 1000LL;
     cJSON *res = cJSON_GetObjectItem(root, "result");
     if (cJSON_IsArray(res)) {
         cJSON *u;

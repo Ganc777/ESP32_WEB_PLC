@@ -55,6 +55,17 @@ int tg_https_request(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
                      int timeout_ms, char *resp, size_t resp_cap, size_t *resp_len,
                      char *err, size_t err_cap);
 
+/* То же напрямую к api.telegram.org по TLS, без прокси. Используется, когда
+ * прокси не применяется к текущему каналу (например, настроен только GPRS). */
+int tg_direct_https_request(const struct ifreq *ifr, const char *path,
+                            bool post, const char *body, int timeout_ms,
+                            char *resp, size_t resp_cap, size_t *resp_len,
+                            char *err, size_t err_cap);
+
+/* Этап последнего HTTPS-запроса (1 TCP, 2 TLS прокси, 3 прокси, 4 TLS
+ * Telegram, 5 отправка HTTP, 6 чтение ответа) и его возраст в мс. */
+uint8_t tg_proxy_last_stage(uint32_t *age_ms);
+
 /* Проверка выбранного прокси: TCP -> (TLS до прокси) -> CONNECT ->
  * TLS до api.telegram.org. Без отправки HTTP-запроса. */
 bool tg_proxy_probe(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
