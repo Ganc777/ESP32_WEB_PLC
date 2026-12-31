@@ -549,7 +549,7 @@ function logicParams(b) {
     }
     case LG.SMS_IN: return [
       { k: 's1', label: 'Номер (пусто=любой)', kind: 'phone', allowEmpty: true, tip: 'от какого номера SMS' },
-      { k: 's2', label: 'Текст (пусто=любой)', kind: 'text', tip: 'совпадение по тексту' }
+      { k: 's2', label: 'Текст (пусто=любой)', kind: 'text', tip: 'совпадение по тексту без учёта регистра (вхождение подстроки; «Тест» = «ТЕСТ»)' }
     ];
     case LG.SMS_OUT: return [
       { k: 's1', label: 'Номер', kind: 'phone', allowEmpty: true, tip: 'номер получателя (пусто — SMS не отправится)' },

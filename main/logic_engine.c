@@ -3347,6 +3347,11 @@ void logic_sms_incoming(const char *from, const char *text)
     if (!text) {
         text = "";
     }
+    /* Фильтр текста — как у пультов TG/EML: без учёта регистра (UTF‑8
+     * кириллица и ASCII), с обрезкой пробелов по краям. Раньше strstr()
+     * требовал точного регистра: «Тест» не совпадал с настроенным «ТЕСТ». */
+    char low[96];
+    tg_text_normalize(text, low, sizeof(low));
     const int64_t now_ms = esp_timer_get_time() / 1000LL;
     lock();
     for (int i = 0; i < s_nb; i++) {
@@ -3357,7 +3362,9 @@ void logic_sms_incoming(const char *from, const char *text)
         const char *needle_txt = s_b[i].blk.str2;   /* фильтр текста */
         const bool num_ok = needle_num[0] == '\0' ||
             strstr(from, needle_num) || strstr(needle_num, from);
-        const bool txt_ok = needle_txt[0] == '\0' || strstr(text, needle_txt);
+        char own[96];
+        tg_text_normalize(needle_txt, own, sizeof(own));
+        const bool txt_ok = own[0] == '\0' || strstr(low, own);
         if (num_ok && txt_ok) {
             s_b[i].rem_until_ms = now_ms + 500;
         }

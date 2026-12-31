@@ -1375,7 +1375,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.72</span>
+      <span class="pill ok">версия 3.4.73</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6810,7 +6810,7 @@ function logicParams(b) {
     }
     case LG.SMS_IN: return [
       { k: 's1', label: 'Номер (пусто=любой)', kind: 'phone', allowEmpty: true, tip: 'от какого номера SMS' },
-      { k: 's2', label: 'Текст (пусто=любой)', kind: 'text', tip: 'совпадение по тексту' }
+      { k: 's2', label: 'Текст (пусто=любой)', kind: 'text', tip: 'совпадение по тексту без учёта регистра (вхождение подстроки; «Тест» = «ТЕСТ»)' }
     ];
     case LG.SMS_OUT: return [
       { k: 's1', label: 'Номер', kind: 'phone', allowEmpty: true, tip: 'номер получателя (пусто — SMS не отправится)' },
