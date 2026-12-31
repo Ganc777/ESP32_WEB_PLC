@@ -38,6 +38,14 @@
   --shadow: 0 1px 2px rgba(20, 35, 60, .06), 0 6px 18px rgba(20, 35, 60, .05);
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  /* Палитра Индикатора: тёмные насыщенные цвета для белого экрана (контраст ≥5:1). */
+  --ind-screen-bg: #ffffff;
+  --ind-screen-border: #b9c3cf;
+  --ind-screen-glow: none;
+  --ind-0: #1565c0; --ind-1: #c62828; --ind-2: #b45309; --ind-3: #806000;
+  --ind-4: #2e7d32; --ind-5: #00796b; --ind-6: #6a1b9a; --ind-7: #4b5563;
+  --cmt-bg-0: var(--surface); --cmt-bg-1: #e8ebef; --cmt-bg-2: #fff3c4;
+  --cmt-bg-3: #dcf5e3; --cmt-bg-4: #dcecff; --cmt-bg-5: #ffe2e8;
 }
 
 /* Явная тёмная тема (выбрана в интерфейсе). */
@@ -62,6 +70,14 @@
   --rose: #ef7fa8;
   --rose-soft: #2f1722;
   --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
+  /* Палитра Индикатора: светлые цвета для тёмного экрана (контраст ≥6.6:1). */
+  --ind-screen-bg: #0b1420;
+  --ind-screen-border: #33465e;
+  --ind-screen-glow: 0 0 7px var(--ind-color, currentColor);
+  --ind-0: #74c0fc; --ind-1: #ff6b6b; --ind-2: #ffa94d; --ind-3: #ffd43b;
+  --ind-4: #69db7c; --ind-5: #3bc9db; --ind-6: #b197fc; --ind-7: #adb5bd;
+  --cmt-bg-0: #171d26; --cmt-bg-1: #2b3440; --cmt-bg-2: #4a3d16;
+  --cmt-bg-3: #1c3d2b; --cmt-bg-4: #1b334d; --cmt-bg-5: #4a2030;
 }
 
 /* Следовать системе: тёмная — только если ОС предпочитает её и явная тема не выбрана. */
@@ -87,6 +103,13 @@
     --rose: #ef7fa8;
     --rose-soft: #2f1722;
     --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
+    --ind-screen-bg: #0b1420;
+    --ind-screen-border: #33465e;
+    --ind-screen-glow: 0 0 7px var(--ind-color, currentColor);
+    --ind-0: #74c0fc; --ind-1: #ff6b6b; --ind-2: #ffa94d; --ind-3: #ffd43b;
+    --ind-4: #69db7c; --ind-5: #3bc9db; --ind-6: #b197fc; --ind-7: #adb5bd;
+    --cmt-bg-0: #171d26; --cmt-bg-1: #2b3440; --cmt-bg-2: #4a3d16;
+    --cmt-bg-3: #1c3d2b; --cmt-bg-4: #1b334d; --cmt-bg-5: #4a2030;
   }
 }
 
@@ -851,17 +874,17 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 
 /* Блок «Индикатор»: крупное табло по ширине обычного блока и одно поле формата. */
 .ind-display {
-  margin: 4px 8px 0; padding: 4px 7px 3px; border: 1px solid #26364d; border-radius: 7px;
-  background: #0b1420; overflow: hidden; text-align: center;
+  margin: 4px 8px 0; padding: 4px 7px 3px; border: 1px solid var(--ind-screen-border); border-radius: 7px;
+  background: var(--ind-screen-bg); overflow: hidden; text-align: center;
   display: flex; align-items: baseline; justify-content: center; gap: 5px;
 }
 .ind-val {
   display: block; font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
   font-size: 32px; font-weight: 700; line-height: 1.12; letter-spacing: 2px;
-  color: var(--ind-color, #62c8ff); text-shadow: 0 0 7px var(--ind-color, #62c8ff);
+  color: var(--ind-color, var(--ind-0)); text-shadow: var(--ind-screen-glow, none);
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.ind-unit { font-size: 13px; font-weight: 600; color: var(--ind-color, #62c8ff); white-space: nowrap; }
+.ind-unit { font-size: 13px; font-weight: 600; color: var(--ind-color, var(--ind-0)); white-space: nowrap; }
 .ind-unit:empty { display: none; }
 .ind-fmt { display: flex; flex: 1 1 auto; min-width: 0; }
 .lg-block .ind-fmt { width: 100%; flex: 0 0 auto; }
@@ -869,6 +892,46 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .ind-fmt { gap: 3px; }
 .ind-fmt select { flex: 1 1 0; width: 0; min-width: 0; padding: 3px 3px; font-size: 11px; }
 .ind-fmt select:first-child { flex: 1.35 1 0; }
+/* Текстовый комментарий на холсте: всегда поверх блоков и связей; размер
+ * задаётся перетаскиванием ручки в правом нижнем углу. */
+.lg-block.cmt {
+  z-index: 100; display: flex; flex-direction: column; overflow: hidden;
+  padding: 0; cursor: default; border-radius: 9px; box-shadow: 0 3px 12px rgba(0,0,0,.16);
+}
+.lg-block.cmt.sel { box-shadow: 0 0 0 2px var(--accent), 0 3px 12px rgba(0,0,0,.18); }
+.cmt-head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 5px; height: 21px;
+  padding: 0 3px 0 8px; cursor: grab; user-select: none; color: var(--text-3);
+  border-bottom: 1px solid rgba(127, 138, 154, .28);
+}
+.cmt-head:active { cursor: grabbing; }
+.cmt-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: 10px; letter-spacing: .2px; opacity: .82; }
+.cmt-head .del { flex: 0 0 auto; padding: 1px 4px; cursor: pointer; color: var(--text-3);
+  font-size: 12px; line-height: 1; border-radius: 4px; }
+.cmt-head .del:hover { color: #e5484d; background: rgba(229, 72, 77, .12); }
+.cmt-text {
+  flex: 1 1 auto; width: 100%; min-height: 0; margin: 0; padding: 5px 9px 7px;
+  border: 0; outline: 0; resize: none; display: block; overflow: auto;
+  background: transparent; color: inherit; font: inherit; line-height: 1.35;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  -webkit-user-select: text; cursor: text;
+}
+.cmt-text:focus { outline: none; }
+.cmt-resize {
+  position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
+  cursor: nwse-resize; touch-action: none; z-index: 3;
+}
+.cmt-resize::after {
+  content: ''; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px;
+  border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); opacity: .55;
+}
+.cmt-botedit {
+  width: 100%; min-height: 78px; resize: vertical; box-sizing: border-box;
+  margin: 0; padding: 7px 8px; border: 1px solid var(--line-strong); border-radius: 7px;
+  background: var(--surface); color: var(--text); font: inherit; line-height: 1.35;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
 /* Карточка резервного копирования: чекбоксы одним столбиком. */
 .bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
@@ -1312,7 +1375,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.69</span>
+      <span class="pill ok">версия 3.4.70</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6159,15 +6222,15 @@ var LG = {
   DELAY: 9, SR: 10, COUNTER: 11, GENERATOR: 12, SEQUENCER: 13, REMOTE: 14,
   SMS_IN: 15, SMS_OUT: 16, CALL_IN: 17, CALL_OUT: 18,
   ADC_IN: 19, COMP: 20, ANALOG_OUT: 21, DAC8: 22, ANALOG_CONST: 23, ANALOG_RAW: 24,
-  ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40, REMOTE_EM: 41, INDICATOR: 42, THERMO: 43
+  ANALOG_MATH: 25, CONST_DEC: 26, PID: 27, CALENDAR: 28, DELAY_TIMER: 29, EVENT: 30, GRAPH: 31, SCOPE: 32, PID_A: 33, LPF: 34, ANALYZER: 35, TG_OUT: 36, EML_OUT: 37, SWITCH: 38, SWITCH_D: 39, REMOTE_TG: 40, REMOTE_EM: 41, INDICATOR: 42, THERMO: 43, COMMENT: 44
 };
 var LG_NAMES = ['Дискр. вход', 'Дискр. выход', 'Значение бинарное', 'И', 'ИЛИ', 'НЕ', 'ИСКЛ-ИЛИ',
   'И-НЕ', 'ИЛИ-НЕ', 'Задержка', 'Защёлка', 'Счётчик', 'Генератор', 'Бегущий огонь',
   'Пульт BT', 'Пульт SMS', 'Текст в SMS', 'Вызов вх.', 'Вызов исх.', 'Аналог. вход',
   'Компаратор', 'Дискр. в ЦАП 2 Бит', 'Дискр. в ЦАП 8 Бит', 'Значение аналоговое', 'Аналог. выход',
-  'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML', 'Индикатор', 'Термометр DS1820'];
-var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 3, 3, 2, 3, 0, 0, 2, 0];
-var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2, 0, 3];
+  'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML', 'Индикатор', 'Термометр DS1820', 'Текст комментарий'];
+var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 1, 0, 1, 0, 1, 2, 1, 1, 4, 3, 3, 2, 3, 0, 0, 2, 0, 0];
+var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2, 0, 3, 0];
 var LG_DESC = [
   'Цифровой вход: читает GPIO (подтяжка, инверсия); выход — «уровень»',
   'Цифровой выход: пишет уровень на GPIO (в т.ч. GPIO13 LED) или «Виртуальный» — сквозная передача по схеме; вход — «уровень»',
@@ -6212,7 +6275,8 @@ var LG_DESC = [
   'Пульт TG: как «Пульт BT», но команды приходят от Telegram-бота: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст», без учёта регистра). Выходы: 0 — сигнал пульта; 1 — связь с ботом (1 — есть, 0 — нет)',
   'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)',
   'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----. Справа список единиц: мВ, В, мА, А, %, °C — выбранная единица только показывается справа от значения и не меняет пересчёт формата. Второй вход — дискретный: при 1 перед числом выводится знак минус.',
-  'Термометр DS1820: DS18B20/DS18S20 по 1-Wire, один датчик на выбранном пине (внутренняя подтяжка включается автоматически; для длинной линии рекомендуется внешняя 4,7 кОм к 3,3 В). Выходы: 0 — аналоговый, температура в К×10 (2732 = 273,2 К = 0 °C); 1 — аналоговый, |°C|×10 (155 = 15,5 °C); 2 — дискретный, знак температуры °C (1 — отрицательная). Внутренняя подтяжка выбранного пина включается автоматически. На блоке и в панели параметров отображаются поля «Температура, K» и «Температура, °C» с десятыми; незначащие нули не выводятся.'
+  'Термометр DS1820: DS18B20/DS18S20 по 1-Wire, один датчик на выбранном пине (внутренняя подтяжка включается автоматически; для длинной линии рекомендуется внешняя 4,7 кОм к 3,3 В). Выходы: 0 — аналоговый, температура в К×10 (2732 = 273,2 К = 0 °C); 1 — аналоговый, |°C|×10 (155 = 15,5 °C); 2 — дискретный, знак температуры °C (1 — отрицательная). Внутренняя подтяжка выбранного пина включается автоматически. На блоке и в панели параметров отображаются поля «Температура, K» и «Температура, °C» с десятыми; незначащие нули не выводятся.',
+  'Текст комментарий: текстовое поле на холсте без входов и выходов; всегда сверху, переносит текст по строкам, можно перетаскивать и менять размер за угол, редактировать текст прямо на холсте; стиль — в нижней панели'
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
@@ -6232,9 +6296,11 @@ function seqEffect(v) {
 }
 
 var LG_W = 168;   /* ширина карточки блока для расчёта портов */
+var CMT_W = 240, CMT_H = 96;
+var CMT_MIN_W = 120, CMT_MAX_W = 1600, CMT_MIN_H = 48, CMT_MAX_H = 1000;
 
 var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], timer: null,
-          bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, h: [], scopeHist: {}, anlHist: {},
+          bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, cmtResize: null, h: [], scopeHist: {}, anlHist: {},
             livePending: {}, liveTimer: null, traceBusy: false };
 
 /* Сетка редактора логики. Две независимые оси:
@@ -6447,16 +6513,94 @@ var IND_FORMATS = [
 ];
 var IND_UNITS = ['мВ', 'В', 'мА', 'А', '%', '°C'];
 var IND_UNIT_OPTIONS = IND_UNITS.concat(['—']);
-/* Цвета табло Индикатора. По умолчанию — прежний синий. */
+/* Цвета табло Индикатора. CSS-переменные заданы отдельно для светлой и
+ * тёмной темы и имеют контраст ≥5:1 на белом и тёмном экранах. Индексы
+ * сохранены для совместимости со старыми схемами; «Серый» добавлен в конец. */
 var IND_COLORS = [
-  { name: 'Синий', css: '#62c8ff' },
-  { name: 'Красный', css: '#ff5252' },
-  { name: 'Оранжевый', css: '#ff9f43' },
-  { name: 'Жёлтый', css: '#ffe066' },
-  { name: 'Зелёный', css: '#4dff88' },
-  { name: 'Голубой', css: '#3ee6ff' },
-  { name: 'Фиолетовый', css: '#c084fc' }
+  { name: 'Синий', css: 'var(--ind-0)' },
+  { name: 'Красный', css: 'var(--ind-1)' },
+  { name: 'Оранжевый', css: 'var(--ind-2)' },
+  { name: 'Жёлтый', css: 'var(--ind-3)' },
+  { name: 'Зелёный', css: 'var(--ind-4)' },
+  { name: 'Бирюзовый', css: 'var(--ind-5)' },
+  { name: 'Фиолетовый', css: 'var(--ind-6)' },
+  { name: 'Серый', css: 'var(--ind-7)' }
 ];
+var CMT_FONTS = [
+  { name: 'Как на странице', css: 'var(--sans)' },
+  { name: 'Моноширинный', css: 'var(--mono)' },
+  { name: 'С засечками', css: 'Georgia, "Times New Roman", serif' }
+];
+var CMT_BGS = [
+  { name: 'Как на странице', css: 'var(--cmt-bg-0)' },
+  { name: 'Серый', css: 'var(--cmt-bg-1)' },
+  { name: 'Жёлтый', css: 'var(--cmt-bg-2)' },
+  { name: 'Зелёный', css: 'var(--cmt-bg-3)' },
+  { name: 'Синий', css: 'var(--cmt-bg-4)' },
+  { name: 'Розовый', css: 'var(--cmt-bg-5)' }
+];
+var CMT_FGS = [
+  { name: 'Как на странице', css: 'var(--text)' },
+  { name: 'Синий', css: 'var(--ind-0)' },
+  { name: 'Красный', css: 'var(--ind-1)' },
+  { name: 'Оранжевый', css: 'var(--ind-2)' },
+  { name: 'Зелёный', css: 'var(--ind-4)' },
+  { name: 'Бирюзовый', css: 'var(--ind-5)' },
+  { name: 'Фиолетовый', css: 'var(--ind-6)' },
+  { name: 'Серый', css: 'var(--ind-7)' }
+];
+/* Текст комментария хранится в четырёх строковых полях блока (s1..s4),
+ * чтобы не менять размер NVS-структуры. 31+63+23+23 = 140 байт UTF-8. */
+var CMT_PART_CAPS = [31, 63, 23, 23];
+function commentText(b) {
+  return ((b && b.s1) || '') + ((b && b.s2) || '') + ((b && b.s3) || '') + ((b && b.s4) || '');
+}
+function commentSetText(b, text) {
+  var bytes = new TextEncoder().encode(String(text || ''));
+  var pos = 0, parts = [];
+  for (var i = 0; i < CMT_PART_CAPS.length; i++) {
+    if (pos >= bytes.length) { parts.push(''); continue; }
+    var end = Math.min(pos + CMT_PART_CAPS[i], bytes.length);
+    if (end < bytes.length) {
+      while (end > pos && (bytes[end] & 0xC0) === 0x80) end--;
+    }
+    parts.push(new TextDecoder().decode(bytes.slice(pos, end)));
+    pos = end;
+  }
+  b.s1 = parts[0] || ''; b.s2 = parts[1] || '';
+  b.s3 = parts[2] || ''; b.s4 = parts[3] || '';
+  return parts.join('');
+}
+function commentFontIndex(b) {
+  var v = Number(b && b.d); if (!(v >= 0) || v >= CMT_FONTS.length) v = 0;
+  return v;
+}
+function commentBgIndex(b) {
+  var v = (Number(b && b.e) || 0) & 0xFF; if (v >= CMT_BGS.length) v = 0;
+  return v;
+}
+function commentFgIndex(b) {
+  var v = ((Number(b && b.e) || 0) >> 8) & 0xFF; if (v >= CMT_FGS.length) v = 0;
+  return v;
+}
+function commentFont(b) { return CMT_FONTS[commentFontIndex(b)]; }
+function commentBg(b) { return CMT_BGS[commentBgIndex(b)]; }
+function commentFg(b) { return CMT_FGS[commentFgIndex(b)]; }
+function commentWidth(b) {
+  var v = Math.round(Number(b && b.a));
+  if (!isFinite(v) || v <= 0) v = CMT_W;
+  return Math.max(CMT_MIN_W, Math.min(CMT_MAX_W, v));
+}
+function commentHeight(b) {
+  var v = Math.round(Number(b && b.b));
+  if (!isFinite(v) || v <= 0) v = CMT_H;
+  return Math.max(CMT_MIN_H, Math.min(CMT_MAX_H, v));
+}
+function commentFontSize(b) {
+  var v = Number(b && b.c);
+  if (!isFinite(v) || v <= 0) v = 14;
+  return Math.max(8, Math.min(96, Math.round(v)));
+}
 function indicatorColor(b) {
   var c = Math.round(Number(b && b.b));
   if (!(c >= 0) || c >= IND_COLORS.length) c = 0;
@@ -6752,6 +6896,13 @@ function logicParams(b) {
       { k: 'live-k', label: 'Температура, K', kind: 'live-thermo-k', tip: 'текущая температура в Кельвинах с десятыми (обновляется онлайн)' },
       { k: 'live-c', label: 'Температура, °C', kind: 'live-thermo-c', tip: 'текущая температура в Цельсиях со знаком, с десятыми (обновляется онлайн)' }
     ];
+    case LG.COMMENT: return [
+      { k: 'cmtText', label: 'Текст', kind: 'commenttext', tip: 'Текст комментария на холсте. Переносится по строкам автоматически; до 140 байт UTF‑8' },
+      { k: 'c', label: 'Размер текста, px', kind: 'num', tip: 'Размер шрифта комментария, px', min: 8, max: 96, step: 1 },
+      { k: 'd', label: 'Шрифт', kind: 'cmtfont', tip: 'Шрифт текста комментария' },
+      { k: 'cmtbg', label: 'Цвет фона', kind: 'cmtbg', tip: 'Цвет фона поля комментария (подобран для светлой и тёмной темы)' },
+      { k: 'cmtfg', label: 'Цвет текста', kind: 'cmtfg', tip: 'Цвет шрифта комментария (контрастен на обеих темах)' }
+    ];
     default: return [];
   }
 }
@@ -7023,6 +7174,21 @@ function paramControl(spec, val, block, idx, panel) {
     h = '<select data-k="' + spec.k + '">';
     for (var si = 0; si < SC.length; si++) {
       h += '<option value="' + SC[si] + '"' + (Number(v) === SC[si] ? ' selected' : '') + '>' + SC[si] + '</option>';
+    }
+    h += '</select>';
+  } else if (spec.kind === 'commenttext') {
+    h = '<textarea class="cmt-text cmt-botedit" data-cmt="' + idx + '" rows="3" spellcheck="false" ' +
+        'title="' + tip + '">' + esc(v || '') + '</textarea>';
+  } else if (spec.kind === 'cmtfont' || spec.kind === 'cmtbg' || spec.kind === 'cmtfg') {
+    var cmtList = spec.kind === 'cmtfont' ? CMT_FONTS : (spec.kind === 'cmtbg' ? CMT_BGS : CMT_FGS);
+    h = '<select data-k="' + spec.k + '" title="' + tip + '">';
+    for (var cmi = 0; cmi < cmtList.length; cmi++) {
+      var cmStyle = '';
+      if (spec.kind === 'cmtbg') cmStyle = ' style="background:' + cmtList[cmi].css + ';color:var(--text)"';
+      else if (spec.kind === 'cmtfg') cmStyle = ' style="color:' + cmtList[cmi].css + ';font-weight:600"';
+      else cmStyle = ' style="font-family:' + cmtList[cmi].css + '"';
+      h += '<option value="' + cmi + '"' + cmStyle + (Number(v) === cmi ? ' selected' : '') + '>' +
+        cmtList[cmi].name + '</option>';
     }
     h += '</select>';
   }
@@ -7398,6 +7564,7 @@ function isBinBlock(type) {
 
 function blockW(type) {
   if (type === LG.SCOPE || type === LG.ANALYZER) return 280;
+  if (type === LG.COMMENT) return CMT_W;
   if (isBinBlock(type)) return 84;   /* карточки бинарной логики вдвое уже */
   return LG_W;
 }
@@ -7413,6 +7580,26 @@ function renderBlocks() {
     el.style.left = b.x + 'px';
     el.style.top = b.y + 'px';
     el.dataset.i = i;
+    if (b.type === LG.COMMENT) {
+      el.className += ' cmt';
+      el.style.width = commentWidth(b) + 'px';
+      el.style.height = commentHeight(b) + 'px';
+      el.style.background = commentBg(b).css;
+      el.style.color = commentFg(b).css;
+      el.style.fontFamily = commentFont(b).css;
+      el.style.fontSize = commentFontSize(b) + 'px';
+      el.innerHTML =
+        '<div class="cmt-head" title="Потянуть — переместить комментарий">' +
+          '<span class="cmt-title">Комментарий</span>' +
+          '<span class="del" data-del="' + i + '" title="Удалить комментарий">✕</span>' +
+        '</div>' +
+        '<textarea class="cmt-text" data-cmt="' + i + '" spellcheck="false" ' +
+          'aria-label="Текст комментария" title="Редактирование текста комментария">' +
+          esc(commentText(b)) + '</textarea>' +
+        '<span class="cmt-resize" data-cmt-resize="' + i + '" title="Потянуть, чтобы изменить размер"></span>';
+      cont.appendChild(el);
+      continue;
+    }
     var specs = logicParams(b);
     var params = '';
     if (b.type === LG.GRAPH) {
@@ -7589,8 +7776,10 @@ function growCanvas() {
   if (!world) return;
   var maxX = 0, maxY = 0;
   L.blocks.forEach(function (b) {
-    if (b.x + blockW(b.type) > maxX) maxX = b.x + blockW(b.type);
-    if (b.y + 140 > maxY) maxY = b.y + 140;
+    var bw = b.type === LG.COMMENT ? commentWidth(b) : blockW(b.type);
+    var bh = b.type === LG.COMMENT ? commentHeight(b) : 140;
+    if (b.x + bw > maxX) maxX = b.x + bw;
+    if (b.y + bh > maxY) maxY = b.y + bh;
   });
   /* Мир подгоняем под содержимое и видимую область холста: иначе при
    * содержимом меньше окна остаются лишние полосы прокрутки (в т.ч. в
@@ -7765,7 +7954,12 @@ function selectBlock(i) {
     var specs = logicParams(L.blocks[i]);
     var h = '';
     for (var s = 0; s < specs.length; s++) {
-      h += '<div class="lp">' + paramControl(specs[s], L.blocks[i][specs[s].k], L.blocks[i], i, true) + '</div>';
+      var specVal = L.blocks[i][specs[s].k];
+      if (specs[s].kind === 'commenttext') specVal = commentText(L.blocks[i]);
+      else if (specs[s].kind === 'cmtbg') specVal = commentBgIndex(L.blocks[i]);
+      else if (specs[s].kind === 'cmtfg') specVal = commentFgIndex(L.blocks[i]);
+      else if (specs[s].kind === 'cmtfont') specVal = commentFontIndex(L.blocks[i]);
+      h += '<div class="lp">' + paramControl(specs[s], specVal, L.blocks[i], i, true) + '</div>';
     }
     if (L.blocks[i].type === LG.ADC_IN) {
       var coeff = (L.blocks[i].e || 1000) / 1000;
@@ -8384,6 +8578,7 @@ function addBlock(t, px, py) {
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
   if (t === LG.THERMO) a = LG_OW_PINS[0];
   if (t === LG.INDICATOR) { a = 0; b = 0; c = 0; s1 = '####'; }   /* формат по умолчанию */
+  if (t === LG.COMMENT) { a = CMT_W; b = CMT_H; c = 14; d = 0; s1 = '12'; }
   if (t === LG.COUNTER) a = 1;                  /* по умолчанию считаем до 1 */
   if (t === LG.REMOTE || t === LG.REMOTE_TG || t === LG.REMOTE_EM) c = 50;   /* импульс, мс */
   if (t === LG.GENERATOR) { a = 100; b = 50; }   /* период 100 мс, импульс 50 мс */
@@ -8411,7 +8606,8 @@ var LG_ICONS = {
   math: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h10M16 5l-7 7 7 7M6 19h10"/></svg>',
   link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 0 1 14 0M8.5 15.5a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-  sensor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0Z"/><path d="M12 8v8"/></svg>'
+  sensor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0Z"/><path d="M12 8v8"/></svg>',
+  comment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg>'
 };
 
 var LG_PALETTE = [
@@ -8434,6 +8630,9 @@ var LG_PALETTE = [
   ] },
   { g: 'Приложения и датчики', ic: LG_ICONS.sensor, types: [
     LG.THERMO
+  ] },
+  { g: 'Оформление', ic: LG_ICONS.comment, types: [
+    LG.COMMENT
   ] }
 ];
 
@@ -8838,8 +9037,13 @@ function bindLogicUI() {
           addBlock(t, cx, cy);
           var idx = L.blocks.length - 1;
           L.drag = { i: idx, ox: blockW(t) / 2, oy: 40, moved: true };
-          L.blocks[idx].x = Math.max(0, gridSnapX(cx - blockW(t) / 2));
-          L.blocks[idx].y = Math.max(0, gridSnapY(cy - 40));
+          if (t === LG.COMMENT) {
+            L.blocks[idx].x = Math.max(0, Math.round(cx - blockW(t) / 2));
+            L.blocks[idx].y = Math.max(0, Math.round(cy - 40));
+          } else {
+            L.blocks[idx].x = Math.max(0, gridSnapX(cx - blockW(t) / 2));
+            L.blocks[idx].y = Math.max(0, gridSnapY(cy - 40));
+          }
         }
       }
     });
@@ -8850,6 +9054,20 @@ function bindLogicUI() {
       addBlock(pd.type);   /* обычный клик без входа на холст: по центру */
     });
     canvas.addEventListener('pointerdown', function (e) {
+      var crz = e.target.closest('.cmt-resize');
+      if (crz) {
+        if (logicLocked()) return;
+        var crb = crz.closest('.lg-block');
+        if (!crb) return;
+        var cri = Number(crb.dataset.i);
+        if (!(cri >= 0 && cri < L.blocks.length)) return;
+        var crblock = L.blocks[cri];
+        L.cmtResize = { i: cri, x: e.clientX, y: e.clientY,
+                        w: commentWidth(crblock), h: commentHeight(crblock), moved: false };
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       var port = e.target.closest('.lg-port');
       if (port) {
         if (logicLocked()) return;
@@ -8868,7 +9086,7 @@ function bindLogicUI() {
         if (L.selected >= 0) selectBlock(-1);
         return;
       }
-      if (e.target.closest('.del') || e.target.closest('.lg-name') ||
+      if (e.target.closest('.del') || e.target.closest('.lg-name') || e.target.closest('textarea') ||
           e.target.closest('select') || e.target.closest('input') || e.target.closest('label')) return;
       var bi = Number(block.dataset.i);
       /* Двигать блоки можно и на запущенной программе: позиция сохраняется
@@ -8879,21 +9097,44 @@ function bindLogicUI() {
     });
 
     document.addEventListener('pointermove', function (e) {
-      if (L.connect && L.connect.drag) {
+      if (L.cmtResize) {
+        var crr = L.cmtResize;
+        var cnw = Math.max(CMT_MIN_W, Math.min(CMT_MAX_W, Math.round(crr.w + e.clientX - crr.x)));
+        var cnh = Math.max(CMT_MIN_H, Math.min(CMT_MAX_H, Math.round(crr.h + e.clientY - crr.y)));
+        var crc = L.blocks[crr.i];
+        crc.a = cnw; crc.b = cnh;
+        var crel = canvas.querySelector('.lg-block[data-i="' + crr.i + '"]');
+        if (crel) { crel.style.width = cnw + 'px'; crel.style.height = cnh + 'px'; }
+        crr.moved = true;
+      } else if (L.connect && L.connect.drag) {
         var p = canvasPos(e);
         L.connect.mx = p.x; L.connect.my = p.y;
         renderWires();
       } else if (L.drag) {
         var q = canvasPos(e);
-        L.blocks[L.drag.i].x = Math.max(0, gridSnapX(q.x - L.drag.ox));
-        L.blocks[L.drag.i].y = Math.max(0, gridSnapY(q.y - L.drag.oy));
+        var dblk = L.blocks[L.drag.i];
+        if (dblk.type === LG.COMMENT) {
+          /* комментарий ставится в любую точку без привязки к сетке */
+          dblk.x = Math.max(0, Math.round(q.x - L.drag.ox));
+          dblk.y = Math.max(0, Math.round(q.y - L.drag.oy));
+        } else {
+          dblk.x = Math.max(0, gridSnapX(q.x - L.drag.ox));
+          dblk.y = Math.max(0, gridSnapY(q.y - L.drag.oy));
+        }
         L.drag.moved = true;
         renderCanvas();
       }
     });
 
     document.addEventListener('pointerup', function (e) {
-      if (L.connect && L.connect.drag) {
+      if (L.cmtResize) {
+        var crp = L.cmtResize;
+        L.cmtResize = null;
+        if (crp.moved) {
+          if (L.running) queueLive(crp.i); else L.dirty = true;
+        }
+        growCanvas();
+      } else if (L.connect && L.connect.drag) {
         var port = e.target.closest('.lg-port.in');
         if (port) addWireConn(L.connect.from, L.connect.fromPort, Number(port.dataset.in), Number(port.dataset.ip));
         L.connect = null;
@@ -8942,6 +9183,14 @@ function bindLogicUI() {
     }
     else if (k === 'cl') L.blocks[idx].c = (L.blocks[idx].c & ~1) | Number(t.value);
     else if (k === 's1' || k === 's2' || k === 's3' || k === 's4') L.blocks[idx][k] = t.value;
+    else if (k === 'cmtbg') {
+      var cbe = Number(L.blocks[idx].e) || 0;
+      L.blocks[idx].e = (cbe & ~0xFF) | (Number(t.value) & 0xFF);
+    }
+    else if (k === 'cmtfg') {
+      var cfe = Number(L.blocks[idx].e) || 0;
+      L.blocks[idx].e = (cfe & ~0xFF00) | ((Number(t.value) & 0xFF) << 8);
+    }
     else if (t.dataset && t.dataset.dowbit !== undefined) {
       var bit = Number(t.dataset.dowbit);
       var cur = L.blocks[idx].b || 0;
@@ -8998,6 +9247,19 @@ function bindLogicUI() {
 
   document.addEventListener('input', function (e) {
     var t = e.target;
+    if (t.classList && t.classList.contains('cmt-text')) {
+      var cbi = Number(t.dataset.cmt);
+      if (!(cbi >= 0 && cbi < L.blocks.length)) return;
+      if (!t.dataset.lgHist) { pushHistory(); t.dataset.lgHist = '1'; }
+      var cbody = commentSetText(L.blocks[cbi], t.value);
+      if (cbody !== t.value) t.value = cbody;
+      var cfields = document.querySelectorAll('.cmt-text[data-cmt="' + cbi + '"]');
+      for (var cf = 0; cf < cfields.length; cf++) {
+        if (cfields[cf] !== t) cfields[cf].value = cbody;
+      }
+      if (L.running) queueLive(cbi); else L.dirty = true;
+      return;
+    }
     if (t.classList && (t.classList.contains('gp-x') || t.classList.contains('gp-y'))) {
       if (!numberInputValid(t)) {
         t.classList.add('invalid');
@@ -9075,6 +9337,17 @@ function bindLogicUI() {
 
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.classList && t.classList.contains('cmt-text')) {
+      var cci = Number(t.dataset.cmt);
+      if (!(cci >= 0 && cci < L.blocks.length)) return;
+      if (!t.dataset.lgHist) pushHistory();
+      delete t.dataset.lgHist;
+      commentSetText(L.blocks[cci], t.value);
+      if (L.running) queueLive(cci); else L.dirty = true;
+      renderCanvas();
+      selectBlock(L.selected);
+      return;
+    }
     if (t.hasAttribute && t.hasAttribute('data-anl-freeze')) {
       var bf = Number(t.dataset.bi);
       if (bf >= 0 && bf < L.blocks.length) {

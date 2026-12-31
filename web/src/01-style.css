@@ -28,6 +28,14 @@
   --shadow: 0 1px 2px rgba(20, 35, 60, .06), 0 6px 18px rgba(20, 35, 60, .05);
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  /* Палитра Индикатора: тёмные насыщенные цвета для белого экрана (контраст ≥5:1). */
+  --ind-screen-bg: #ffffff;
+  --ind-screen-border: #b9c3cf;
+  --ind-screen-glow: none;
+  --ind-0: #1565c0; --ind-1: #c62828; --ind-2: #b45309; --ind-3: #806000;
+  --ind-4: #2e7d32; --ind-5: #00796b; --ind-6: #6a1b9a; --ind-7: #4b5563;
+  --cmt-bg-0: var(--surface); --cmt-bg-1: #e8ebef; --cmt-bg-2: #fff3c4;
+  --cmt-bg-3: #dcf5e3; --cmt-bg-4: #dcecff; --cmt-bg-5: #ffe2e8;
 }
 
 /* Явная тёмная тема (выбрана в интерфейсе). */
@@ -52,6 +60,14 @@
   --rose: #ef7fa8;
   --rose-soft: #2f1722;
   --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
+  /* Палитра Индикатора: светлые цвета для тёмного экрана (контраст ≥6.6:1). */
+  --ind-screen-bg: #0b1420;
+  --ind-screen-border: #33465e;
+  --ind-screen-glow: 0 0 7px var(--ind-color, currentColor);
+  --ind-0: #74c0fc; --ind-1: #ff6b6b; --ind-2: #ffa94d; --ind-3: #ffd43b;
+  --ind-4: #69db7c; --ind-5: #3bc9db; --ind-6: #b197fc; --ind-7: #adb5bd;
+  --cmt-bg-0: #171d26; --cmt-bg-1: #2b3440; --cmt-bg-2: #4a3d16;
+  --cmt-bg-3: #1c3d2b; --cmt-bg-4: #1b334d; --cmt-bg-5: #4a2030;
 }
 
 /* Следовать системе: тёмная — только если ОС предпочитает её и явная тема не выбрана. */
@@ -77,6 +93,13 @@
     --rose: #ef7fa8;
     --rose-soft: #2f1722;
     --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .35);
+    --ind-screen-bg: #0b1420;
+    --ind-screen-border: #33465e;
+    --ind-screen-glow: 0 0 7px var(--ind-color, currentColor);
+    --ind-0: #74c0fc; --ind-1: #ff6b6b; --ind-2: #ffa94d; --ind-3: #ffd43b;
+    --ind-4: #69db7c; --ind-5: #3bc9db; --ind-6: #b197fc; --ind-7: #adb5bd;
+    --cmt-bg-0: #171d26; --cmt-bg-1: #2b3440; --cmt-bg-2: #4a3d16;
+    --cmt-bg-3: #1c3d2b; --cmt-bg-4: #1b334d; --cmt-bg-5: #4a2030;
   }
 }
 
@@ -841,17 +864,17 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 
 /* Блок «Индикатор»: крупное табло по ширине обычного блока и одно поле формата. */
 .ind-display {
-  margin: 4px 8px 0; padding: 4px 7px 3px; border: 1px solid #26364d; border-radius: 7px;
-  background: #0b1420; overflow: hidden; text-align: center;
+  margin: 4px 8px 0; padding: 4px 7px 3px; border: 1px solid var(--ind-screen-border); border-radius: 7px;
+  background: var(--ind-screen-bg); overflow: hidden; text-align: center;
   display: flex; align-items: baseline; justify-content: center; gap: 5px;
 }
 .ind-val {
   display: block; font-family: ui-monospace, SFMono-Regular, Consolas, 'Courier New', monospace;
   font-size: 32px; font-weight: 700; line-height: 1.12; letter-spacing: 2px;
-  color: var(--ind-color, #62c8ff); text-shadow: 0 0 7px var(--ind-color, #62c8ff);
+  color: var(--ind-color, var(--ind-0)); text-shadow: var(--ind-screen-glow, none);
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.ind-unit { font-size: 13px; font-weight: 600; color: var(--ind-color, #62c8ff); white-space: nowrap; }
+.ind-unit { font-size: 13px; font-weight: 600; color: var(--ind-color, var(--ind-0)); white-space: nowrap; }
 .ind-unit:empty { display: none; }
 .ind-fmt { display: flex; flex: 1 1 auto; min-width: 0; }
 .lg-block .ind-fmt { width: 100%; flex: 0 0 auto; }
@@ -859,6 +882,46 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .ind-fmt { gap: 3px; }
 .ind-fmt select { flex: 1 1 0; width: 0; min-width: 0; padding: 3px 3px; font-size: 11px; }
 .ind-fmt select:first-child { flex: 1.35 1 0; }
+/* Текстовый комментарий на холсте: всегда поверх блоков и связей; размер
+ * задаётся перетаскиванием ручки в правом нижнем углу. */
+.lg-block.cmt {
+  z-index: 100; display: flex; flex-direction: column; overflow: hidden;
+  padding: 0; cursor: default; border-radius: 9px; box-shadow: 0 3px 12px rgba(0,0,0,.16);
+}
+.lg-block.cmt.sel { box-shadow: 0 0 0 2px var(--accent), 0 3px 12px rgba(0,0,0,.18); }
+.cmt-head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 5px; height: 21px;
+  padding: 0 3px 0 8px; cursor: grab; user-select: none; color: var(--text-3);
+  border-bottom: 1px solid rgba(127, 138, 154, .28);
+}
+.cmt-head:active { cursor: grabbing; }
+.cmt-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: 10px; letter-spacing: .2px; opacity: .82; }
+.cmt-head .del { flex: 0 0 auto; padding: 1px 4px; cursor: pointer; color: var(--text-3);
+  font-size: 12px; line-height: 1; border-radius: 4px; }
+.cmt-head .del:hover { color: #e5484d; background: rgba(229, 72, 77, .12); }
+.cmt-text {
+  flex: 1 1 auto; width: 100%; min-height: 0; margin: 0; padding: 5px 9px 7px;
+  border: 0; outline: 0; resize: none; display: block; overflow: auto;
+  background: transparent; color: inherit; font: inherit; line-height: 1.35;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  -webkit-user-select: text; cursor: text;
+}
+.cmt-text:focus { outline: none; }
+.cmt-resize {
+  position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
+  cursor: nwse-resize; touch-action: none; z-index: 3;
+}
+.cmt-resize::after {
+  content: ''; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px;
+  border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); opacity: .55;
+}
+.cmt-botedit {
+  width: 100%; min-height: 78px; resize: vertical; box-sizing: border-box;
+  margin: 0; padding: 7px 8px; border: 1px solid var(--line-strong); border-radius: 7px;
+  background: var(--surface); color: var(--text); font: inherit; line-height: 1.35;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
 /* Карточка резервного копирования: чекбоксы одним столбиком. */
 .bk-list { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .bk-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }

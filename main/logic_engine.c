@@ -479,6 +479,9 @@ int logic_block_outputs(uint8_t type)
     if (type == LG_INDICATOR) {
         return 0;
     }
+    if (type == LG_COMMENT) {
+        return 0;   /* комментарий только отображается на холсте */
+    }
     if (type == LG_THERMO) {
         return 3;
     }
