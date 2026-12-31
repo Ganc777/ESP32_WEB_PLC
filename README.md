@@ -243,6 +243,9 @@ Live‑правка параметра/позиции пишет только и
 > как устроены защита от зависаний, безопасность, журналы и диагностика —
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+> **Справочник по логическим блокам:** назначение, входы, выходы, параметры и
+> ограничения всех 44 блоков — [docs/LOGIC_BLOCKS.md](docs/LOGIC_BLOCKS.md).
+
 > **Устойчивость Wi-Fi:** станция работает на 20 МГц (HT20), при сосуществовании с BLE приоритет отдан Wi‑Fi. Пока не хватает bonded-пультов, работает автоматический **пассивный** фоновый BLE-скан (без `SCAN_REQ/SCAN_RSP`); при всех подключённых пультах он выключается. Явный поиск/сопряжение — активный скан. Host-буферы NimBLE перенесены в PSRAM, контроллер BT и NimBLE — на ядро 1, Wi‑Fi — на ядро 0 (рекомендация Espressif). Сокетные ожидания HTTPD ограничены (`send` 1 с, `recv` 2 с), чтобы один застрявший клиент не задерживал дашборд. Диагностика и замеры — [docs/WIFI_STABILITY.md](docs/WIFI_STABILITY.md).
 
 ### Блоки
@@ -902,8 +905,8 @@ web/src/               # исходники дашборда: 01-style.css, 02-s
 tools/                 # build-web.ps1, build-docs.ps1, mock-server.js, cdp-check.js
 docs/                  # SPEC.md, API-MODEM.md, PINOUT.md, CMUX_TEST.md, TIMING_RULE.md,
                        # UI_REFRESH_RULE.md, ENGINE_LIMITS_AUDIT.md, WIFI_STABILITY.md,
-                       # COUNTER_RULE.md, ARCHITECTURE.md, DIAG_2026-12-30.md,
-                       # datasheets/, index.html, схемы
+                       # COUNTER_RULE.md, ARCHITECTURE.md, LOGIC_BLOCKS.md,
+                       # DIAG_2026-12-30.md, datasheets/, index.html, схемы
 ```
 
 ## 📚 Библиотеки и компоненты
