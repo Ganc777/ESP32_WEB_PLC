@@ -103,6 +103,12 @@ CONFIG_MBEDTLS_SSL_VARIABLE_BUFFER_LENGTH=y
 
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
+# Аппаратный MPI/RSA-ускоритель ESP32 зависал при одновременных TLS-сессиях
+# Telegram/IMAP: task_wdt, оба стека в calculate_rinv/mbedtls_mpi_sub_abs
+# (IDFGH-7102 / espressif/esp-idf#8710). Программный bignum медленнее,
+# но не блокирует оба ядра и HTTPD.
+CONFIG_MBEDTLS_HARDWARE_MPI=n
+
 # Запас на длительные операции с flash (полное сохранение схемы в NVS на 38+ блоков):
 # штатные 800 мс оказались малы — срабатывал INT_WDT посреди save_cfg.
 CONFIG_ESP_INT_WDT_TIMEOUT_MS=2000
