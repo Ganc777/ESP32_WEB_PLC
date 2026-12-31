@@ -139,6 +139,13 @@ function bindUI() {
 
 function boot() {
   bindUI();
+  if (typeof journalLoadPending === 'function') {
+    journalLoadPending();
+    flushJournalQueue();
+  }
+  window.addEventListener('online', function () {
+    if (typeof flushJournalQueue === 'function') flushJournalQueue();
+  });
   if (typeof bindBackup === 'function') bindBackup();
   initModalDrag();
   var hash = (location.hash || '').replace('#', '');

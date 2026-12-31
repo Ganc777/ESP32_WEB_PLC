@@ -24,7 +24,10 @@ var S = {
   proxyCfg: null,
   proxyStatus: null,
   view: 'system',
-  dialog: { mode: 'add', addr: '', name: '' }
+  dialog: { mode: 'add', addr: '', name: '' },
+  journalQueue: [],
+  journalBusy: false,
+  journalTimer: null
 };
 
 var $ = function (id) { return document.getElementById(id); };
@@ -133,12 +136,56 @@ function journalToast(title, message, kind) {
   try {
     if (typeof fetch !== 'function') return;
     var k = (kind === 'bad' || kind === 'error') ? 'bad' : (kind === 'warn' ? 'warn' : 'ok');
-    fetch('/api/events/add', {
-      method: 'POST', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({ kind: k, title: title || '', message: message || '' })
-    }).catch(function () {});
+    S.journalQueue = S.journalQueue || [];
+    S.journalQueue.push({ kind: k, title: title || '', message: message || '' });
+    if (S.journalQueue.length > 200) S.journalQueue.splice(0, S.journalQueue.length - 200);
+    journalPersistQueue();
+    flushJournalQueue();
   } catch (e) {}
+}
+
+var JOURNAL_PENDING_KEY = 'tcalldash-journal-pending';
+function journalPersistQueue() {
+  try {
+    if (S.journalQueue && S.journalQueue.length) {
+      localStorage.setItem(JOURNAL_PENDING_KEY, JSON.stringify(S.journalQueue));
+    } else {
+      localStorage.removeItem(JOURNAL_PENDING_KEY);
+    }
+  } catch (e) {}
+}
+function journalLoadPending() {
+  try {
+    var q = JSON.parse(localStorage.getItem(JOURNAL_PENDING_KEY) || '[]');
+    if (Array.isArray(q) && q.length) {
+      S.journalQueue = q.concat(S.journalQueue || []);
+    }
+  } catch (e) {}
+}
+function flushJournalQueue() {
+  if (S.journalBusy || !S.journalQueue || !S.journalQueue.length) return;
+  if (typeof fetch !== 'function') return;
+  S.journalBusy = true;
+  var item = S.journalQueue[0];
+  fetch('/api/events/add', {
+    method: 'POST', cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify(item)
+  }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    S.journalQueue.shift();
+    S.journalBusy = false;
+    journalPersistQueue();
+    if (S.journalQueue.length) flushJournalQueue();
+  }).catch(function () {
+    S.journalBusy = false;
+    if (!S.journalTimer) {
+      S.journalTimer = setTimeout(function () {
+        S.journalTimer = null;
+        flushJournalQueue();
+      }, 2000);
+    }
+  });
 }
 
 function toast(title, message, kind, noJournal) {

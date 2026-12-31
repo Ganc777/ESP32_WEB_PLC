@@ -1,14 +1,16 @@
-# 4 MB: two OTA slots 1.8125 MB each + coredump 64 KB + spiffs 192 KB
+# 4 MB: two OTA slots 1.8125 MB each + coredump 64 KB + spiffs 64 KB
 # v3.0.0 (CMUX+PPPoS): PPP support grows the app beyond the old 1.5 MB slots.
 # (The standard LilyGO T-Call V1.4 ships with a 4 MB ESP32-WROVER-B. If your
 # board has 8/16 MB flash, take boards\esp32-wrover-b\partitions.csv instead
 # and switch CONFIG_ESPTOOLPY_FLASHSIZE_* in sdkconfig.defaults.)
 # app partitions must be aligned to 0x10000
-# NVS is 64 KB (was 24 KB) — enough headroom for settings + call journal + logic.
+# NVS 192 KB: схемы логики с 80–128 блоками не помещались в прежние 64 КБ
+# (ESP_ERR_NVS_NOT_ENOUGH_SPACE при полном сохранении). Место взято у
+# неиспользуемого SPIFFS; start NVS не изменился, старые записи сохраняются.
 # Name,     Type, SubType,  Offset,    Size,      Flags
-nvs,        data, nvs,      0x9000,    0x10000,
-otadata,    data, ota,      0x19000,   0x2000,
-app0,       app,  ota_0,    0x20000,   0x1D0000,
-app1,       app,  ota_1,    0x1F0000,  0x1D0000,
-coredump,   data, coredump, 0x3C0000,  0x10000,
-spiffs,     data, spiffs,   0x3D0000,  0x30000,
+nvs,        data, nvs,      0x9000,    0x30000,
+otadata,    data, ota,      0x39000,   0x2000,
+app0,       app,  ota_0,    0x40000,   0x1D0000,
+app1,       app,  ota_1,    0x210000,  0x1D0000,
+coredump,   data, coredump, 0x3E0000,  0x10000,
+spiffs,     data, spiffs,   0x3F0000,  0x10000,

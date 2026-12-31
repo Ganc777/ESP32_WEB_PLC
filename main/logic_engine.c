@@ -2704,7 +2704,12 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
     const esp_err_t err = save_cfg();
     unlock();
 
-    ESP_LOGI(TAG, "saved %d blocks, %d wires (%s)", nb, nw, running ? "run" : "stop");
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "saved %d blocks, %d wires (%s)", nb, nw, running ? "run" : "stop");
+    } else {
+        ESP_LOGW(TAG, "schema applied but not persisted (%d blocks, %d wires): %s",
+                 nb, nw, esp_err_to_name(err));
+    }
     return err;
 }
 

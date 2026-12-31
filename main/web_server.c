@@ -2918,8 +2918,20 @@ static esp_err_t logic_post(httpd_req_t *req)
     }
     cJSON_Delete(root);
 
-    if (logic_save(blocks, nb, wires, nw, running) != ESP_OK) {
+    const esp_err_t save_err = logic_save(blocks, nb, wires, nw, running);
+    if (save_err == ESP_ERR_INVALID_ARG) {
         send_json_error(req, "400 Bad Request", "некорректная схема (пин/тип/связь)");
+        return ESP_OK;
+    }
+    if (save_err != ESP_OK) {
+        /* Схема уже применена в RAM, но сохранить её во flash не удалось
+         * (например, NVS переполнен). Не выдаём это за ошибку валидации. */
+        char emsg[160];
+        snprintf(emsg, sizeof(emsg),
+                 "схема применена, но не сохранена во flash: %s",
+                 esp_err_to_name(save_err));
+        eventlog_add(EVT_ERROR, "логика", "сохранение", emsg, -1);
+        send_json_error(req, "500 Internal Server Error", emsg);
         return ESP_OK;
     }
     send_ok(req);
