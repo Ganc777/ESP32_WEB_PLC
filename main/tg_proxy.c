@@ -400,9 +400,11 @@ static int tcp_connect_ex(tg_conn_t *c, const char *host, uint16_t port,
                 continue;
             }
         }
-        if (flags >= 0) {
-            fcntl(sock, F_SETFL, flags);
-        }
+        /* Сокет оставляем O_NONBLOCK: иначе recv при молчащем Telegram
+         * блокирует задачу tg_rx навсегда, и deadline/WANT-цикл (handshake_until,
+         * ssl_read_exact, raw_read_exact) не может сработать. Раньше здесь
+         * восстанавливались старые (блокирующие) flags — при подвисшем TLS
+         * стадия4 и pollAge росли минутами при 100% CPU. */
         break;
     }
     freeaddrinfo(res);

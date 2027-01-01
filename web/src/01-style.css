@@ -820,6 +820,9 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .lg-block .scope-bottom .sb-units select { flex: 1; min-width: 0; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 10.5px; }
 .lg-block .scope-bottom .sb-units select[data-scope-time] { flex: 0 0 50px; }
 .lg-block .scope-bottom .anl-freeze { display: flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; cursor: pointer; }
+.lg-block .scope-bottom .sb-scroll { width: 20px; height: 20px; padding: 0; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); color: var(--text-2); font-size: 10px; line-height: 18px; text-align: center; cursor: pointer; }
+.lg-block .scope-bottom .sb-scroll:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.lg-block .scope-bottom .sb-scroll:disabled { opacity: .32; cursor: default; }
 .lg-block .scope-chnum { position: absolute; left: 3px; font-size: 10px; font-weight: 700; z-index: 4; pointer-events: none; }
 .lg-block.sel { border-color: var(--accent); }
 .lg-block .head {

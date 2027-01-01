@@ -1470,8 +1470,10 @@ function renderBlocks() {
         '<div class="scope-units"><span class="sb-lbl">низ</span>' + boundSel(2, 0) + unitSel(0, sch1.unit) + boundSel(3, 1) + unitSel(1, sch2.unit) + '</div>' +
         '<canvas class="scope-chart" data-scope="' + i + '" height="150"></canvas>' +
         '<div class="scope-bottom">' +
+          '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="old" title="Прокрутить раньше по буферу (доступно при «стоп»)" disabled>◀</button>' +
           '<span class="sb-units">' + timeSel + '</span>' +
           scopeStop +
+          '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="new" title="Прокрутить новее по буферу (доступно при «стоп»)" disabled>▶</button>' +
         '</div>';
     } else if (b.type === LG.ANALYZER) {
   var anlTimeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление); 1мин/10мин — тоже на деление">' +
@@ -1481,8 +1483,10 @@ function renderBlocks() {
       scopeChart =
         '<canvas class="analyzer-chart" data-anl="' + i + '" height="174"></canvas>' +
         '<div class="scope-bottom">' +
+          '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="old" title="Прокрутить раньше по буферу (доступно при «стоп»)" disabled>◀</button>' +
           '<span class="sb-units">' + anlTimeSel + '</span>' +
           anlFreeze +
+          '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="new" title="Прокрутить новее по буферу (доступно при «стоп»)" disabled>▶</button>' +
         '</div>';
     }
     el.innerHTML =
@@ -1969,6 +1973,138 @@ function pollLogic() {
   }).catch(function () {}).then(function () { L.pollBusy = false; });
 }
 
+function traceHistoryOf(bi) {
+  var b = L.blocks[bi];
+  if (!b) return null;
+  if (b.type === LG.SCOPE) return L.scopeHist[bi];
+  if (b.type === LG.ANALYZER) return L.anlHist[bi];
+  return null;
+}
+
+function traceWindowSamples(b, h) {
+  var decim = Math.max(1, Number(h && h.decim) || 1);
+  return Math.max(2, Math.round(scopeWindowSec(b.c) * 1000 / (TRACE_MS * decim)));
+}
+
+/* Нарезка видимой оконной части из полного снимка буфера (h.off — сколько
+ * отсчётов отступить от самого свежего конца в сторону старых данных). */
+function sliceTraceHistory(h, winSamples) {
+  var total = (h && h.h1) ? h.h1.length : 0;
+  var maxOff = Math.max(0, total - winSamples);
+  var off = Math.max(0, Math.min(Number(h && h.off) || 0, maxOff));
+  if (h) h.off = off;
+  var end = total - off;
+  var start = Math.max(0, end - winSamples);
+  return { start: start, end: end, off: off, n: end - start };
+}
+
+function scopeAgoText(sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  if (sec <= 0) return 'сейчас';
+  if (sec >= 60) {
+    var m = Math.round(sec / 60 * 10) / 10;
+    return '-' + String(m).replace('.', ',') + ' мин';
+  }
+  return '-' + sec + 'с';
+}
+
+function updateTraceScrollButtons(bi) {
+  var b = L.blocks[bi];
+  if (!b || (b.type !== LG.SCOPE && b.type !== LG.ANALYZER)) return;
+  var el = document.querySelector('.lg-block[data-i="' + bi + '"]');
+  if (!el) return;
+  var h = traceHistoryOf(bi);
+  var win = traceWindowSamples(b, h);
+  var total = (h && h.h1) ? h.h1.length : 0;
+  var maxOff = Math.max(0, total - win);
+  var off = Math.max(0, Math.min(Number(h && h.off) || 0, maxOff));
+  var btns = el.querySelectorAll('.sb-scroll');
+  for (var i = 0; i < btns.length; i++) {
+    var older = btns[i].dataset.scrollDir === 'old';
+    var disabled = !b.d || maxOff <= 0 || (older ? off >= maxOff : off <= 0);
+    btns[i].disabled = disabled;
+  }
+}
+
+function drawTraceBlock(bi) {
+  var b = L.blocks[bi];
+  if (!b) return;
+  if (b.type === LG.SCOPE) {
+    var hs = L.scopeHist[bi] || (L.scopeHist[bi] = { h1: [], h2: [] });
+    scopeDraw(bi, hs);
+  } else if (b.type === LG.ANALYZER) {
+    var ha = L.anlHist[bi] || (L.anlHist[bi] = { h1: [], h2: [], h3: [], h4: [] });
+    analyzerDraw(bi, ha);
+  }
+}
+
+function applyTracePacket(buf, full) {
+  var dv = new DataView(buf);
+  if (dv.byteLength < 4 || dv.getUint8(0) !== 0x54 || dv.getUint8(1) !== 1) return;
+  var cnt = dv.getUint16(2, true), off = 4;
+  for (var q = 0; q < cnt; q++) {
+    if (off + 8 > dv.byteLength) break;
+    var bi = dv.getUint8(off), bt = dv.getUint8(off + 1);
+    var decim = Math.max(1, dv.getUint8(off + 2) || 1);
+    var samples = dv.getUint16(off + 4, true);
+    off += 8;
+    var k;
+    if (bt === LG.SCOPE) {
+      if (samples * 4 > dv.byteLength - off) break;
+      var h1 = new Array(samples), h2 = new Array(samples);
+      for (k = 0; k < samples; k++) {
+        h1[k] = dv.getInt16(off + k * 2, true);
+        h2[k] = dv.getInt16(off + samples * 2 + k * 2, true);
+      }
+      off += samples * 4;
+      if (bi < L.blocks.length && L.blocks[bi].type === LG.SCOPE) {
+        var hs = L.scopeHist[bi] || (L.scopeHist[bi] = { h1: [], h2: [] });
+        /* Обычный поток не должен затирать уже снятый полный снимок
+         * остановленного прибора, пока сервер не увидел флаг «стоп». */
+        if (!full && L.blocks[bi].d && hs.full) continue;
+        hs.h1 = h1; hs.h2 = h2; hs.decim = decim;
+        hs.full = !!full; hs.off = 0;
+        scopeDraw(bi, hs);
+      }
+    } else if (bt === LG.ANALYZER) {
+      if (samples > dv.byteLength - off) break;
+      var a = [], b2 = [], c = [], d = [];
+      for (k = 0; k < samples; k++) {
+        var v = dv.getUint8(off + k);
+        a.push(v & 1 ? 1 : 0);
+        b2.push(v & 2 ? 1 : 0);
+        c.push(v & 4 ? 1 : 0);
+        d.push(v & 8 ? 1 : 0);
+      }
+      off += samples;
+      if (bi < L.blocks.length && L.blocks[bi].type === LG.ANALYZER) {
+        var ha = L.anlHist[bi] || (L.anlHist[bi] = { h1: [], h2: [], h3: [], h4: [] });
+        if (!full && L.blocks[bi].d && ha.full) continue;
+        ha.h1 = a; ha.h2 = b2; ha.h3 = c; ha.h4 = d; ha.decim = decim;
+        ha.full = !!full; ha.off = 0;
+        analyzerDraw(bi, ha);
+      }
+    } else {
+      break;
+    }
+  }
+}
+
+/* Одноразовый снимок всего кольца остановленного прибора для прокрутки. */
+function loadFullTrace(bi) {
+  if (!L.running || bi < 0 || bi >= L.blocks.length) {
+    updateTraceScrollButtons(bi);
+    return;
+  }
+  fetch('/api/logic/traces?full=' + bi, { cache: 'no-store' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.arrayBuffer();
+    })
+    .then(function (buf) { applyTracePacket(buf, true); })
+    .catch(function () {});
+}
+
 /* Трассы всех приборов одним бинарным запросом раз в секунду.
  * Правило обновления интерфейса: страница обновляется не реже раза в секунду,
  * но не открывает по HTTP-соединению на каждый прибор. Ответ /api/logic/traces:
@@ -1988,51 +2124,7 @@ function tracePoll() {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.arrayBuffer();
     })
-    .then(function (buf) {
-      var dv = new DataView(buf);
-      if (dv.byteLength < 4 || dv.getUint8(0) !== 0x54 || dv.getUint8(1) !== 1) return;
-      var cnt = dv.getUint16(2, true), off = 4;
-      for (var q = 0; q < cnt; q++) {
-        if (off + 8 > dv.byteLength) break;
-        var bi = dv.getUint8(off), bt = dv.getUint8(off + 1);
-        var decim = Math.max(1, dv.getUint8(off + 2) || 1);
-        var samples = dv.getUint16(off + 4, true);
-        off += 8;
-        var k;
-        if (bt === LG.SCOPE) {
-          if (samples * 4 > dv.byteLength - off) break;
-          var h1 = new Array(samples), h2 = new Array(samples);
-          for (k = 0; k < samples; k++) {
-            h1[k] = dv.getInt16(off + k * 2, true);
-            h2[k] = dv.getInt16(off + samples * 2 + k * 2, true);
-          }
-          off += samples * 4;
-          if (bi < L.blocks.length && L.blocks[bi].type === LG.SCOPE) {
-            var hs = L.scopeHist[bi] || (L.scopeHist[bi] = { h1: [], h2: [] });
-            hs.h1 = h1; hs.h2 = h2; hs.decim = decim;
-            scopeDraw(bi, hs);
-          }
-        } else if (bt === LG.ANALYZER) {
-          if (samples > dv.byteLength - off) break;
-          var a = [], b2 = [], c = [], d = [];
-          for (k = 0; k < samples; k++) {
-            var v = dv.getUint8(off + k);
-            a.push(v & 1 ? 1 : 0);
-            b2.push(v & 2 ? 1 : 0);
-            c.push(v & 4 ? 1 : 0);
-            d.push(v & 8 ? 1 : 0);
-          }
-          off += samples;
-          if (bi < L.blocks.length && L.blocks[bi].type === LG.ANALYZER) {
-            var ha = L.anlHist[bi] || (L.anlHist[bi] = { h1: [], h2: [], h3: [], h4: [] });
-            ha.h1 = a; ha.h2 = b2; ha.h3 = c; ha.h4 = d; ha.decim = decim;
-            analyzerDraw(bi, ha);
-          }
-        } else {
-          break;
-        }
-      }
-    })
+    .then(function (buf) { applyTracePacket(buf, false); })
     .catch(function () {})
     .then(function () {
       if (timer) clearTimeout(timer);
@@ -2063,8 +2155,13 @@ function analyzerDraw(i, h) {
   /* Трасса с платы: шаг LG_TRACE_MS × decim (пакет может прореживать
    * длинные окна, чтобы суммарный трафик всех приборов оставался в бюджете). */
   var decim = Math.max(1, Number(h.decim) || 1);
-  var winSamples = Math.round(full * 1000 / (TRACE_MS * decim));
-  var n = h.h1.length;
+  var winSamples = Math.max(2, Math.round(full * 1000 / (TRACE_MS * decim)));
+  var sl = sliceTraceHistory(h, winSamples);
+  var tv1 = (h.h1 || []).slice(sl.start, sl.end);
+  var tv2 = (h.h2 || []).slice(sl.start, sl.end);
+  var tv3 = (h.h3 || []).slice(sl.start, sl.end);
+  var tv4 = (h.h4 || []).slice(sl.start, sl.end);
+  var n = tv1.length;
   var stepX = (w - pad.l - pad.r) / (winSamples - 1);
   var mapX = function (k) { return (w - pad.r) - (n - 1 - k) * stepX; };
 
@@ -2090,17 +2187,19 @@ function analyzerDraw(i, h) {
     }
     ctx.stroke();
   }
-  drawChan(h.h1, 0);
-  drawChan(h.h2, 1);
-  drawChan(h.h3, 2);
-  drawChan(h.h4, 3);
+  drawChan(tv1, 0);
+  drawChan(tv2, 1);
+  drawChan(tv3, 2);
+  drawChan(tv4, 3);
 
-  /* Ось времени: слева "-Nс/-N мин" (вся шкала), справа "сейчас". */
+  /* Ось времени: при прокрутке показываем возраст правого/левого края. */
+  var viewAgeSec = sl.off * TRACE_MS * decim / 1000;
   ctx.fillStyle = cssVar('--text-3', '#8a97a8');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(full >= 60 ? '-' + (full / 60) + ' мин' : '-' + full + 'с', pad.l + 18, ch - pad.b + 4);
-  ctx.fillText('сейчас', w - pad.r - 22, ch - pad.b + 4);
+  ctx.fillText(scopeAgoText(viewAgeSec + full), pad.l + 22, ch - pad.b + 4);
+  ctx.fillText(scopeAgoText(viewAgeSec), w - pad.r - 24, ch - pad.b + 4);
+  updateTraceScrollButtons(i);
 }
 
 /* Осциллограф: формат и единица канала упакованы в a/b (32 + формат*8 + единица).
@@ -2196,8 +2295,10 @@ function scopeDraw(i, h) {
   /* Трасса с платы: шаг LG_TRACE_MS × decim (пакет может прореживать
    * длинные окна, чтобы суммарный трафик всех приборов оставался в бюджете). */
   var decim = Math.max(1, Number(h.decim) || 1);
-  var winSamples = Math.round(full * 1000 / (TRACE_MS * decim));
-  var v1 = h.h1, v2 = h.h2;
+  var winSamples = Math.max(2, Math.round(full * 1000 / (TRACE_MS * decim)));
+  var sl = sliceTraceHistory(h, winSamples);
+  var v1 = (h.h1 || []).slice(sl.start, sl.end);
+  var v2 = (h.h2 || []).slice(sl.start, sl.end);
   var n = v1.length;
   var plotH = ch - pad.t - pad.b;
   /* Новый отсчёт всегда у правого края, старые уходят влево. */
@@ -2263,12 +2364,14 @@ function scopeDraw(i, h) {
     ctx.fillText(scopeAxisFmt(t2 - (t2 - b2) * q / 4, c2.fmt) + scopeUnitSuffix(c2.unit), w - pad.r + 4, pad.t + plotH * q / 4);
   }
 
-  /* Ось времени: слева "-Nс/-N мин" (вся шкала), справа "сейчас". */
+  /* Ось времени: при прокрутке показываем возраст правого/левого края. */
+  var viewAgeSec = sl.off * TRACE_MS * decim / 1000;
   ctx.fillStyle = cssVar('--text-3', '#8a97a8');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(full >= 60 ? '-' + (full / 60) + ' мин' : '-' + full + 'с', pad.l + 18, ch - pad.b + 4);
-  ctx.fillText('сейчас', w - pad.r - 22, ch - pad.b + 4);
+  ctx.fillText(scopeAgoText(viewAgeSec + full), pad.l + 22, ch - pad.b + 4);
+  ctx.fillText(scopeAgoText(viewAgeSec), w - pad.r - 24, ch - pad.b + 4);
+  updateTraceScrollButtons(i);
 }
 
 /* Проверка номеров перед сохранением/пуском: неверный (непустой) номер —
@@ -2377,7 +2480,9 @@ function saveLogic() {
 }
 
 function addBlock(t, px, py) {
-  if (logicLocked()) return;
+  /* Комментарий не участвует в вычислениях — его можно добавлять на ходу. */
+  if (L.running && t !== LG.COMMENT) { logicLocked(); return; }
+  if (!L.running && logicLocked()) return;
   pushHistory();
   var cx, cy;
   if (px !== undefined && py !== undefined) {
@@ -2420,6 +2525,7 @@ function addBlock(t, px, py) {
   L.dirty = true;
   selectBlock(L.blocks.length - 1);
   renderCanvas();
+  if (L.running) liveAddComment(L.blocks.length - 1);
 }
 
 var LG_ICONS = {
@@ -2484,8 +2590,9 @@ function renderPalette() {
   p.innerHTML = h;
   p.querySelectorAll('.lg-blk').forEach(function (b) {
     b.addEventListener('pointerdown', function (e) {
-      if (logicLocked()) return;
-      L.paletteDrag = { type: Number(b.dataset.t), moved: false };
+      var pt = Number(b.dataset.t);
+      if (L.running && pt !== LG.COMMENT) { logicLocked(); return; }
+      L.paletteDrag = { type: pt, moved: false };
       e.preventDefault();
     });
   });
@@ -2654,6 +2761,49 @@ function logicBlockDiffers(a, b) {
          a.d !== b.d || a.e !== b.e || (a.name || '') !== (b.name || '') ||
          (a.s1 || '') !== (b.s1 || '') || (a.s2 || '') !== (b.s2 || '') ||
          (a.s3 || '') !== (b.s3 || '') || (a.s4 || '') !== (b.s4 || '');
+}
+
+/* Комментарий — единственный блок, который можно добавлять/удалять на
+ * работающей программе: он не участвует в вычислениях. Остальные live-правки
+ * сначала досылаем, затем structural endpoint сохраняет цельный снимок NVS
+ * без сброса bstate/ПИ/таймеров. */
+function liveAddComment(idx) {
+  return flushLive().then(function () {
+    return fetch('/api/logic/live/comment/add', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ block: liveBlockJson(idx) })
+    });
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (b) {
+      if (!r.ok || b.ok === false) throw new Error(b.error || ('HTTP ' + r.status));
+      L.dirty = false;
+      toast('Комментарий', 'Добавлен без остановки логики', 'ok');
+    });
+  }).catch(function (e) {
+    toast('Комментарий не добавлен', e.message, 'bad');
+    loadLogic();
+  });
+}
+
+function liveDeleteComment(idx) {
+  return flushLive().then(function () {
+    return fetch('/api/logic/live/comment/delete', {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ id: idx })
+    });
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (b) {
+      if (!r.ok || b.ok === false) throw new Error(b.error || ('HTTP ' + r.status));
+      L.dirty = false;
+      toast('Комментарий', 'Удалён без остановки логики', 'ok');
+      loadLogic();
+    });
+  }).catch(function (e) {
+    toast('Комментарий не удалён', e.message, 'bad');
+    loadLogic();
+  });
 }
 
 /* Можно ли применить снимок истории на запущенной программе: та же структура
@@ -2880,7 +3030,6 @@ function bindLogicUI() {
     canvas.addEventListener('pointerdown', function (e) {
       var crz = e.target.closest('.cmt-resize');
       if (crz) {
-        if (logicLocked()) return;
         var crb = crz.closest('.lg-block');
         if (!crb) return;
         var cri = Number(crb.dataset.i);
@@ -3178,6 +3327,19 @@ function bindLogicUI() {
       if (bf >= 0 && bf < L.blocks.length) {
         L.blocks[bf].d = t.checked ? 1 : 0;
         if (L.running) queueLive(bf); else L.dirty = true;
+        var fh = traceHistoryOf(bf);
+        if (fh) {
+          fh.off = 0;
+          fh.full = false;
+        }
+        if (t.checked) {
+          /* Снимок всего кольца нужен только для прокрутки остановленного
+           * графика; живой поток при d=1 сервер уже не присылает. */
+          drawTraceBlock(bf);
+          if (L.running) loadFullTrace(bf);
+        } else {
+          drawTraceBlock(bf);
+        }
       }
       return;
     }
@@ -3249,6 +3411,7 @@ function bindLogicUI() {
           scopeDraw(bi4, L.scopeHist[bi4]);
         }
         recomputeScopePoll();
+        if (L.blocks[bi4].d && L.running) loadFullTrace(bi4);
       }
       return;
     }
@@ -3303,6 +3466,27 @@ function bindLogicUI() {
 
   document.addEventListener('click', function (e) {
     var t = e.target;
+    var scb = t.closest ? t.closest('.sb-scroll') : null;
+    if (scb) {
+      var sbi = Number(scb.dataset.scroll);
+      if (sbi >= 0 && sbi < L.blocks.length && L.blocks[sbi].d) {
+        var sh = traceHistoryOf(sbi);
+        if (sh) {
+          var swin = traceWindowSamples(L.blocks[sbi], sh);
+          var stotal = (sh.h1 || []).length;
+          var smax = Math.max(0, stotal - swin);
+          var soff = Math.max(0, Math.min(Number(sh.off) || 0, smax));
+          if (scb.dataset.scrollDir === 'old') {
+            soff = Math.min(smax, soff + swin);
+          } else {
+            soff = Math.max(0, soff - swin);
+          }
+          sh.off = soff;
+          drawTraceBlock(sbi);
+        }
+      }
+      return;
+    }
     var x = t.closest('.lg-x');
     if (x) {
       if (logicLocked()) return;
@@ -3329,7 +3513,15 @@ function bindLogicUI() {
       return;
     }
     if (t.dataset && t.dataset.del !== undefined) {
-      if (logicLocked()) return;
+      var deli = Number(t.dataset.del);
+      if (L.running) {
+        if (L.blocks[deli] && L.blocks[deli].type === LG.COMMENT) {
+          liveDeleteComment(deli);
+        } else {
+          logicLocked();
+        }
+        return;
+      }
       removeBlock(Number(t.dataset.del));
       selectBlock(-1);
       renderCanvas();

@@ -1,6 +1,6 @@
 # Telegram: приём команд, TLS и диагностика
 
-Актуально для прошивки **v3.4.84** (1 января 2027). Документ дополняет
+Актуально для прошивки **v3.4.85** (1 января 2027). Документ дополняет
 [ARCHITECTURE.md](ARCHITECTURE.md), [SPEC.md](SPEC.md) и хронологию
 [DIAG_2026-12-30.md](DIAG_2026-12-30.md). Пользовательская настройка карточки
 Telegram описана в [README](../README.md).
@@ -195,3 +195,18 @@ P‑256, P‑384, X448, P‑521 и brainpool. Аппаратный MPI на ESP3
 * [DIAG_2026-12-30.md](DIAG_2026-12-30.md) — полная хронология инцидентов.
 * [WIFI_STABILITY.md](WIFI_STABILITY.md) — устойчивость канала и PPP.
 * [UI_REFRESH_RULE.md](UI_REFRESH_RULE.md) — частота опросов дашборда.
+
+## 9. v3.4.85: подвисание tg_rx в TLS-стадии4
+
+После долгой работы платы `tg_rx` снова завис: `/api/notify` показывал
+`state=3`, `stage=4`, `stageAge≈346000`, `pollAge≈346`, при этом `tg_rx`
+был готов к выполнению и потреблял CPU. Причина: `tcp_connect_ex()` после
+неблокирующего `connect()` восстанавливал старые `flags` сокета (обычно
+блокирующие). При молчащем Telegram `recv()` мог заблокировать задачу
+навсегда, и `handshake_until()`/`ssl_read_exact()`/`raw_read_exact()` не
+доходили до проверки `deadline_passed()`; `mbedtls_ssl_handshake()` держал
+стадию4 минутами. Вv3.4.85 восстанавливание `flags` убрано — сокет остаётся
+`O_NONBLOCK`; `recv/send` возвращают EAGAIN, mbedTLS получает
+WANT_READ/WANT_WRITE, цикл ждёт с `vTaskDelay(2ms)` и по deadline завершает
+попытку. После прошивки: `/api/notify` — `state=2 «Активен»`, `okAge=2…4с`,
+`pollAge=0…3с`, CPU load≈38–40% вместо≈80%; `tg_rx` не висит в стадии4.

@@ -3212,6 +3212,79 @@ esp_err_t logic_live_update(int index, const logic_block_t *blk)
     return ESP_OK;
 }
 
+/* Комментарий не участвует в вычислениях, поэтому его можно добавлять и
+ * удалять на работающей схеме. Остальные блоки/состояния (включая ПИ,
+ * таймеры и трассы) сохраняем; при удалении сдвигаем индексы и провода. */
+esp_err_t logic_live_comment_add(const logic_block_t *blk)
+{
+    if (!blk || blk->type != LG_COMMENT) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lock();
+    if (s_nb >= LOGIC_MAX_BLOCKS) {
+        unlock();
+        return ESP_ERR_NO_MEM;
+    }
+    const int idx = s_nb;
+    memset(&s_b[idx], 0, sizeof(s_b[idx]));
+    s_b[idx].blk = *blk;
+    memset(&s_trace[idx], 0, sizeof(s_trace[idx]));
+    memset(&s_persist[idx], 0, sizeof(s_persist[idx]));
+    memset(&s_persist_obs[idx], 0, sizeof(s_persist_obs[idx]));
+    s_nb++;
+    /* Структура изменилась — пишем цельный снимок и гасим старые per-block
+     * live-обёртки (их поколение устареет после save_cfg). */
+    s_cfg_dirty = false;
+    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
+    const esp_err_t err = save_cfg();
+    unlock();
+    return err;
+}
+
+esp_err_t logic_live_comment_delete(int index)
+{
+    lock();
+    if (index < 0 || index >= s_nb || s_b[index].blk.type != LG_COMMENT) {
+        unlock();
+        return ESP_ERR_INVALID_ARG;
+    }
+    const int move = s_nb - index - 1;
+    if (move > 0) {
+        memmove(&s_b[index], &s_b[index + 1], (size_t)move * sizeof(s_b[0]));
+        memmove(&s_trace[index], &s_trace[index + 1], (size_t)move * sizeof(s_trace[0]));
+        memmove(&s_persist[index], &s_persist[index + 1], (size_t)move * sizeof(s_persist[0]));
+        memmove(&s_persist_obs[index], &s_persist_obs[index + 1],
+                (size_t)move * sizeof(s_persist_obs[0]));
+    }
+    s_nb--;
+    memset(&s_b[s_nb], 0, sizeof(s_b[s_nb]));
+    memset(&s_trace[s_nb], 0, sizeof(s_trace[s_nb]));
+    s_persist[s_nb] = 0;
+    s_persist_obs[s_nb] = 0;
+    /* Комментарии не имеют портов; на всякий случай убираем возможные
+     * провода с этим индексом и перенумеровываем остальные. */
+    int nw = 0;
+    for (int i = 0; i < s_nw; i++) {
+        logic_wire_t w = s_w[i];
+        if (w.from_blk == index || w.to_blk == index) {
+            continue;
+        }
+        if (w.from_blk > index) {
+            w.from_blk--;
+        }
+        if (w.to_blk > index) {
+            w.to_blk--;
+        }
+        s_w[nw++] = w;
+    }
+    s_nw = nw;
+    s_cfg_dirty = false;
+    memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
+    const esp_err_t err = save_cfg();
+    unlock();
+    return err;
+}
+
 esp_err_t logic_reset_state(void)
 {
     lock();

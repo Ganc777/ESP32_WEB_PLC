@@ -190,6 +190,8 @@ esp_err_t logic_calibrate(int index, uint32_t measured_mv);
  * (logic_live_check вернёт ESP_ERR_INVALID_STATE). */
 esp_err_t logic_live_check(int index, const logic_block_t *blk);
 esp_err_t logic_live_update(int index, const logic_block_t *blk);
+esp_err_t logic_live_comment_add(const logic_block_t *blk);
+esp_err_t logic_live_comment_delete(int index);
 /* Сброс рабочих состояний блоков в исходное (без остановки программы):
  * ПИ-интеграторы, таймеры, счётчики, защёлки (SR), пульты (REMOTE), календарь
  * и сохранённые в NVS состояния. Настройки блоков и связи не меняются. */

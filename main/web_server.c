@@ -2792,20 +2792,42 @@ static esp_err_t logic_traces_dump(httpd_req_t *req)
 {
     web_request_begin();
     const int nb = logic_block_count();
+    int full_idx = -1;
+    {
+        char qs[64] = {0};
+        if (httpd_req_get_url_query_str(req, qs, sizeof(qs)) == ESP_OK) {
+            char v[16] = {0};
+            if (httpd_query_key_value(qs, "full", v, sizeof(v)) == ESP_OK) {
+                full_idx = atoi(v);
+            }
+        }
+    }
+    /* `?full=<index>` — одноразовый снимок ВСЕГО кольца прибора для
+     * прокрутки остановленного графика; обычный поток по-прежнему отдаёт
+     * только окно текущей шкалы. Снимок одного scope весит до60 КБ. */
+    const int budget = full_idx >= 0 ? 65536 : TRACE_BATCH_BUDGET;
     int count = 0;
     int64_t total_bytes = 0;
     for (int i = 0; i < nb; i++) {
         uint8_t type;
         int n, stopped;
-        if (!logic_trace_plan(i, &type, &n, &stopped) || stopped) {
+        if (!logic_trace_plan(i, &type, &n, &stopped)) {
+            continue;
+        }
+        if (full_idx >= 0) {
+            if (i != full_idx) {
+                continue;
+            }
+            n = LG_TRACE_MAX;   /* вся накопленная история, с учётом acq-decim */
+        } else if (stopped) {
             continue;
         }
         count++;
         total_bytes += (int64_t)n * (type == LG_SCOPE ? 4 : 1);
     }
     int decim = 1;
-    if (total_bytes > TRACE_BATCH_BUDGET) {
-        decim = (int)((total_bytes + TRACE_BATCH_BUDGET - 1) / TRACE_BATCH_BUDGET);
+    if (total_bytes > budget) {
+        decim = (int)((total_bytes + budget - 1) / budget);
         if (decim < 1) {
             decim = 1;
         }
@@ -2825,7 +2847,15 @@ static esp_err_t logic_traces_dump(httpd_req_t *req)
     for (int i = 0; i < nb; i++) {
         uint8_t type;
         int n, stopped;
-        if (!logic_trace_plan(i, &type, &n, &stopped) || stopped) {
+        if (!logic_trace_plan(i, &type, &n, &stopped)) {
+            continue;
+        }
+        if (full_idx >= 0) {
+            if (i != full_idx) {
+                continue;
+            }
+            n = LG_TRACE_MAX;
+        } else if (stopped) {
             continue;
         }
         const int got = logic_trace_get(i, n, s_trace_ch1, s_trace_ch2, s_trace_dig);
@@ -3006,6 +3036,69 @@ static esp_err_t logic_live_post(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* Добавление/удаление комментария на работающей логике. Комментарий не
+ * участвует в вычислениях, поэтому делаем это без остановки и без сброса
+ * состояний остальных блоков (см. logic_live_comment_*). */
+static esp_err_t logic_live_comment_add_post(httpd_req_t *req)
+{
+    web_request_begin();
+    EXT_RAM_BSS_ATTR static char body[4096];
+    const int n = read_body(req, body, sizeof(body) - 1);
+    if (n <= 0) {
+        send_json_error(req, "400 Bad Request", n == -2 ? "413 Payload Too Large" : "нет тела запроса");
+        return ESP_OK;
+    }
+    body[n] = '\0';
+    cJSON *root = cJSON_Parse(body);
+    cJSON *bo = root ? cJSON_GetObjectItem(root, "block") : NULL;
+    if (!root || !cJSON_IsObject(bo)) {
+        if (root) {
+            cJSON_Delete(root);
+        }
+        send_json_error(req, "400 Bad Request", "нужен объект block");
+        return ESP_OK;
+    }
+    logic_block_t blk;
+    parse_logic_block(bo, &blk);
+    cJSON_Delete(root);
+    if (blk.type != LG_COMMENT) {
+        send_json_error(req, "400 Bad Request", "так можно добавить только комментарий");
+        return ESP_OK;
+    }
+    const esp_err_t err = logic_live_comment_add(&blk);
+    if (err != ESP_OK) {
+        send_json_error(req, "400 Bad Request", err == ESP_ERR_NO_MEM ? "нет места для блока" : "не удалось добавить комментарий");
+        return ESP_OK;
+    }
+    send_ok(req);
+    return ESP_OK;
+}
+
+static esp_err_t logic_live_comment_delete_post(httpd_req_t *req)
+{
+    web_request_begin();
+    char body[512];
+    const int n = read_body(req, body, sizeof(body) - 1);
+    if (n <= 0) {
+        send_json_error(req, "400 Bad Request", "нет тела запроса");
+        return ESP_OK;
+    }
+    body[n] = '\0';
+    cJSON *root = cJSON_Parse(body);
+    const int id = root ? json_int(root, "id", -1) : -1;
+    if (!root) {
+        send_json_error(req, "400 Bad Request", "некорректный JSON");
+        return ESP_OK;
+    }
+    cJSON_Delete(root);
+    if (id < 0 || logic_live_comment_delete(id) != ESP_OK) {
+        send_json_error(req, "400 Bad Request", "можно удалить только комментарий");
+        return ESP_OK;
+    }
+    send_ok(req);
+    return ESP_OK;
+}
+
 static esp_err_t logic_run_post(httpd_req_t *req)
 {
     web_request_begin();
@@ -3177,6 +3270,8 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/api/logic", HTTP_GET, logic_get);
     add_method(s_server, "/api/logic", HTTP_POST, logic_post);
     add_method(s_server, "/api/logic/live", HTTP_POST, logic_live_post);
+    add_method(s_server, "/api/logic/live/comment/add", HTTP_POST, logic_live_comment_add_post);
+    add_method(s_server, "/api/logic/live/comment/delete", HTTP_POST, logic_live_comment_delete_post);
     add_method(s_server, "/api/logic/run", HTTP_POST, logic_run_post);
     add_method(s_server, "/api/logic/reset", HTTP_POST, logic_reset_post);
     add_method(s_server, "/api/logic/stop", HTTP_POST, logic_stop_post);
