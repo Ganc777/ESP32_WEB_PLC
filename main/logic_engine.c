@@ -633,6 +633,49 @@ static int block_gpio_pin(const logic_block_t *b)
     return -1;
 }
 
+/* DAC_CHAN_0 занимает GPIO25. Раньше канал создавался всегда при старте,
+ * даже если в схеме нет физического аналогового выхода — драйвер переводил
+ * GPIO25 в аналоговый режим и обычный цифровой OUTPUT на нём не работал.
+ * Создаём DAC только когда в схеме действительно есть АНАЛОГОВЫЙ ВЫХОД /
+ * ЦАП8 / ANALOG_RAW, привязанный к GPIO25 (не «Виртуальный»). */
+static bool dac_pin25_needed_locked(void)
+{
+    for (int i = 0; i < s_nb; i++) {
+        const logic_block_t *b = &s_b[i].blk;
+        if ((b->type == LG_ANALOG_OUT || b->type == LG_DAC8 ||
+             b->type == LG_ANALOG_RAW) && block_gpio_pin(b) == 25) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void dac_ensure_locked(void)
+{
+    if (s_dac || !dac_pin25_needed_locked()) {
+        return;
+    }
+    dac_oneshot_config_t dac_cfg = { .chan_id = DAC_CHAN_0 };
+    if (dac_oneshot_new_channel(&dac_cfg, &s_dac) == ESP_OK) {
+        ESP_LOGI(TAG, "DAC ready on GPIO25 (used by schema)");
+    } else {
+        s_dac = NULL;
+        ESP_LOGW(TAG, "DAC channel unavailable");
+    }
+}
+
+/* Возвращает true, если канал был удалён (нужно заново настроить GPIO25). */
+static bool dac_release_if_unneeded_locked(void)
+{
+    if (!s_dac || dac_pin25_needed_locked()) {
+        return false;
+    }
+    dac_oneshot_del_channel(s_dac);
+    s_dac = NULL;
+    ESP_LOGI(TAG, "DAC released: GPIO25 returned to GPIO use");
+    return true;
+}
+
 /* ------------------------------------------------------------------- блокировка */
 static void lock(void)
 {
@@ -916,7 +959,7 @@ static void release_pins(void)
             } else {
                 gpio_config_t io = { 0 };
                 io.pin_bit_mask = 1ULL << pin;
-                io.mode = GPIO_MODE_OUTPUT;
+                io.mode = GPIO_MODE_INPUT_OUTPUT;  /* input buffer нужен для чтения уровня в /api/gpio */
                 io.pull_up_en = GPIO_PULLUP_DISABLE;
                 io.pull_down_en = GPIO_PULLDOWN_ENABLE;
                 io.intr_type = GPIO_INTR_DISABLE;
@@ -979,7 +1022,7 @@ static void configure_pins(void)
             }
             gpio_config_t io = { 0 };
             io.pin_bit_mask = 1ULL << pin;
-            io.mode = GPIO_MODE_OUTPUT;
+            io.mode = GPIO_MODE_INPUT_OUTPUT;
             io.pull_up_en = GPIO_PULLUP_DISABLE;
             /* Остановленная программа: выход в 0 и подтянут вниз. При пуске
              * активный выход ведёт себя как обычный push-pull (pull-down off). */
@@ -2616,13 +2659,7 @@ void logic_engine_init(void)
 
     configure_pins();
 
-    dac_oneshot_config_t dac_cfg = { .chan_id = DAC_CHAN_0 };
-    if (dac_oneshot_new_channel(&dac_cfg, &s_dac) == ESP_OK) {
-        ESP_LOGI(TAG, "DAC ready on GPIO25");
-    } else {
-        s_dac = NULL;
-        ESP_LOGW(TAG, "DAC channel unavailable");
-    }
+    dac_ensure_locked();
 
     ESP_LOGI(TAG, "logic engine ready: %d blocks, %d wires, %s", s_nb, s_nw,
              s_running ? "running" : "stopped");
@@ -2761,6 +2798,11 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
     memset(s_cfg_dirty_mask, 0, sizeof(s_cfg_dirty_mask));
     trace_alloc();   /* пересоздать буферы трассы под новую схему */
     configure_pins();
+    if (dac_release_if_unneeded_locked()) {
+        configure_pins();   /* вернуть GPIO25 цифровому OUTPUT, если он есть */
+    } else {
+        dac_ensure_locked();   /* создать DAC при появлении реального выхода */
+    }
     const esp_err_t err = save_cfg();
     unlock();
 
@@ -2777,6 +2819,10 @@ esp_err_t logic_clear(void)
 {
     lock();
     release_pins();
+    if (s_dac) {
+        dac_oneshot_del_channel(s_dac);
+        s_dac = NULL;
+    }
     trace_free();
     s_nb = 0;
     s_nw = 0;
@@ -2874,7 +2920,7 @@ static void reboot_outputs_low_locked(void)
             }
             gpio_config_t io = { 0 };
             io.pin_bit_mask = 1ULL << pin;
-            io.mode = GPIO_MODE_OUTPUT;
+            io.mode = GPIO_MODE_INPUT_OUTPUT;
             io.pull_up_en = GPIO_PULLUP_DISABLE;
             io.pull_down_en = GPIO_PULLDOWN_ENABLE;
             io.intr_type = GPIO_INTR_DISABLE;
