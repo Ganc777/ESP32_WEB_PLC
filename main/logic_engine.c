@@ -365,7 +365,10 @@ int logic_trace_plan(int index, uint8_t *type, int *n, int *stopped)
         const logic_block_t *b = &s_b[index].blk;
         if (b->type == LG_SCOPE || b->type == LG_ANALYZER) {
             int per_div = b->c > 0 ? (int)b->c : 20;
-            const int64_t full_ms = (int64_t)per_div * 6 * 1000;
+            /* Старые значения 1/2/5/10/20 — секунд на деление (6 делений).
+             * Новые 60/600 — полная шкала 1 мин / 10 мин. */
+            const int full_sec = per_div >= 60 ? per_div : per_div * 6;
+            const int64_t full_ms = (int64_t)full_sec * 1000;
             int64_t cnt = (full_ms + LG_TRACE_MS / 2) / LG_TRACE_MS;
             if (cnt < 1) {
                 cnt = 1;

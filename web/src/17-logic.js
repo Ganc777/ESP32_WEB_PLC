@@ -230,13 +230,22 @@ function parseMinSecValue(s) {
 }
 
 function timeScaleOptions(val) {
-  var list = [1, 2, 5, 10, 20];
+  /* 1/2/5/10/20 — секунд на деление (всего 6 делений); 60/600 — вся шкала
+   * 1 мин / 10 мин. Для длинных окон плата хранит 15000 отсчётов (600 с). */
+  var list = [1, 2, 5, 10, 20, 60, 600];
   var cur = Number(val) || 20;
   var out = '';
   for (var k = 0; k < list.length; k++) {
-    out += '<option value="' + list[k] + '"' + (cur === list[k] ? ' selected' : '') + '>' + list[k] + 'с</option>';
+    var lbl = list[k] === 60 ? '1мин' : (list[k] === 600 ? '10мин' : list[k] + 'с');
+    out += '<option value="' + list[k] + '"' + (cur === list[k] ? ' selected' : '') + '>' + lbl + '</option>';
   }
   return out;
+}
+/* Полная длительность окна, сек: старые значения — секунд на деление
+ * (6 делений), новые 60/600 — вся шкала 1/10 мин. */
+function scopeWindowSec(c) {
+  var v = Number(c) || 20;
+  return v >= 60 ? v : v * 6;
 }
 
 /* Правило обновления: активная страница логики опрашивается раз в секунду.
@@ -1450,7 +1459,7 @@ function renderBlocks() {
         return '<input type="number" data-scope-bound="' + idx + '" data-bi="' + i + '" value="' + scopeInputValue(bd[idx], c) +
           '" min="0" max="' + hi + '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка входа ' + (ch + 1) + ' (' + fd.f + ', ' + IND_UNITS[c.unit] + '), диапазон 0…' + hi + ' ' + IND_UNITS[c.unit] + '">';
       };
-      var timeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление)">' +
+  var timeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени: 1/2/5/10/20с — на деление; 1мин/10мин — вся шкала">' +
         timeScaleOptions(b.c) +
         '</select>';
       var scopeStop = '<label class="anl-freeze" title="Остановить развертку (заморозить график для рассмотрения)"><input type="checkbox" data-anl-freeze data-bi="' + i + '"' + (b.d ? ' checked' : '') + '> стоп</label>';
@@ -1463,7 +1472,7 @@ function renderBlocks() {
           scopeStop +
         '</div>';
     } else if (b.type === LG.ANALYZER) {
-      var anlTimeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление)">' +
+  var anlTimeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени: 1/2/5/10/20с — на деление; 1мин/10мин — вся шкала">' +
         timeScaleOptions(b.c) +
         '</select>';
       var anlFreeze = '<label class="anl-freeze" title="Остановить развертку (заморозить график для рассмотрения)"><input type="checkbox" data-anl-freeze data-bi="' + i + '"' + (b.d ? ' checked' : '') + '> стоп</label>';
@@ -2038,8 +2047,7 @@ function analyzerDraw(i, h) {
   var canvas = document.querySelector('.lg-block[data-i="' + i + '"] .analyzer-chart');
   if (!canvas) return;
   var b = L.blocks[i];
-  var perDiv = Number(b.c) || 20;
-  var full = perDiv * 6;
+  var full = scopeWindowSec(b.c);
   var s = setupCanvas(canvas);
   var ctx = s.ctx, w = s.w, ch = s.h;
   var pad = { l: 16, r: 16, t: 6, b: 14 };
@@ -2197,8 +2205,7 @@ function scopeDraw(i, h) {
   var ctx = s.ctx, w = s.w, ch = s.h;
   var pad = { l: 46, r: 46, t: 8, b: 14 };
   ctx.clearRect(0, 0, w, ch);
-  var perDiv = Number(b.c) || 20;   /* секунд на деление */
-  var full = perDiv * 6;                        /* вся шкала: 6 делений */
+  var full = scopeWindowSec(b.c);               /* вся шкала: 6с…2мин или 1/10мин */
   drawGrid(ctx, w, ch, pad, 4, full / 10);      /* вертик. линии каждые 10 с */
 
   /* Трасса с платы: шаг LG_TRACE_MS × decim (пакет может прореживать
