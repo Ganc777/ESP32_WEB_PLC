@@ -1470,8 +1470,8 @@ function renderBlocks() {
         '<div class="scope-units"><span class="sb-lbl">низ</span>' + boundSel(2, 0) + unitSel(0, sch1.unit) + boundSel(3, 1) + unitSel(1, sch2.unit) + '</div>' +
         '<canvas class="scope-chart" data-scope="' + i + '" height="150"></canvas>' +
         '<div class="scope-bottom">' +
-          '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="old" title="Прокрутить раньше по буферу (доступно при «стоп»)" disabled>◀</button>' +
           '<span class="sb-units">' + timeSel + '</span>' +
+          '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="old" title="Прокрутить раньше по буферу (доступно при «стоп»)" disabled>◀</button>' +
           scopeStop +
           '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="new" title="Прокрутить новее по буферу (доступно при «стоп»)" disabled>▶</button>' +
         '</div>';
@@ -1483,8 +1483,8 @@ function renderBlocks() {
       scopeChart =
         '<canvas class="analyzer-chart" data-anl="' + i + '" height="174"></canvas>' +
         '<div class="scope-bottom">' +
-          '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="old" title="Прокрутить раньше по буферу (доступно при «стоп»)" disabled>◀</button>' +
           '<span class="sb-units">' + anlTimeSel + '</span>' +
+          '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="old" title="Прокрутить раньше по буферу (доступно при «стоп»)" disabled>◀</button>' +
           anlFreeze +
           '<button type="button" class="sb-scroll" data-scroll="' + i + '" data-scroll-dir="new" title="Прокрутить новее по буферу (доступно при «стоп»)" disabled>▶</button>' +
         '</div>';
@@ -1612,7 +1612,31 @@ function updateStats() {
   st.textContent = 'Блоков ' + L.blocks.length + '/' + LG_MAX_BLOCKS + ' · Связей ' + L.wires.length + '/' + LG_MAX_WIRES;
 }
 
-function renderCanvas() { renderBlocks(); renderWires(); growCanvas(); updateGridOverlay(); updateStats(); }
+/* renderBlocks() пересоздаёт DOM и canvas'ы приборов; после любой перерисовки
+ * (выделение, перетаскивание, изменение параметра) графики нужно рисовать
+ * заново, иначе в режиме «стоп» экран остаётся пустым до следующего опроса
+ * или смены шкалы. */
+function drawAllTraceCharts() {
+  for (var i = 0; i < L.blocks.length; i++) {
+    var b = L.blocks[i];
+    if (b.type === LG.SCOPE) {
+      var hs = L.scopeHist[i] || (L.scopeHist[i] = { h1: [], h2: [] });
+      scopeDraw(i, hs);
+    } else if (b.type === LG.ANALYZER) {
+      var ha = L.anlHist[i] || (L.anlHist[i] = { h1: [], h2: [], h3: [], h4: [] });
+      analyzerDraw(i, ha);
+    }
+  }
+}
+
+function renderCanvas() {
+  renderBlocks();
+  renderWires();
+  growCanvas();
+  updateGridOverlay();
+  updateStats();
+  drawAllTraceCharts();
+}
 
 function updateLive() {
   var svg = $('logicSvg');
@@ -3060,7 +3084,8 @@ function bindLogicUI() {
         return;
       }
       if (e.target.closest('.del') || e.target.closest('.lg-name') || e.target.closest('textarea') ||
-          e.target.closest('select') || e.target.closest('input') || e.target.closest('label')) return;
+          e.target.closest('select') || e.target.closest('input') || e.target.closest('label') ||
+          e.target.closest('.sb-scroll')) return;
       var bi = Number(block.dataset.i);
       /* Двигать блоки можно и на запущенной программе: позиция сохраняется
        * живьём и не влияет на выполнение. */
