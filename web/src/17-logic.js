@@ -62,7 +62,7 @@ var LG_DESC = [
   'Пульт EML: принимает команды из темы письма через IMAP. Тема должна совпадать с командой целиком, без учёта регистра и пробелов по краям: ОТКРЫТЬ/ЗАКРЫТЬ/СТОП или свой текст (поле «Свой текст»). «От кого» — разрешённый адрес отправителя; пусто — принимать от всех. Тело письма не скачивается. Выходы: 0 — сигнал пульта; 1 — связь с IMAP-сервером (1 — есть, 0 — нет)',
   'Индикатор: аналоговый вход (мВ) → крупное цифровое табло в блоке. Один список формата: #### — 4 целых разряда; ###.# — 3 целых и 1 знак после запятой; ##.## — 2 и 2; #.### — 1 и 3. Десятичная запятая задаёт неявный делитель 10/100/1000, а всего не более 4 цифр. Ведущие незначащие нули не показываются; если число не помещается — ----. Справа список единиц: мВ, В, мА, А, %, °C, К — выбранная единица только показывается справа от значения и не меняет пересчёт формата. Второй вход — дискретный: при 1 перед числом выводится знак минус.',
   'Термометр DS1820: DS18B20/DS18S20 по 1-Wire, один датчик на выбранном пине (внутренняя подтяжка включается автоматически; для длинной линии рекомендуется внешняя 4,7 кОм к 3,3 В). Выходы: 0 — аналоговый, температура в К×10 (2732 = 273,2 К = 0 °C); 1 — аналоговый, |°C|×10 (155 = 15,5 °C); 2 — дискретный, знак температуры °C (1 — отрицательная); 3 (нижний) — дискретный, обмен установлен (1 — датчик инициализирован и показания реально считаются). Внутренняя подтяжка выбранного пина включается автоматически. На блоке и в панели параметров отображаются поля «Температура, K» и «Температура, °C» с десятыми; незначащие нули не выводятся.',
-  'Текст комментарий: текстовое поле на холсте без входов и выходов; всегда сверху, переносит текст по строкам, можно перетаскивать и менять размер за угол, редактировать текст прямо на холсте; стиль — в нижней панели'
+  'Текст комментарий: текстовое поле на холсте без входов и выходов; до 1000 символов, всегда сверху, переносит текст по строкам, можно перетаскивать и менять размер за угол, редактировать текст прямо на холсте; стиль — в нижней панели; текстовое поле параметров — отдельной строкой на всю ширину',
 ];
 var LG_OUT_PINS = [2, 13, 14, 15, 18, 19, 25];
 var LG_IN_PINS = [2, 14, 15, 18, 19, 25, 34, 35, 36, 39];
@@ -351,14 +351,20 @@ var CMT_FGS = [
   { name: 'Фиолетовый', css: 'var(--ind-6)' },
   { name: 'Серый', css: 'var(--ind-7)' }
 ];
-/* Текст комментария хранится в четырёх строковых полях блока (s1..s4),
- * чтобы не менять размер NVS-структуры. 31+63+23+23 = 140 байт UTF-8. */
+/* Полный текст комментария (до 1000 символов) хранится в b.cmt и в
+ * отдельном NVS-ключе cNNN (до 4000 байт UTF-8). s1..s4 — legacy-префикс
+ * 31+63+23+23=140 байт для старых схем/резервных копий. */
+var CMT_MAX_CHARS = 1000;
 var CMT_PART_CAPS = [31, 63, 23, 23];
 function commentText(b) {
+  if (b && typeof b.cmt === 'string') return b.cmt;
   return ((b && b.s1) || '') + ((b && b.s2) || '') + ((b && b.s3) || '') + ((b && b.s4) || '');
 }
 function commentSetText(b, text) {
-  var bytes = new TextEncoder().encode(String(text || ''));
+  var str = Array.from(String(text || '')).slice(0, CMT_MAX_CHARS).join('');
+  b.cmt = str;
+  /* Legacy-префикс для старой прошивки/резервной копии. */
+  var bytes = new TextEncoder().encode(str);
   var pos = 0, parts = [];
   for (var i = 0; i < CMT_PART_CAPS.length; i++) {
     if (pos >= bytes.length) { parts.push(''); continue; }
@@ -371,7 +377,7 @@ function commentSetText(b, text) {
   }
   b.s1 = parts[0] || ''; b.s2 = parts[1] || '';
   b.s3 = parts[2] || ''; b.s4 = parts[3] || '';
-  return parts.join('');
+  return str;
 }
 function commentFontIndex(b) {
   var v = Number(b && b.d); if (!(v >= 0) || v >= CMT_FONTS.length) v = 0;
@@ -699,7 +705,7 @@ function logicParams(b) {
       { k: 'live-c', label: 'Температура, °C', kind: 'live-thermo-c', tip: 'текущая температура в Цельсиях со знаком, с десятыми (обновляется онлайн)' }
     ];
     case LG.COMMENT: return [
-      { k: 'cmtText', label: 'Текст', kind: 'commenttext', tip: 'Текст комментария на холсте. Переносится по строкам автоматически; до 140 байт UTF‑8' },
+      { k: 'cmtText', label: 'Текст', kind: 'commenttext', tip: 'Текст комментария на холсте. Переносится по строкам автоматически; до 1000 символов' },
       { k: 'c', label: 'Размер текста, px', kind: 'num', tip: 'Размер шрифта комментария, px', min: 8, max: 96, step: 1 },
       { k: 'd', label: 'Шрифт', kind: 'cmtfont', tip: 'Шрифт текста комментария' },
       { k: 'cmtbg', label: 'Цвет фона', kind: 'cmtbg', tip: 'Цвет фона поля комментария (подобран для светлой и тёмной темы)' },
@@ -981,7 +987,7 @@ function paramControl(spec, val, block, idx, panel) {
     }
     h += '</select>';
   } else if (spec.kind === 'commenttext') {
-    h = '<textarea class="cmt-text cmt-botedit" data-cmt="' + idx + '" rows="3" spellcheck="false" ' +
+    h = '<textarea class="cmt-text cmt-botedit" data-cmt="' + idx + '" rows="1" maxlength="1000" spellcheck="false" ' +
         'title="' + tip + '">' + esc(v || '') + '</textarea>';
   } else if (spec.kind === 'cmtfont' || spec.kind === 'cmtbg' || spec.kind === 'cmtfg') {
     var cmtList = spec.kind === 'cmtfont' ? CMT_FONTS : (spec.kind === 'cmtbg' ? CMT_BGS : CMT_FGS);
@@ -1402,7 +1408,7 @@ function renderBlocks() {
           '<span class="cmt-title">Комментарий</span>' +
           '<span class="del" data-del="' + i + '" title="Удалить комментарий">✕</span>' +
         '</div>' +
-        '<textarea class="cmt-text" data-cmt="' + i + '" spellcheck="false" ' +
+        '<textarea class="cmt-text" data-cmt="' + i + '" maxlength="1000" spellcheck="false" ' +
           'aria-label="Текст комментария" title="Редактирование текста комментария">' +
           esc(commentText(b)) + '</textarea>' +
         '<span class="cmt-resize" data-cmt-resize="' + i + '" title="Потянуть, чтобы изменить размер"></span>';
@@ -1798,7 +1804,7 @@ function selectBlock(i) {
       else if (specs[s].kind === 'cmtbg') specVal = commentBgIndex(L.blocks[i]);
       else if (specs[s].kind === 'cmtfg') specVal = commentFgIndex(L.blocks[i]);
       else if (specs[s].kind === 'cmtfont') specVal = commentFontIndex(L.blocks[i]);
-      h += '<div class="lp">' + paramControl(specs[s], specVal, L.blocks[i], i, true) + '</div>';
+      h += '<div class="lp' + (specs[s].kind === 'commenttext' ? ' lp-cmt-text' : '') + '">' + paramControl(specs[s], specVal, L.blocks[i], i, true) + '</div>';
     }
     if (L.blocks[i].type === LG.ADC_IN) {
       var coeff = (L.blocks[i].e || 1000) / 1000;
@@ -1961,7 +1967,8 @@ function loadLogic() {
         bb = scopePackLegacy(bb);
       }
       return { type: b.type, x: b.x || 0, y: b.y || 0, a: ba, b: bb, c: bc, d: bd,
-               e: be, name: b.name || '', s1: bs1, s2: b.s2 || '', s3: bs3, s4: bs4 };
+               e: be, name: b.name || '', s1: bs1, s2: b.s2 || '', s3: bs3, s4: bs4,
+               cmt: b.type === LG.COMMENT && typeof b.cmt === 'string' ? b.cmt : null };
     });
     L.wires = d.wires || [];
     L.running = !!d.running;
@@ -2485,7 +2492,7 @@ function saveLogic() {
   }
   var body = JSON.stringify({
     running: L.running,
-    blocks: L.blocks.map(function (b) { return { type: b.type, x: b.x, y: b.y, a: b.a, b: b.b, c: b.c, d: b.d, e: b.e, name: b.name || '', s1: b.s1 || '', s2: b.s2 || '', s3: b.s3 || '', s4: b.s4 || '' }; }),
+    blocks: L.blocks.map(function (b) { return { type: b.type, x: b.x, y: b.y, a: b.a, b: b.b, c: b.c, d: b.d, e: b.e, name: b.name || '', s1: b.s1 || '', s2: b.s2 || '', s3: b.s3 || '', s4: b.s4 || '', cmt: b.type === LG.COMMENT ? commentText(b) : '' }; }),
     wires: L.wires
   });
   return fetch('/api/logic', {
@@ -2719,7 +2726,8 @@ function paramPinLocked(blk, key) {
 function liveBlockJson(i) {
   var b = L.blocks[i];
   return { id: i, type: b.type, x: b.x, y: b.y, a: b.a, b: b.b, c: b.c, d: b.d, e: b.e,
-           name: b.name || '', s1: b.s1 || '', s2: b.s2 || '', s3: b.s3 || '', s4: b.s4 || '' };
+           name: b.name || '', s1: b.s1 || '', s2: b.s2 || '', s3: b.s3 || '', s4: b.s4 || '',
+           cmt: b.type === LG.COMMENT ? commentText(b) : '' };
 }
 
 function queueLive(i) {

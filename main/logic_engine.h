@@ -33,6 +33,8 @@
 #define LG_MAX_IN   8
 #define LG_MAX_OUT  11
 #define LG_COUNTER_OUT_MAX 10
+#define LG_COMMENT_MAX_CHARS 1000u   /* символов Unicode (code points) */
+#define LG_COMMENT_MAX_BYTES 4000u   /* максимум UTF-8 для 1000 символов (4 байта/символ) */
 
 /* «Виртуальный» пин блока «Выход»: GPIO не занимается, сигнал проходит сквозь
  * блок (с возможной инверсией) — для цепочек/преобразователей, когда свободных
@@ -190,8 +192,10 @@ esp_err_t logic_calibrate(int index, uint32_t measured_mv);
  * (logic_live_check вернёт ESP_ERR_INVALID_STATE). */
 esp_err_t logic_live_check(int index, const logic_block_t *blk);
 esp_err_t logic_live_update(int index, const logic_block_t *blk);
-esp_err_t logic_live_comment_add(const logic_block_t *blk);
+esp_err_t logic_live_comment_add(const logic_block_t *blk, const char *text);
 esp_err_t logic_live_comment_delete(int index);
+int logic_comment_text_get(int index, char *dst, size_t cap);
+esp_err_t logic_comment_set_text(int index, const char *text);
 /* Сброс рабочих состояний блоков в исходное (без остановки программы):
  * ПИ-интеграторы, таймеры, счётчики, защёлки (SR), пульты (REMOTE), календарь
  * и сохранённые в NVS состояния. Настройки блоков и связи не меняются. */

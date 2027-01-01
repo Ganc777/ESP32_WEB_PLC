@@ -160,6 +160,10 @@ static char s_call_dtmf[24];          /* принятые DTMF-коды теку
 static volatile bool s_persist_dirty; /* состояние пульта/защёлки/календаря изменилось */
 static int64_t s_persist_last_us;     /* когда состояние последний раз писали в NVS */
 static EXT_RAM_BSS_ATTR uint32_t s_persist_obs[LOGIC_MAX_BLOCKS]; /* последние наблюдённые значения */
+/* Длинный текст комментариев (до1000 символов) храним отдельно от
+ * logic_block_t, чтобы не раздувать NVS-блоб всех128 блоков. Буфер
+ * выделяется только для реальных COMMENT-блоков (PSRAM), NVS-ключ cNNN. */
+static EXT_RAM_BSS_ATTR char *s_comment_text[LOGIC_MAX_BLOCKS];
 static int64_t s_persist_chg_us;      /* когда состояние последний раз изменилось */
 static bool s_persist_chg_seen;       /* было ли уже изменение (для интервала) */
 static bool s_persist_blocked;        /* запись в NVS приостановлена (частые изменения) */
@@ -869,6 +873,100 @@ static void blk_key(int i, char *out, size_t cap)
     snprintf(out, cap, "b%03d", i);
 }
 
+static void comment_key(int i, char *out, size_t cap)
+{
+    snprintf(out, cap, "c%03d", i);
+}
+
+/* Копирует не более LG_COMMENT_MAX_CHARS кодовых точек UTF-8 и не более
+ * LG_COMMENT_MAX_BYTES байт. Битые последовательности пропускаются. */
+static void comment_copy_clamped(char *dst, const char *src)
+{
+    if (!dst) {
+        return;
+    }
+    const unsigned char *p = (const unsigned char *)(src ? src : "");
+    size_t o = 0;
+    int chars = 0;
+    while (*p && chars < (int)LG_COMMENT_MAX_CHARS) {
+        const unsigned char c = *p;
+        int n = 1;
+        if ((c & 0xE0) == 0xC0) {
+            n = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            n = 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            n = 4;
+        } else if (c >= 0x80) {
+            p++;
+            continue;
+        }
+        bool valid = true;
+        for (int j = 1; j < n; j++) {
+            if ((p[j] & 0xC0) != 0x80) {
+                valid = false;
+                break;
+            }
+        }
+        if (!valid) {
+            p++;
+            continue;
+        }
+        if (o + (size_t)n > LG_COMMENT_MAX_BYTES) {
+            break;
+        }
+        memcpy(dst + o, p, (size_t)n);
+        o += (size_t)n;
+        p += n;
+        chars++;
+    }
+    dst[o] = '\0';
+}
+
+static char *comment_alloc(void)
+{
+    char *p = (char *)heap_caps_calloc(1, LG_COMMENT_MAX_BYTES + 1, MALLOC_CAP_SPIRAM);
+    if (!p) {
+        p = (char *)calloc(1, LG_COMMENT_MAX_BYTES + 1);
+    }
+    return p;
+}
+
+static void comment_free_all(void)
+{
+    for (int i = 0; i < LOGIC_MAX_BLOCKS; i++) {
+        if (s_comment_text[i]) {
+            free(s_comment_text[i]);
+            s_comment_text[i] = NULL;
+        }
+    }
+}
+
+static void comment_from_legacy(const logic_block_t *b, char *dst)
+{
+    if (!dst) {
+        return;
+    }
+    char legacy[sizeof(b->str1) + sizeof(b->str2) + sizeof(b->str3) + sizeof(b->str4)];
+    snprintf(legacy, sizeof(legacy), "%s%s%s%s", b->str1, b->str2, b->str3, b->str4);
+    comment_copy_clamped(dst, legacy);
+}
+
+/* Полная загрузка схемы (logic_save) начинает текст комментария с короткого
+ * legacy-поля; web_server затем подставляет полный cmt из JSON (если есть). */
+static void comment_rebuild_from_legacy_locked(void)
+{
+    comment_free_all();
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].blk.type == LG_COMMENT) {
+            s_comment_text[i] = comment_alloc();
+            if (s_comment_text[i]) {
+                comment_from_legacy(&s_b[i].blk, s_comment_text[i]);
+            }
+        }
+    }
+}
+
 static esp_err_t save_cfg(void)
 {
     nvs_handle_t h;
@@ -900,6 +998,15 @@ static esp_err_t save_cfg(void)
     }
     if (err == ESP_OK) {
         err = nvs_set_i32(h, "run", s_running ? 1 : 0);
+    }
+    /* Длинные тексты комментариев — отдельные ключи cNNN; пишем только для
+     * реальных COMMENT-блоков (обычно их единицы), не раздувая блоб blocks. */
+    for (int i = 0; i < s_nb && err == ESP_OK; i++) {
+        if (s_b[i].blk.type == LG_COMMENT) {
+            char ck[16];
+            comment_key(i, ck, sizeof(ck));
+            err = nvs_set_str(h, ck, s_comment_text[i] ? s_comment_text[i] : "");
+        }
     }
     const uint32_t next_gen = s_cfg_gen + 1u;
     if (err == ESP_OK) {
@@ -2698,6 +2805,28 @@ void logic_engine_init(void)
             s_nb = nb;
             s_nw = nw;
             s_running = run != 0;
+            /* Длинный текст комментариев: ключ cNNN, иначе — миграция из
+             * старых s1..s4 (до140 байт) без потери существующих схем. */
+            comment_free_all();
+            for (int i = 0; i < nb; i++) {
+                if (s_b[i].blk.type != LG_COMMENT) {
+                    continue;
+                }
+                char *ct = comment_alloc();
+                if (!ct) {
+                    ESP_LOGW(TAG, "comment text alloc failed at block %d", i);
+                    continue;
+                }
+                char ck[16];
+                comment_key(i, ck, sizeof(ck));
+                size_t clen = LG_COMMENT_MAX_BYTES + 1;
+                if (nvs_get_str(h, ck, ct, &clen) != ESP_OK) {
+                    comment_from_legacy(&s_b[i].blk, ct);
+                } else {
+                    ct[LG_COMMENT_MAX_BYTES] = '\0';
+                }
+                s_comment_text[i] = ct;
+            }
             persist_load();
             /* Снимок шага из RTC после нашей перезагрузки (кнопка REBOOT).
              * Проверяем поколение конфигурации: после изменения схемы старый
@@ -2861,6 +2990,10 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
     s_nb = nb;
     s_nw = nw;
     s_running = running;
+    /* Полный текст комментариев web_server передаст сразу после logic_save
+     * через logic_comment_set_text(); пока берём legacy-префикс из s1..s4,
+     * чтобы прямая загрузка backup не оставила текст старого комментария. */
+    comment_rebuild_from_legacy_locked();
     /* Новая схема — состояния свежие: сбрасываем наблюдение и защиту от
      * частой записи; устаревший блоб persist перезапишется по тику. */
     memset(s_persist_obs, 0, sizeof(s_persist_obs));
@@ -2903,6 +3036,7 @@ esp_err_t logic_clear(void)
     s_running = false;
     memset(s_b, 0, sizeof(s_b));
     memset(s_w, 0, sizeof(s_w));
+    comment_free_all();
     memset(s_persist, 0, sizeof(s_persist));
     memset(s_persist_obs, 0, sizeof(s_persist_obs));
     s_persist_dirty = false;
@@ -3215,7 +3349,7 @@ esp_err_t logic_live_update(int index, const logic_block_t *blk)
 /* Комментарий не участвует в вычислениях, поэтому его можно добавлять и
  * удалять на работающей схеме. Остальные блоки/состояния (включая ПИ,
  * таймеры и трассы) сохраняем; при удалении сдвигаем индексы и провода. */
-esp_err_t logic_live_comment_add(const logic_block_t *blk)
+esp_err_t logic_live_comment_add(const logic_block_t *blk, const char *text)
 {
     if (!blk || blk->type != LG_COMMENT) {
         return ESP_ERR_INVALID_ARG;
@@ -3231,6 +3365,17 @@ esp_err_t logic_live_comment_add(const logic_block_t *blk)
     memset(&s_trace[idx], 0, sizeof(s_trace[idx]));
     memset(&s_persist[idx], 0, sizeof(s_persist[idx]));
     memset(&s_persist_obs[idx], 0, sizeof(s_persist_obs[idx]));
+    char *ct = comment_alloc();
+    if (!ct) {
+        unlock();
+        return ESP_ERR_NO_MEM;
+    }
+    if (text) {
+        comment_copy_clamped(ct, text);
+    } else {
+        comment_from_legacy(blk, ct);
+    }
+    s_comment_text[idx] = ct;
     s_nb++;
     /* Структура изменилась — пишем цельный снимок и гасим старые per-block
      * live-обёртки (их поколение устареет после save_cfg). */
@@ -3249,12 +3394,19 @@ esp_err_t logic_live_comment_delete(int index)
         return ESP_ERR_INVALID_ARG;
     }
     const int move = s_nb - index - 1;
+    char *removed = s_comment_text[index];
     if (move > 0) {
         memmove(&s_b[index], &s_b[index + 1], (size_t)move * sizeof(s_b[0]));
         memmove(&s_trace[index], &s_trace[index + 1], (size_t)move * sizeof(s_trace[0]));
         memmove(&s_persist[index], &s_persist[index + 1], (size_t)move * sizeof(s_persist[0]));
         memmove(&s_persist_obs[index], &s_persist_obs[index + 1],
                 (size_t)move * sizeof(s_persist_obs[0]));
+        memmove(&s_comment_text[index], &s_comment_text[index + 1],
+                (size_t)move * sizeof(s_comment_text[0]));
+    }
+    s_comment_text[s_nb - 1] = NULL;
+    if (removed) {
+        free(removed);
     }
     s_nb--;
     memset(&s_b[s_nb], 0, sizeof(s_b[s_nb]));
@@ -3283,6 +3435,61 @@ esp_err_t logic_live_comment_delete(int index)
     const esp_err_t err = save_cfg();
     unlock();
     return err;
+}
+
+int logic_comment_text_get(int index, char *dst, size_t cap)
+{
+    if (!dst || cap == 0) {
+        return 0;
+    }
+    dst[0] = '\0';
+    int ok = 0;
+    lock();
+    if (index >= 0 && index < s_nb && s_b[index].blk.type == LG_COMMENT &&
+        s_comment_text[index]) {
+        snprintf(dst, cap, "%s", s_comment_text[index]);
+        ok = 1;
+    }
+    unlock();
+    return ok;
+}
+
+/* Live-правка длинного текста комментария. Пишем cNNN сразу (вызывается
+ * после паузы ввода ~0.3 с), чтобы текст не потерялся; остальные поля блока
+ * идут обычной deferred live-записью. */
+esp_err_t logic_comment_set_text(int index, const char *text)
+{
+    lock();
+    if (index < 0 || index >= s_nb || s_b[index].blk.type != LG_COMMENT) {
+        unlock();
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!s_comment_text[index]) {
+        s_comment_text[index] = comment_alloc();
+        if (!s_comment_text[index]) {
+            unlock();
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    char *dst = s_comment_text[index];
+    if (strcmp(dst, text ? text : "") != 0) {
+        comment_copy_clamped(dst, text ? text : "");
+        char ck[16];
+        comment_key(index, ck, sizeof(ck));
+        nvs_handle_t h;
+        esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+        if (err == ESP_OK) {
+            err = nvs_set_str(h, ck, dst);
+            if (err == ESP_OK) {
+                err = nvs_commit(h);
+            }
+            nvs_close(h);
+        }
+        unlock();
+        return err;
+    }
+    unlock();
+    return ESP_OK;
 }
 
 esp_err_t logic_reset_state(void)

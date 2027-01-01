@@ -2659,34 +2659,41 @@ static esp_err_t logic_get(httpd_req_t *req)
     web_request_begin();
     EXT_RAM_BSS_ATTR static logic_block_t blocks[LOGIC_MAX_BLOCKS];
     EXT_RAM_BSS_ATTR static logic_wire_t  wires[LOGIC_MAX_WIRES];
-    EXT_RAM_BSS_ATTR static char body[65536];
+    EXT_RAM_BSS_ATTR static char body[131072];
     EXT_RAM_BSS_ATTR static logic_live_t live;
     logic_snapshot(blocks, wires, &live);
 
     EXT_RAM_BSS_ATTR static char dtmf_rx[64];
     EXT_RAM_BSS_ATTR static char dtmf_esc[128];
+    EXT_RAM_BSS_ATTR static char cmt_raw[LG_COMMENT_MAX_BYTES + 1];
+    EXT_RAM_BSS_ATTR static char cmt_esc[9000];
     logic_dtmf_text(dtmf_rx, sizeof(dtmf_rx));
     json_escape_into(dtmf_esc, sizeof(dtmf_esc), dtmf_rx);
     int used = snprintf(body, sizeof(body),
                         "{\"running\":%d,\"eval_us\":%u,\"dtmf\":\"%s\",\"blocks\":[",
                         live.running ? 1 : 0, (unsigned)live.eval_us, dtmf_esc);
-    for (int i = 0; i < live.block_count && used + 900 < (int)sizeof(body); i++) {
+    for (int i = 0; i < live.block_count && used + 10000 < (int)sizeof(body); i++) {
         char nm[48], s1[96], s2[192], s3[80], s4[80];
         json_escape_into(nm, sizeof(nm), blocks[i].name);
         json_escape_into(s1, sizeof(s1), blocks[i].str1);
         json_escape_into(s2, sizeof(s2), blocks[i].str2);
         json_escape_into(s3, sizeof(s3), blocks[i].str3);
         json_escape_into(s4, sizeof(s4), blocks[i].str4);
+        cmt_raw[0] = '\0';
+        if (blocks[i].type == LG_COMMENT) {
+            logic_comment_text_get(i, cmt_raw, sizeof(cmt_raw));
+        }
+        json_escape_into(cmt_esc, sizeof(cmt_esc), cmt_raw);
         used += snprintf(body + used, sizeof(body) - used,
                          "%s{\"id\":%d,\"type\":%u,\"x\":%d,\"y\":%d,"
                          "\"a\":%d,\"b\":%d,\"c\":%d,\"d\":%u,\"e\":%d,"
-                         "\"name\":\"%s\",\"s1\":\"%s\",\"s2\":\"%s\",\"s3\":\"%s\",\"s4\":\"%s\","
+                         "\"name\":\"%s\",\"s1\":\"%s\",\"s2\":\"%s\",\"s3\":\"%s\",\"s4\":\"%s\",\"cmt\":\"%s\","
                          "\"out\":[",
                          i ? "," : "", i, (unsigned)blocks[i].type,
                          (int)blocks[i].x, (int)blocks[i].y, (int)blocks[i].a,
                          (int)blocks[i].b, (int)blocks[i].c, (unsigned)blocks[i].d,
                          (int)blocks[i].e,
-                         nm, s1, s2, s3, s4);
+                         nm, s1, s2, s3, s4, cmt_esc);
         const int nout = logic_block_outputs_of(&blocks[i]);
         for (int k = 0; k < nout; k++) {
             used += snprintf(body + used, sizeof(body) - used, "%s%u",
@@ -2902,7 +2909,7 @@ static esp_err_t logic_traces_dump(httpd_req_t *req)
 static esp_err_t logic_post(httpd_req_t *req)
 {
     web_request_begin();
-    EXT_RAM_BSS_ATTR static char body[65536];
+    EXT_RAM_BSS_ATTR static char body[131072];
     const int n = read_body(req, body, sizeof(body) - 1);
     if (n <= 0) {
         send_json_error(req, n == -2 ? "413 Payload Too Large" : "400 Bad Request",
@@ -2953,10 +2960,9 @@ static esp_err_t logic_post(httpd_req_t *req)
             nw++;
         }
     }
-    cJSON_Delete(root);
-
     const esp_err_t save_err = logic_save(blocks, nb, wires, nw, running);
     if (save_err == ESP_ERR_INVALID_ARG) {
+        cJSON_Delete(root);
         send_json_error(req, "400 Bad Request", "некорректная схема (пин/тип/связь)");
         return ESP_OK;
     }
@@ -2968,9 +2974,29 @@ static esp_err_t logic_post(httpd_req_t *req)
                  "схема применена, но не сохранена во flash: %s",
                  esp_err_to_name(save_err));
         eventlog_add(EVT_ERROR, "логика", "сохранение", emsg, -1);
+        cJSON_Delete(root);
         send_json_error(req, "500 Internal Server Error", emsg);
         return ESP_OK;
     }
+    /* Полный текст комментария (до1000 символов) хранится отдельно от
+     * legacy s1..s4; после сохранения схемы переносим cmt из JSON в NVS cNNN. */
+    if (cJSON_IsArray(bs)) {
+        cJSON *it;
+        int ci = 0;
+        cJSON_ArrayForEach(it, bs) {
+            if (ci >= nb) {
+                break;
+            }
+            if (blocks[ci].type == LG_COMMENT) {
+                cJSON *cm = cJSON_GetObjectItem(it, "cmt");
+                if (cJSON_IsString(cm)) {
+                    logic_comment_set_text(ci, cm->valuestring);
+                }
+            }
+            ci++;
+        }
+    }
+    cJSON_Delete(root);
     send_ok(req);
     return ESP_OK;
 }
@@ -3014,13 +3040,14 @@ static esp_err_t logic_live_post(httpd_req_t *req)
         parse_logic_block(it, &blocks[cnt]);
         cnt++;
     }
-    cJSON_Delete(root);
     if (cnt == 0) {
+        cJSON_Delete(root);
         send_json_error(req, "400 Bad Request", "пустой список блоков");
         return ESP_OK;
     }
     for (int i = 0; i < cnt; i++) {
         if (logic_live_check(ids[i], &blocks[i]) != ESP_OK) {
+            cJSON_Delete(root);
             send_json_error(req, "400 Bad Request",
                             "на ходу нельзя менять тип, пин или подтяжку блока");
             return ESP_OK;
@@ -3028,10 +3055,28 @@ static esp_err_t logic_live_post(httpd_req_t *req)
     }
     for (int i = 0; i < cnt; i++) {
         if (logic_live_update(ids[i], &blocks[i]) != ESP_OK) {
+            cJSON_Delete(root);
             send_json_error(req, "400 Bad Request", "не удалось применить блок");
             return ESP_OK;
         }
     }
+    /* cmt комментария идёт отдельным длинным хранилищем cNNN (не влезает в
+     * legacy s1..s4). Блок уже применён; текст обновляем после проверки
+     * всего пакета, чтобы не было частичного применения при ошибке. */
+    int ci = 0;
+    cJSON_ArrayForEach(it, bs) {
+        if (ci >= cnt) {
+            break;
+        }
+        if (blocks[ci].type == LG_COMMENT && ids[ci] >= 0) {
+            cJSON *cm = cJSON_GetObjectItem(it, "cmt");
+            if (cJSON_IsString(cm)) {
+                logic_comment_set_text(ids[ci], cm->valuestring);
+            }
+        }
+        ci++;
+    }
+    cJSON_Delete(root);
     send_ok(req);
     return ESP_OK;
 }
@@ -3042,7 +3087,7 @@ static esp_err_t logic_live_post(httpd_req_t *req)
 static esp_err_t logic_live_comment_add_post(httpd_req_t *req)
 {
     web_request_begin();
-    EXT_RAM_BSS_ATTR static char body[4096];
+    EXT_RAM_BSS_ATTR static char body[16384];
     const int n = read_body(req, body, sizeof(body) - 1);
     if (n <= 0) {
         send_json_error(req, "400 Bad Request", n == -2 ? "413 Payload Too Large" : "нет тела запроса");
@@ -3060,12 +3105,15 @@ static esp_err_t logic_live_comment_add_post(httpd_req_t *req)
     }
     logic_block_t blk;
     parse_logic_block(bo, &blk);
-    cJSON_Delete(root);
     if (blk.type != LG_COMMENT) {
+        cJSON_Delete(root);
         send_json_error(req, "400 Bad Request", "так можно добавить только комментарий");
         return ESP_OK;
     }
-    const esp_err_t err = logic_live_comment_add(&blk);
+    cJSON *cm = cJSON_GetObjectItem(bo, "cmt");
+    const char *cmt = cJSON_IsString(cm) ? cm->valuestring : NULL;
+    const esp_err_t err = logic_live_comment_add(&blk, cmt);
+    cJSON_Delete(root);
     if (err != ESP_OK) {
         send_json_error(req, "400 Bad Request", err == ESP_ERR_NO_MEM ? "нет места для блока" : "не удалось добавить комментарий");
         return ESP_OK;
