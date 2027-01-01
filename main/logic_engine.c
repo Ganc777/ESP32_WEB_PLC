@@ -1375,8 +1375,10 @@ static bool text_ascii_only(const char *s)
 
 /* Текст для SMS/TG/EML с необязательными значениями входов.
  * Порт 1 — дискретный (1 => str3, 0 => str4; пусто => ДА/НЕТ), порт 2 — аналоговый (мВ).
- * Формат: "<текст>[: ДА|: НЕТ][: <значение> <единица>]". При двух галочках
- * сначала идёт дискретное значение, затем аналоговое. Формат (e): #### / ###.# /
+ * Формат: "<текст><ДА|НЕТ><значение> <единица>" — БЕЗ автоматических
+ * разделителей ": " или пробелов между полями; пользователь сам пишет
+ * нужные пробелы/разделители в полях дополнительных значений и текста.
+ * При двух галочках сначала идёт дискретное значение, затем аналоговое. Формат (e): #### / ###.# /
  * ##.## / #.### — число знаков и неявный делитель 1/10/100/1000; единица (d)
  * только подписывается (для SMS — латиницей). */
 static void build_text_message(const logic_block_t *blk, const bstate_t *b,
@@ -1394,7 +1396,7 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
                                  ? blk->str3 : (sms ? "Yes" : "ДА");
             const char *off = (blk->str4[0] && (!sms || text_ascii_only(blk->str4)))
                                   ? blk->str4 : (sms ? "No" : "НЕТ");
-            snprintf(out + n, cap - n, ": %s", b->in[1] ? on : off);
+            snprintf(out + n, cap - n, "%s", b->in[1] ? on : off);
         }
     }
     if (blk->c) {
@@ -1432,18 +1434,18 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
             static const uint32_t int_max[] = { 9999, 999, 99, 9 };
             const uint32_t ip = mv / divs[fmt];
             if (ip > int_max[fmt]) {
-                snprintf(out + n, cap - n, ": ---- %s", uname);
+                snprintf(out + n, cap - n, "---- %s", uname);
             } else if (fmt == 1) {
-                snprintf(out + n, cap - n, ": %lu,%lu %s",
+                snprintf(out + n, cap - n, "%lu,%lu %s",
                          (unsigned long)ip, (unsigned long)(mv % 10u), uname);
             } else if (fmt == 2) {
-                snprintf(out + n, cap - n, ": %lu,%02lu %s",
+                snprintf(out + n, cap - n, "%lu,%02lu %s",
                          (unsigned long)ip, (unsigned long)(mv % 100u), uname);
             } else if (fmt == 3) {
-                snprintf(out + n, cap - n, ": %lu,%03lu %s",
+                snprintf(out + n, cap - n, "%lu,%03lu %s",
                          (unsigned long)ip, (unsigned long)(mv % 1000u), uname);
             } else {
-                snprintf(out + n, cap - n, ": %lu %s", (unsigned long)ip, uname);
+                snprintf(out + n, cap - n, "%lu %s", (unsigned long)ip, uname);
             }
         }
     }
