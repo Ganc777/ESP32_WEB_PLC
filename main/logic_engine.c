@@ -33,6 +33,7 @@
 #include "tg_remote.h"
 #include "em_remote.h"
 #include "notify.h"
+#include <math.h>
 
 /* Контроллер синего светодиода находится в main.c; блоки OUTPUT на GPIO13 управляют им. */
 void led_set_base(bool on);
@@ -108,6 +109,16 @@ typedef struct {
     int64_t pid_integral;   /* интегральная сумма ПИД-аналогового (мВ·тик) */
     int64_t lpf_state;      /* сглаженное значение фильтра инерции (×65536) */
     uint32_t pid_bal_ticks; /* ПИД: миллисекунд подряд в балансе (для антиспама журнала) */
+    /* Автоподбор ПИ (relay feedback): состояние не сохраняется в NVS. */
+    uint8_t  at_state;      /* 0 idle, 1 active, 2 success, 3 failure */
+    uint8_t  at_fail;       /* 1 таймаут,2 нет колебаний,3 Kp вне,4 время вне,5 прерван */
+    uint8_t  at_relay_high;
+    uint8_t  at_edges;      /* число полных периодов колебаний */
+    uint32_t at_start_ms;
+    uint32_t at_last_rise_ms;
+    uint32_t at_tu_ms_sum;
+    int32_t  at_min_in;
+    int32_t  at_max_in;
     int16_t thermo_tenths;  /* последняя температура °C, десятые доли (со знаком) */
     uint8_t thermo_negative;/* знак исходной температуры °C */
     uint8_t thermo_valid;   /* датчик прочитан и CRC верен */
@@ -1436,6 +1447,114 @@ static void build_text_message(const logic_block_t *blk, const bstate_t *b,
     }
 }
 
+static uint32_t autotune_timeout_s(const logic_block_t *blk)
+{
+    const int m = atoi(blk->str3);
+    const int mins = (m == 5 || m == 10 || m == 30) ? m : 10;
+    return (uint32_t)mins * 60u;
+}
+
+static void pid_autotune_reset_runtime(bstate_t *b)
+{
+    b->out[0] = 0;
+    b->out[1] = 0;
+    b->out[2] = 0;
+    b->out_mv[0] = 0;
+    b->pid_integral = 0;
+    b->pid_bal_ticks = 0;
+    b->counter = 0;
+    b->gen_phase = 0;
+}
+
+static void pid_autotune_fail(bstate_t *b, uint8_t code)
+{
+    b->at_state = 3;
+    b->at_fail = code;
+    pid_autotune_reset_runtime(b);
+}
+
+/* Один такт relay-feedback автоподбора. max_out — верхний предел выхода
+ * (для PID_A из поля «Максимум выхода», для PID — из «Максимум ШИМ, %»).
+ * Возвращает true, пока такт полностью обслужен автоподбором. */
+static bool pid_autotune_step(int index, bstate_t *b, uint32_t max_out,
+                              uint32_t setpoint, int32_t in, uint32_t tick_ms)
+{
+    (void)tick_ms;
+    if (b->at_state != 1) {
+        return false;
+    }
+    const int64_t now_ms = esp_timer_get_time() / 1000LL;
+    if (now_ms - (int64_t)b->at_start_ms >= (int64_t)autotune_timeout_s(&b->blk) * 1000LL) {
+        pid_autotune_fail(b, 1);
+        return true;
+    }
+    if (in < b->at_min_in) {
+        b->at_min_in = in;
+    }
+    if (in > b->at_max_in) {
+        b->at_max_in = in;
+    }
+    const int32_t err = b->blk.e ? (in - (int32_t)setpoint)
+                                 : ((int32_t)setpoint - in);
+    int32_t band = b->blk.b;
+    if (band < 2) {
+        band = 2;
+    }
+    if (!b->at_relay_high) {
+        if (err >= band) {
+            b->at_relay_high = 1;
+            const uint32_t now32 = (uint32_t)now_ms;
+            if (b->at_last_rise_ms) {
+                b->at_tu_ms_sum += now32 - b->at_last_rise_ms;
+                b->at_edges++;
+                b->at_last_rise_ms = now32;
+                if (b->at_edges >= 3) {
+                    /* Три полных периода. Амплитуда входа — полуразмах;
+                     * relay amplitude d=max_out/2, Ku=4d/(pi*a). */
+                    const float amp = ((float)b->at_max_in - (float)b->at_min_in) / 2.0f;
+                    if (amp < 1.0f) {
+                        pid_autotune_fail(b, 2);
+                        return true;
+                    }
+                    const float tu_s = ((float)b->at_tu_ms_sum / (float)b->at_edges) / 1000.0f;
+                    const float ku = (2.0f * (float)max_out) / (3.14159265f * amp);
+                    /* Tyreus–Luyben для PI: Kp=Ku/3.2, Ti=2.2*Tu.
+                     * В текущем ПИ эффективное Ti = c/5, поэтому c=11*Tu. */
+                    const int32_t new_kp = (int32_t)(ku / 3.2f + 0.5f);
+                    const int32_t new_c = (int32_t)(tu_s * 2.2f * 5.0f + 0.5f);
+                    if (new_kp < 1 || new_kp > 100) {
+                        pid_autotune_fail(b, 3);
+                        return true;
+                    }
+                    if (new_c < 1 || new_c > 3600) {
+                        pid_autotune_fail(b, 4);
+                        return true;
+                    }
+                    b->blk.d = new_kp;
+                    b->blk.c = new_c;
+                    b->at_state = 2;
+                    b->at_fail = 0;
+                    pid_autotune_reset_runtime(b);
+                    /* Результат должен сохраниться как live-правка блока. */
+                    s_cfg_dirty = true;
+                    s_cfg_dirty_us = esp_timer_get_time();
+                    s_cfg_dirty_mask[index >> 3] |= (uint8_t)(1u << (index & 7));
+                    return true;
+                }
+            } else {
+                b->at_last_rise_ms = now32;
+            }
+        }
+    } else if (err <= -band) {
+        b->at_relay_high = 0;
+    }
+    b->out_mv[0] = b->at_relay_high ? max_out : 0;
+    b->out[0] = 0;
+    b->out[1] = 0;
+    b->out[2] = 0;
+    return true;
+}
+
 static void evaluate_tick(void)
 {
     const uint32_t tick_ms = s_tick_us / 1000u;
@@ -2123,6 +2242,12 @@ static void evaluate_tick(void)
             const uint32_t settle_s = (uint32_t)blk->c > 0 ? (uint32_t)blk->c : 6;
             const uint32_t kp = (uint32_t)blk->d > 0 ? (uint32_t)blk->d : 10;
             const uint8_t cool = (uint8_t)blk->e;
+            /* «Максимум ШИМ, %» (str2): 1…100, пусто/некорректно →100%. */
+            int32_t pct = atoi(blk->str2);
+            if (pct < 1 || pct > 100) {
+                pct = 100;
+            }
+            const uint32_t pwm_limit = LG_VALUE_MAX * (uint32_t)pct / 100u;
             const uint32_t half = dead / 2;
             const uint32_t in = b->in_mv[0];
             /* Enable: вход1; неподключённый вход разрешает работу. Низкий
@@ -2130,6 +2255,10 @@ static void evaluate_tick(void)
              * интегратор/таймеры, чтобы не копить состояние в паузе. */
             const bool enabled = !b->in_wired[1] || i1 != 0;
             if (!enabled) {
+                if (b->at_state == 1) {
+                    b->at_state = 3;
+                    b->at_fail = 5;
+                }
                 b->out[0] = 0;
                 b->out[1] = 0;
                 b->out[2] = 0;
@@ -2138,6 +2267,20 @@ static void evaluate_tick(void)
                 b->pid_bal_ticks = 0;
                 b->counter = 0;
                 b->gen_phase = 0;
+                break;
+            }
+            /* Времяпропорциональное ШИМ: период из str1 (не меняется
+             * автоподбором). */
+            const uint32_t pwm_s = (uint32_t)atoi(blk->str1);
+            const uint32_t period_us = (pwm_s > 0 ? pwm_s : 10) * 1000000u;
+            if (pid_autotune_step(i, b, pwm_limit, setpoint, (int32_t)in, tick_ms)) {
+                b->gen_phase += s_tick_us;
+                if (b->gen_phase >= period_us) {
+                    b->gen_phase %= period_us;
+                }
+                const uint32_t at_out = b->out_mv[0];
+                const uint32_t at_duty = (uint32_t)((uint64_t)at_out * period_us / LG_VALUE_MAX);
+                b->out[0] = (b->gen_phase < at_duty) ? 1 : 0;
                 break;
             }
             const int32_t err = cool ? (int32_t)in - (int32_t)setpoint
@@ -2157,7 +2300,7 @@ static void evaluate_tick(void)
             if (settle_s > 0) {
                 b->pid_integral += (int64_t)e * (int64_t)s_tick_us;
                 I = b->pid_integral * kp / ((int64_t)settle_s * 200000);
-                const int64_t lim = (int64_t)LG_VALUE_MAX * settle_s * 200000 / kp;
+                const int64_t lim = (int64_t)pwm_limit * settle_s * 200000 / kp;
                 if (b->pid_integral > lim) {
                     b->pid_integral = lim;
                 } else if (b->pid_integral < -lim) {
@@ -2168,13 +2311,11 @@ static void evaluate_tick(void)
             if (out < 0) {
                 out = 0;
             }
-            if (out > (int32_t)LG_VALUE_MAX) {
-                out = (int32_t)LG_VALUE_MAX;
+            if (out > (int32_t)pwm_limit) {
+                out = (int32_t)pwm_limit;
             }
 
             /* Времяпропорциональное ШИМ: период из str1, вкл долю out/LG_VALUE_MAX. */
-            const uint32_t pwm_s = (uint32_t)atoi(blk->str1);
-            const uint32_t period_us = (pwm_s > 0 ? pwm_s : 10) * 1000000u;
             b->gen_phase += s_tick_us;
             if (b->gen_phase >= period_us) {
                 b->gen_phase %= period_us;
@@ -2238,6 +2379,10 @@ static void evaluate_tick(void)
             const uint32_t in = b->in_mv[0];
             const bool enabled = !b->in_wired[1] || i1 != 0;
             if (!enabled) {
+                if (b->at_state == 1) {
+                    b->at_state = 3;
+                    b->at_fail = 5;
+                }
                 b->out[0] = 0;
                 b->out[1] = 0;
                 b->out[2] = 0;
@@ -2245,6 +2390,9 @@ static void evaluate_tick(void)
                 b->pid_integral = 0;
                 b->pid_bal_ticks = 0;
                 b->counter = 0;
+                break;
+            }
+            if (pid_autotune_step(i, b, max_out, setpoint, (int32_t)in, tick_ms)) {
                 break;
             }
             /* нагрев: выход растёт при входе ниже уставки; охлаждение — наоборот. */
@@ -3082,7 +3230,12 @@ void logic_set_running(bool on)
     } else {
         for (int i = 0; i < s_nb; i++) {
             s_b[i].rem_pending = 0;
-          }
+            if (s_b[i].at_state == 1) {
+                s_b[i].at_state = 3;
+                s_b[i].at_fail = 5;   /* тест прерван остановкой программы */
+                pid_autotune_reset_runtime(&s_b[i]);
+            }
+        }
           release_pins();   /* освободить выходные выводы для страницы GPIO */
           /* Термометр остаётся в режиме входа с подтяжкой, даже когда
            * программа остановлена: выбранный пин подготовлен к датчику. */
@@ -3500,6 +3653,98 @@ esp_err_t logic_comment_set_text(int index, const char *text)
     }
     unlock();
     return ESP_OK;
+}
+
+esp_err_t logic_autotune_start(int index)
+{
+    lock();
+    if (index < 0 || index >= s_nb ||
+        (s_b[index].blk.type != LG_PID && s_b[index].blk.type != LG_PID_A)) {
+        unlock();
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!s_running) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    for (int i = 0; i < s_nb; i++) {
+        if (s_b[i].at_state == 1) {
+            unlock();
+            return ESP_ERR_INVALID_STATE;   /* одновременно только один тест */
+        }
+    }
+    bstate_t *b = &s_b[index];
+    if (!b->in_wired[0]) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (b->in_wired[1] && !b->in[1]) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;   /* Enable = 0 */
+    }
+    bool out_wired = false;
+    for (int i = 0; i < s_nw; i++) {
+        if (s_w[i].from_blk == (uint8_t)index && s_w[i].from_port == 0) {
+            out_wired = true;
+            break;
+        }
+    }
+    if (!out_wired) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
+    b->at_state = 1;
+    b->at_fail = 0;
+    b->at_relay_high = 0;
+    b->at_edges = 0;
+    b->at_tu_ms_sum = 0;
+    b->at_last_rise_ms = 0;
+    b->at_start_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+    b->at_min_in = 2147483647;
+    b->at_max_in = (-2147483647 - 1);
+    pid_autotune_reset_runtime(b);
+    unlock();
+    return ESP_OK;
+}
+
+int logic_autotune_status(int index, int *state, int *fail)
+{
+    if (state) {
+        *state = 0;
+    }
+    if (fail) {
+        *fail = 0;
+    }
+    lock();
+    int ok = 0;
+    if (index >= 0 && index < s_nb) {
+        if (state) {
+            *state = (int)s_b[index].at_state;
+        }
+        if (fail) {
+            *fail = (int)s_b[index].at_fail;
+        }
+        ok = 1;
+    }
+    unlock();
+    return ok;
+}
+
+void logic_autotune_cancel(int index)
+{
+    lock();
+    if (index >= 0 && index < s_nb) {
+        if (s_b[index].at_state == 1) {
+            s_b[index].at_state = 3;
+            s_b[index].at_fail = 5;
+            pid_autotune_reset_runtime(&s_b[index]);
+        } else if (s_b[index].at_state == 2 || s_b[index].at_state == 3) {
+            /* Явное подтверждение/очистка завершённого статуса. */
+            s_b[index].at_state = 0;
+            s_b[index].at_fail = 0;
+        }
+    }
+    unlock();
 }
 
 esp_err_t logic_reset_state(void)

@@ -196,6 +196,9 @@ esp_err_t logic_live_comment_add(const logic_block_t *blk, const char *text);
 esp_err_t logic_live_comment_delete(int index);
 int logic_comment_text_get(int index, char *dst, size_t cap);
 esp_err_t logic_comment_set_text(int index, const char *text);
+esp_err_t logic_autotune_start(int index);
+int logic_autotune_status(int index, int *state, int *fail);
+void logic_autotune_cancel(int index);
 /* Сброс рабочих состояний блоков в исходное (без остановки программы):
  * ПИ-интеграторы, таймеры, счётчики, защёлки (SR), пульты (REMOTE), календарь
  * и сохранённые в NVS состояния. Настройки блоков и связи не меняются. */

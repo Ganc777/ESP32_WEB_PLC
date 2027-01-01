@@ -528,6 +528,13 @@ textarea.invalid { color: var(--danger); border-color: var(--danger); }
 input.invalid { color: var(--danger); border-color: var(--danger); }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.form-actions.pid-tune-row { align-items: center; gap: 7px; }
+.pid-tune-row select#pidTuneSec { width: 66px; padding: 3px 5px; font-size: 11px; }
+.pid-tune-status { font-size: 11px; color: var(--text-2); }
+.pid-tune-status.active { color: var(--accent); }
+.pid-tune-status.ok { color: #16a34a; }
+.pid-tune-status.bad { color: #e5484d; }
+.pid-tune-warn { font-size: 11px; color: #b45309; white-space: normal; }
 
 /* Карточка графика растягивается на высоту своей строки, поэтому холст заполняет её,
  * а не оставляет пустую полосу под графиком. */

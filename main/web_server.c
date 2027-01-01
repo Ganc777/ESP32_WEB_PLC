@@ -2684,15 +2684,17 @@ static esp_err_t logic_get(httpd_req_t *req)
             logic_comment_text_get(i, cmt_raw, sizeof(cmt_raw));
         }
         json_escape_into(cmt_esc, sizeof(cmt_esc), cmt_raw);
+        int at_state = 0, at_fail = 0;
+        logic_autotune_status(i, &at_state, &at_fail);
         used += snprintf(body + used, sizeof(body) - used,
                          "%s{\"id\":%d,\"type\":%u,\"x\":%d,\"y\":%d,"
-                         "\"a\":%d,\"b\":%d,\"c\":%d,\"d\":%u,\"e\":%d,"
+                         "\"a\":%d,\"b\":%d,\"c\":%d,\"d\":%u,\"e\":%d,\"at\":%d,\"atFail\":%d,"
                          "\"name\":\"%s\",\"s1\":\"%s\",\"s2\":\"%s\",\"s3\":\"%s\",\"s4\":\"%s\",\"cmt\":\"%s\","
                          "\"out\":[",
                          i ? "," : "", i, (unsigned)blocks[i].type,
                          (int)blocks[i].x, (int)blocks[i].y, (int)blocks[i].a,
                          (int)blocks[i].b, (int)blocks[i].c, (unsigned)blocks[i].d,
-                         (int)blocks[i].e,
+                         (int)blocks[i].e, at_state, at_fail,
                          nm, s1, s2, s3, s4, cmt_esc);
         const int nout = logic_block_outputs_of(&blocks[i]);
         for (int k = 0; k < nout; k++) {
@@ -3147,6 +3149,41 @@ static esp_err_t logic_live_comment_delete_post(httpd_req_t *req)
     return ESP_OK;
 }
 
+static esp_err_t logic_autotune_post(httpd_req_t *req)
+{
+    web_request_begin();
+    char body[512];
+    const int n = read_body(req, body, sizeof(body) - 1);
+    if (n <= 0) {
+        send_json_error(req, "400 Bad Request", "нет тела запроса");
+        return ESP_OK;
+    }
+    body[n] = '\0';
+    cJSON *root = cJSON_Parse(body);
+    const int id = root ? json_int(root, "block", -1) : -1;
+    const bool cancel = root && cJSON_IsTrue(cJSON_GetObjectItem(root, "cancel"));
+    if (!root) {
+        send_json_error(req, "400 Bad Request", "некорректный JSON");
+        return ESP_OK;
+    }
+    cJSON_Delete(root);
+    if (cancel) {
+        logic_autotune_cancel(id);
+        send_ok(req);
+        return ESP_OK;
+    }
+    const esp_err_t err = logic_autotune_start(id);
+    if (err != ESP_OK) {
+        send_json_error(req, "400 Bad Request",
+                        err == ESP_ERR_INVALID_ARG
+                            ? "автоподбор доступен только для ПИ-регуляторов"
+                            : "Нужно: программа запущена, Enable=1 (или не подключён), подключены вход и выход ПИ; другой автоподбор не должен идти");
+        return ESP_OK;
+    }
+    send_ok(req);
+    return ESP_OK;
+}
+
 static esp_err_t logic_run_post(httpd_req_t *req)
 {
     web_request_begin();
@@ -3320,6 +3357,7 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/api/logic/live", HTTP_POST, logic_live_post);
     add_method(s_server, "/api/logic/live/comment/add", HTTP_POST, logic_live_comment_add_post);
     add_method(s_server, "/api/logic/live/comment/delete", HTTP_POST, logic_live_comment_delete_post);
+    add_method(s_server, "/api/logic/autotune", HTTP_POST, logic_autotune_post);
     add_method(s_server, "/api/logic/run", HTTP_POST, logic_run_post);
     add_method(s_server, "/api/logic/reset", HTTP_POST, logic_reset_post);
     add_method(s_server, "/api/logic/stop", HTTP_POST, logic_stop_post);

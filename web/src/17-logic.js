@@ -45,13 +45,13 @@ var LG_DESC = [
   'Аналоговый выход: «вход, мВ» → ЦАП; выход «выход, мВ» дублирует выставленное напряжение',
   'Арифметика: сумма/вычитание/умножение/деление двух входов (A, B); выход «результат» — просто значение 0…10000, без единиц измерения',
   'Значение десятичное: скаляр для арифметики; выход «значение»',
-  'ПИ дискретный: ПИ-регулятор с ШИМ-выходом (нагрев/охлаждение); вход0 — значение, вход1 — Enable (1 — работать, 0 — стоп; неподключённый Enable = разрешено); выходы: «нагрев/охлаждение (ШИМ)», «ошибка регулирования», «достигнут баланс»',
+  'ПИ дискретный: ПИ-регулятор с ШИМ-выходом (нагрев/охлаждение); вход0 — значение, вход1 — Enable (1 — работать, 0 — стоп; неподключённый Enable = разрешено); поля «Период ШИМ, с» (не меняется автоподбором) и «Максимум ШИМ, %» (1…100, по умолчанию100); выходы: «нагрев/охлаждение (ШИМ)», «ошибка регулирования», «достигнут баланс». Автоподбор «Рассчитать коэффициенты»: таймаут 5/10/30 мин; ⚠ процесс обучения должен проходить под контролем оператора!',
   'Календарь: срабатывание по дням недели/дате и времени; действие — импульс («Импульс, мс») или переключение; выходы: «сигнал», «время не установлено», «время не синхронизировано более 72 часов»',
   'Задержка таймер: как «Задержка», но в ЧЧ:ММ:СС (до 24 ч); вход «сигнал»',
   'Событие: следит за состоянием (USB, заряд, WiFi, время, перезагрузка, модем, GPRS, SIM); выход — «факт наличия» (уровень) или импульс («Импульс, мс»)',
   'График: линеаризация входного значения X → значения Y по точкам X,Y; выход «ошибка» — некорректные точки. Это просто значения 0…10000 без единиц измерения',
   'Осциллограф: два входа, только отображение. В строке «верх» за каждой границей — формат канала (#### / ###.# / ##.## / #.###), в строке «низ» — единица измерения (мВ / В / мА / А / % / °C / К); формат задаёт число знаков и неявный делитель, единица — только подпись. Верхняя граница — значение до 10000. Снизу — шкала времени: 1с / 2с / 5с / 10с / 20с / 1мин / 10мин на одно деление (всего 6 делений), и «стоп». Входы — целые числа без знака. Единицы: мВ и % без пересчёта, В и А — мВ / 1000, °C и К — мВ / 10; В, А, °C и К — десятые с запятой. Верхняя граница — до 10000. Значение за пределами «верх/низ» рисуется пунктиром.',
-  'ПИ аналоговый: ПИ-регулятор (нагрев/охлаждение); вход0 — значение, вход1 — Enable (1 — работать, 0 — стоп; неподключённый Enable = разрешено); поле «Максимум выхода» — 1…10000, по умолчанию 3300; выходы: «выход (значение 0…максимум)», «ошибка регулирования», «достигнут баланс». Без единиц измерения',
+  'ПИ аналоговый: ПИ-регулятор (нагрев/охлаждение); вход0 — значение, вход1 — Enable (1 — работать, 0 — стоп; неподключённый Enable = разрешено); поле «Максимум выхода» — 1…10000, по умолчанию 3300; выходы: «выход (значение 0…максимум)», «ошибка регулирования», «достигнут баланс». Без единиц измерения. Автоподбор «Рассчитать коэффициенты»: таймаут 5/10/30 мин; ⚠ процесс обучения должен проходить под контролем оператора!',
   'Фильтр инерц.: сглаживает входное значение за время инерции; выход — сглаженное значение 0…10000, без единиц измерения',
   'Анализатор 4 канала: рисует 4 цифровых канала как бегущие импульсы (только отображение)',
   'Текст в TG: отправка текста в Telegram по фронту входа «запуск» (даже если «Отправка включена» в карточке снята); выходы: «отправлено», «ошибка отправки», «связь с ботом Telegram (1/0)». Дополнить текст (галочки под «добавить»): верхняя — дискретный вход (при 1 — текст из первого поля справа, при 0 — из второго; по умолчанию «: ДА» / «: НЕТ»); нижняя — аналоговый вход; справа два списка: формат #### / ###.# / ##.## / #.### (как у «Индикатора»: число знаков и неявный делитель 1/10/100/1000, ведущие нули не выводятся) и единица мВ / В / мА / А / % / °C / К (только подпись, без пересчёта). При двух галочках сначала дискретное, затем аналоговое.',
@@ -87,6 +87,7 @@ var CMT_MIN_W = 120, CMT_MAX_W = 1600, CMT_MIN_H = 48, CMT_MAX_H = 1000;
 
 var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], timer: null,
           bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, cmtResize: null, h: [], scopeHist: {}, anlHist: {},
+          atState: [], atFail: [],
             livePending: {}, liveTimer: null, traceBusy: false };
 
 /* Сетка редактора логики. Две независимые оси:
@@ -647,7 +648,8 @@ function logicParams(b) {
       { k: 'b', label: 'Гистерезис', kind: 'num', tip: 'зона нечувствительности ±половина, по умолчанию 5 (0–10000); без единиц измерения', min: 0, max: 10000, step: 1 },
       { k: 'c', label: 'Время регулир., с', kind: 'num', tip: 'время выхода на уставку, по умолчанию 6 (0–3600)', min: 0, max: 3600, step: 1 },
       { k: 'd', label: 'Усиление Kp', kind: 'num', panelOnly: true, tip: 'пропорциональный коэффициент, по умолчанию 10 (1–100)', min: 1, max: 100, step: 1 },
-      { k: 's1', label: 'Период ШИМ, с', kind: 'num', panelOnly: true, tip: 'период импульсного выхода, по умолчанию 10 (1–3600)', min: 1, max: 3600, step: 1 }
+      { k: 's1', label: 'Период ШИМ, с', kind: 'num', panelOnly: true, tip: 'период импульсного выхода, по умолчанию 10 (1–3600); при автоподборе не меняется', min: 1, max: 3600, step: 1 },
+      { k: 's2', label: 'Максимум ШИМ, %', kind: 'num', tip: 'максимальная скважность ШИМ, по умолчанию 100 (1–100%); период ШИМ не меняется', min: 1, max: 100, step: 1 }
     ];
     case LG.PID_A: return [
       { k: 'live-out', label: 'Выход', kind: 'live-out', tip: 'текущее значение выхода 0…максимум (по умолчанию 0…3300), без единиц измерения' },
@@ -1771,6 +1773,58 @@ function canvasPos(e) {
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 }
 
+function pidAutotuneFailText(code) {
+  switch (Number(code) || 0) {
+    case 1: return 'таймаут — нет колебаний или процесс слишком медленный';
+    case 2: return 'нет отклика или слишком малая амплитуда колебаний';
+    case 3: return 'расчётный Kp вне диапазона 1…100';
+    case 4: return 'расчётное время вне диапазона 0…3600 с';
+    case 5: return 'тест прерван (остановка программы или Enable=0)';
+    default: return 'неизвестная ошибка подбора';
+  }
+}
+
+function updatePidTuneUI(i) {
+  if (i !== L.selected) return;
+  var b = L.blocks[i];
+  if (!b || (b.type !== LG.PID && b.type !== LG.PID_A)) return;
+  var st = Number((L.atState || [])[i]) || 0;
+  var fail = Number((L.atFail || [])[i]) || 0;
+  var btn = $('pidTuneBtn'), sl = $('pidTuneStatus');
+  if (btn) {
+    btn.disabled = !L.running || st === 1;
+    btn.textContent = st === 1 ? 'Идёт обучение…' : 'Рассчитать коэффициенты';
+  }
+  if (sl) {
+    sl.className = 'pid-tune-status' + (st === 2 ? ' ok' : (st === 3 ? ' bad' : (st === 1 ? ' active' : '')));
+    sl.textContent = st === 1 ? 'Идёт обучение ПИ…' :
+      (st === 2 ? 'Параметры подобраны' : (st === 3 ? 'Сбой подбора: ' + pidAutotuneFailText(fail) : ''));
+  }
+}
+
+function applyPidAutotuneSnapshot(d, quiet) {
+  var prev = L.atState || [];
+  var cur = (d.blocks || []).map(function (b) { return Number(b.at) || 0; });
+  var fails = (d.blocks || []).map(function (b) { return Number(b.atFail) || 0; });
+  for (var i = 0; i < L.blocks.length && i < cur.length; i++) {
+    var t = L.blocks[i].type;
+    if (t !== LG.PID && t !== LG.PID_A) continue;
+    if (!quiet && prev[i] === 1 && cur[i] === 2) {
+      L.blocks[i].d = Number(d.blocks[i].d) || L.blocks[i].d;
+      L.blocks[i].c = Number(d.blocks[i].c) || L.blocks[i].c;
+      toast('Автоподбор ПИ', 'Блок №' + i + ': параметры подобраны — Kp=' + L.blocks[i].d +
+            ', время регулирования=' + L.blocks[i].c + ' с', 'ok');
+      renderCanvas();
+      if (L.selected === i) selectBlock(i);
+    } else if (!quiet && prev[i] === 1 && cur[i] === 3) {
+      toast('Автоподбор ПИ', 'Блок №' + i + ': сбой подбора — ' + pidAutotuneFailText(fails[i]), 'bad');
+    }
+  }
+  L.atState = cur;
+  L.atFail = fails;
+  updatePidTuneUI(L.selected);
+}
+
 function selectBlock(i) {
   L.selected = i;
   var edit = $('logicEdit'), body = $('logicEditBody'), title = $('logicEditTitle');
@@ -1827,8 +1881,18 @@ function selectBlock(i) {
            '<button class="btn small" id="calReset" title="Вернуть калибровку к заводской (шкала 3300)">Сброс калибровки</button></div>';
     } else if (L.blocks[i].type === LG.PID_A || L.blocks[i].type === LG.PID) {
       var pidDef = L.blocks[i].type === LG.PID_A ? 'уставка 0, гистерезис 5, время 6 с, Kp 10, нагрев' : 'уставка 0, гистерезис 5, время 6 с, Kp 10, ШИМ 10 с, нагрев';
-      h += '<div class="form-actions" style="margin-top:2px">' +
-           '<button class="btn small" id="pidReset" title="Вернуть оптимальные значения (' + pidDef + ')">Сброс</button></div>';
+      var tuneCur = String(L.blocks[i].s3 || '10');
+      var tuneOpts = '';
+      [5, 10, 30].forEach(function (m) {
+        tuneOpts += '<option value="' + m + '"' + (tuneCur === String(m) ? ' selected' : '') + '>' + m + ' мин</option>';
+      });
+      h += '<div class="form-actions pid-tune-row" style="margin-top:2px">' +
+           '<label class="lbl" for="pidTuneSec" title="Максимальная длительность теста автоподбора">Таймаут, мин</label>' +
+           '<select id="pidTuneSec" data-k="s3" title="Максимальная длительность обучения ПИ">' + tuneOpts + '</select>' +
+           '<button class="btn small" id="pidTuneBtn" title="Запустить автоподбор Kp и времени интегрирования. ⚠ Процесс обучения запускает колебания выхода и должен проходить под контролем оператора! Период ШИМ не меняется.">Рассчитать коэффициенты</button>' +
+           '<button class="btn small" id="pidReset" title="Вернуть оптимальные значения (' + pidDef + ')">Сброс</button>' +
+           '<span id="pidTuneStatus" class="pid-tune-status"></span>' +
+           '<span class="pid-tune-warn">⚠ Процесс обучения должен проходить под контролем оператора!</span></div>';
     }
     body.innerHTML = h || (L.blocks[i].type === LG.SCOPE
       ? ''   /* комментарий осциллографа перенесён в первый абзац (logicEditTitle) */
@@ -1865,10 +1929,38 @@ function selectBlock(i) {
         L.blocks[i].e = 0;
         L.blocks[i].c = 6;
         L.blocks[i].d = 10;
-        if (L.blocks[i].type === LG.PID) L.blocks[i].s1 = '10';
+        if (L.blocks[i].type === LG.PID) { L.blocks[i].s1 = '10'; L.blocks[i].s2 = '100'; }
+        else L.blocks[i].s1 = '3300';
         if (L.running) queueLive(i); else L.dirty = true;
         selectBlock(i);
       });
+      var tb = $('pidTuneBtn');
+      if (tb) tb.addEventListener('click', function () {
+        if (!L.running) {
+          toast('Автоподбор ПИ', 'Сначала запустите программу', 'warn');
+          return;
+        }
+        flushLive().then(function () {
+          return fetch('/api/logic/autotune', {
+            method: 'POST', cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ block: i })
+          });
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            if (!r.ok || b.ok === false) throw new Error(b.error || ('HTTP ' + r.status));
+            L.atState = L.atState || [];
+            L.atFail = L.atFail || [];
+            L.atState[i] = 1;
+            L.atFail[i] = 0;
+            updatePidTuneUI(i);
+            toast('Автоподбор ПИ', 'Обучение запущено — контролируйте процесс!', 'ok');
+          });
+        }).catch(function (e) {
+          toast('Автоподбор ПИ не запущен', e.message, 'bad');
+        });
+      });
+      updatePidTuneUI(i);
     }
   }
   renderBlocks();
@@ -1920,7 +2012,17 @@ function loadLogic() {
       /* Миграция старых ПИ: Kp (d) не должен быть 0, период ШИМ (s1) не пуст. */
       var bd = b.d, bs1 = b.s1 || '', ba = b.a, bc = b.c;
       if ((b.type === LG.PID_A || b.type === LG.PID) && !bd) bd = 10;
-      if (b.type === LG.PID && !bs1) bs1 = '10';
+      if (b.type === LG.PID) {
+        if (!bs1) bs1 = '10';
+        var bpwm = Math.round(Number(b.s2));
+        if (!isFinite(bpwm) || bpwm < 1 || bpwm > 100) bpwm = 100;
+        b.s2 = String(bpwm);
+      }
+      if (b.type === LG.PID_A || b.type === LG.PID) {
+        if (String(b.s3 || '') !== '5' && String(b.s3 || '') !== '10' && String(b.s3 || '') !== '30') {
+          b.s3 = '10';
+        }
+      }
       if (b.type === LG.PID_A) {
         var bmax = Math.round(Number(bs1));
         if (!isFinite(bmax) || bmax < 1) bmax = 3300;
@@ -1984,6 +2086,8 @@ function loadLogic() {
     L.mv = (d.blocks || []).map(function (b) { return b.mv || [0, 0, 0, 0]; });
     L.dtmf = d.dtmf || '';
     L.liveIn = (d.blocks || []).map(function () { return [0, 0]; });
+    L.atState = (d.blocks || []).map(function (b) { return Number(b.at) || 0; });
+    L.atFail = (d.blocks || []).map(function (b) { return Number(b.atFail) || 0; });
     var cyc = $('logicCycle');
     if (cyc) cyc.textContent = 'Цикл: ' + ((d.eval_us || 0) / 1000).toFixed(2) + ' мс';
     if (!(LG_GRID.step > 0)) {
@@ -2003,9 +2107,10 @@ function pollLogic() {
   fetchJSON('/api/logic').then(function (d) {
     L.live = (d.blocks || []).map(function (b) { return b.out || [0, 0, 0, 0]; });
     L.peak = (d.blocks || []).map(function (b) { return b.pk || [0, 0, 0, 0]; });
-    L.mv = (d.blocks || []).map(function (b) { return b.mv || [0, 0, 0, 0]; });
-    L.dtmf = d.dtmf || '';
-    updateLive();
+  L.mv = (d.blocks || []).map(function (b) { return b.mv || [0, 0, 0, 0]; });
+  L.dtmf = d.dtmf || '';
+  applyPidAutotuneSnapshot(d, false);
+  updateLive();
     var cyc = $('logicCycle');
     if (cyc) cyc.textContent = 'Цикл: ' + ((d.eval_us || 0) / 1000).toFixed(2) + ' мс';
   }).catch(function () {}).then(function () { L.pollBusy = false; });
@@ -2554,8 +2659,8 @@ function addBlock(t, px, py) {
   if (t === LG.GRAPH) { a = 2; c = 1; s2 = '0,0;3300,3300'; }   /* по умолчанию: продлевать края */
   if (t === LG.SCOPE) { a = scopePackCode(0, 0); b = scopePackCode(0, 0); c = 20; s2 = '3300,3300,0,0'; }   /* ####, мВ, 20с, 0..3300 */
   if (t === LG.ANALYZER) { c = 20; }                              /* по умолчанию: шкала 20с */
-  if (t === LG.PID_A) { b = 5; c = 6; d = 10; s1 = '3300'; }  /* гистерезис 5, время 6с, Kp 10, максимум выхода 3300 */
-  if (t === LG.PID) { b = 5; c = 6; d = 10; s1 = '10'; }    /* по умолчанию: гистерезис 5, время 6с, Kp 10, ШИМ 10с */
+  if (t === LG.PID_A) { b = 5; c = 6; d = 10; s1 = '3300'; s3 = '10'; }  /* гистерезис 5, время 6с, Kp 10, максимум выхода 3300, таймаут 10 мин */
+  if (t === LG.PID) { b = 5; c = 6; d = 10; s1 = '10'; s2 = '100'; s3 = '10'; }    /* гистерезис 5, время 6с, Kp 10, ШИМ 10с,100%, таймаут10мин */
   if (t === LG.LPF) { a = 1000; }                             /* по умолчанию: инерция 1000 мс */
   if (t === LG.SMS_OUT) { s3 = 'Yes'; s4 = 'No'; d = 8; }
   else if (isTextMessageBlock(t)) { s3 = 'ДА'; s4 = 'НЕТ'; d = 8; }
