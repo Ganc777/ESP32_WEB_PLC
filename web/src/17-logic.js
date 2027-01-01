@@ -1645,6 +1645,7 @@ function renderCanvas() {
   updateGridOverlay();
   updateStats();
   drawAllTraceCharts();
+  updateLogicActionButtons();
 }
 
 function updateLive() {
@@ -1899,6 +1900,7 @@ function selectBlock(i, keepGroup) {
     if (edit) edit.style.display = 'none';
     renderBlocks();
     growCanvas();
+    updateLogicActionButtons();
     return;
   }
   if (edit) edit.style.display = 'block';
@@ -2024,6 +2026,16 @@ function selectBlock(i, keepGroup) {
   }
   renderBlocks();
   growCanvas();
+  updateLogicActionButtons();
+}
+
+function updateLogicActionButtons() {
+  var cp = $('logicCopyBtn'), pp = $('logicPasteBtn'), dp = $('logicDeleteBtn');
+  if (!cp && !pp && !dp) return;
+  var hasSel = !!(L.sel && L.sel.length);
+  if (cp) cp.disabled = !hasSel;
+  if (dp) dp.disabled = !hasSel;
+  if (pp) pp.disabled = !(L.clipboard && L.clipboard.blocks && L.clipboard.blocks.length);
 }
 
 function copySelectedBlocks() {
@@ -2044,6 +2056,7 @@ function copySelectedBlocks() {
     }
   }
   L.clipboard = { blocks: blocks, wires: wires };
+  updateLogicActionButtons();
   toast('Копирование', 'Скопировано блоков: ' + blocks.length, 'ok');
   return true;
 }
@@ -3155,6 +3168,18 @@ function bindLogicUI() {
   renderPalette();
   if ($('logicUndo')) $('logicUndo').addEventListener('click', undoLogic);
   if ($('logicRedo')) $('logicRedo').addEventListener('click', redoLogic);
+  if ($('logicCopyBtn')) $('logicCopyBtn').addEventListener('click', function () {
+    copySelectedBlocks();
+    updateLogicActionButtons();
+  });
+  if ($('logicPasteBtn')) $('logicPasteBtn').addEventListener('click', function () {
+    pasteSelectedBlocks();
+    updateLogicActionButtons();
+  });
+  if ($('logicDeleteBtn')) $('logicDeleteBtn').addEventListener('click', function () {
+    deleteSelectedBlocks();
+    updateLogicActionButtons();
+  });
   function togglePalette() {
     var p = $('logicPalette');
     if (p) p.classList.toggle('collapsed');

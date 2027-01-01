@@ -689,11 +689,13 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 .lg-left { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; }
 /* Поле радиуса петли разворота R в панели «Логика» (правее полноэкранной). */
 .lg-r { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-3); }
-.lg-r input { width: 54px; padding: 3px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 11px; }
+  .lg-r input { width: 42px; padding: 3px 3px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 11px; }
 /* Единый стиль кнопок с фиксацией (нажатой) — на всех страницах. */
 .btn.on { border-color: var(--accent); color: var(--accent); background: var(--surface-2); }
 /* --- сетка редактора логики: кнопки выравнивания, поле шага и линии --- */
 .btn.small.lg-grid-btn { padding: 4px 8px; }
+  .btn.small.lg-op-btn { padding: 4px 8px; }
+  #logicStats { color: var(--text-3); opacity: .78; }
 .lg-grid { position: absolute; inset: 0; pointer-events: none; z-index: 2; display: none; }
 .lg-grid.on { display: block; }
 /* Тонкие линии цвета и толщины как у сетки анализатора (drawGrid: --line, 1px). */
@@ -1395,7 +1397,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.91</span>
+      <span class="pill ok">версия 3.4.92</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -2146,7 +2148,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           <span class="lg-left">
             <button class="btn small" id="logicUndo" title="Отменить (Ctrl+Z)">↶</button>
             <button class="btn small" id="logicRedo" title="Повторить">↷</button>
-            <button class="btn small" id="logicPaletteToggle" title="Показать/скрыть список блоков. Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс.">☰ Библиотека блоков</button>
+            <button class="btn small" id="logicPaletteToggle" title="Показать/скрыть список блоков. Перетаскивай блоки. Тяни от точки справа блока ко входу слева — создастся связь. Клик по блоку — параметры. Цикл схемы выполняется каждые 5 мс.">☰ Библиотека</button>
             <button class="btn small" id="logicFullscreen" title="Полноэкранный режим: только холст" aria-pressed="false"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M3 9h14v10H3z" fill="currentColor" stroke="none"/></svg></button>
             <button class="btn small lg-grid-btn" id="logicGridV" type="button" aria-pressed="false" title="Выровнять блоки по сетке вертикали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M7.175 4v16M12.35 4v16M17.525 4v16" fill="none" stroke-width="1.6"/></svg></button>
             <button class="btn small lg-grid-btn" id="logicGridH" type="button" aria-pressed="false" title="Выровнять блоки по сетке горизонтали"><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20.7" height="16" rx="3.5"/><path d="M2 8h20.7M2 12h20.7M2 16h20.7" fill="none" stroke-width="1.6"/></svg></button>
@@ -2154,6 +2156,9 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
             <label class="lg-r" title="Радиус петли связей (разворота провода) R, px; петля включается при |ΔY| &lt; 2R (5…200, хранится в NVS платы)"><span>R</span><input type="number" id="wireLoopR" min="5" max="200" step="1" value="30"></label>
           </span>
           <span class="spacer"></span>
+          <button class="btn small lg-op-btn" id="logicCopyBtn" type="button" title="Копировать выделенные блоки (Ctrl+C) — один блок или группу" disabled><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1"/></svg></button>
+          <button class="btn small lg-op-btn" id="logicPasteBtn" type="button" title="Вставить скопированные блоки (Ctrl+V; при остановленной программе)" disabled><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8 12h8M8 16h6"/></svg></button>
+          <button class="btn small lg-op-btn" id="logicDeleteBtn" type="button" title="Удалить выделенные блоки (Delete) — один блок или группу" disabled><svg class="ico-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
           <span class="lg-stats" id="logicStats" title="Использовано блоков и связей от физического лимита">Блоков 0/32 · Связей 0/64</span>
           <span class="lg-stats" id="logicCycle" title="Расчётное время одного цикла выполнения всей схемы"></span>
           <button class="btn small" id="logicRun" title="Запустить выполнение схемы (выходные пины начнут работать)"><span class="lg-run">▶</span> Пуск</button>
@@ -7926,6 +7931,7 @@ function renderCanvas() {
   updateGridOverlay();
   updateStats();
   drawAllTraceCharts();
+  updateLogicActionButtons();
 }
 
 function updateLive() {
@@ -8180,6 +8186,7 @@ function selectBlock(i, keepGroup) {
     if (edit) edit.style.display = 'none';
     renderBlocks();
     growCanvas();
+    updateLogicActionButtons();
     return;
   }
   if (edit) edit.style.display = 'block';
@@ -8305,6 +8312,16 @@ function selectBlock(i, keepGroup) {
   }
   renderBlocks();
   growCanvas();
+  updateLogicActionButtons();
+}
+
+function updateLogicActionButtons() {
+  var cp = $('logicCopyBtn'), pp = $('logicPasteBtn'), dp = $('logicDeleteBtn');
+  if (!cp && !pp && !dp) return;
+  var hasSel = !!(L.sel && L.sel.length);
+  if (cp) cp.disabled = !hasSel;
+  if (dp) dp.disabled = !hasSel;
+  if (pp) pp.disabled = !(L.clipboard && L.clipboard.blocks && L.clipboard.blocks.length);
 }
 
 function copySelectedBlocks() {
@@ -8325,6 +8342,7 @@ function copySelectedBlocks() {
     }
   }
   L.clipboard = { blocks: blocks, wires: wires };
+  updateLogicActionButtons();
   toast('Копирование', 'Скопировано блоков: ' + blocks.length, 'ok');
   return true;
 }
@@ -9436,6 +9454,18 @@ function bindLogicUI() {
   renderPalette();
   if ($('logicUndo')) $('logicUndo').addEventListener('click', undoLogic);
   if ($('logicRedo')) $('logicRedo').addEventListener('click', redoLogic);
+  if ($('logicCopyBtn')) $('logicCopyBtn').addEventListener('click', function () {
+    copySelectedBlocks();
+    updateLogicActionButtons();
+  });
+  if ($('logicPasteBtn')) $('logicPasteBtn').addEventListener('click', function () {
+    pasteSelectedBlocks();
+    updateLogicActionButtons();
+  });
+  if ($('logicDeleteBtn')) $('logicDeleteBtn').addEventListener('click', function () {
+    deleteSelectedBlocks();
+    updateLogicActionButtons();
+  });
   function togglePalette() {
     var p = $('logicPalette');
     if (p) p.classList.toggle('collapsed');
