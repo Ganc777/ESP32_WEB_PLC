@@ -41,6 +41,9 @@ static const char *TAG = "logic";
 
 #define NVS_NS        "logic"
 #define TIMER_WORDS   ((LOGIC_MAX_TIMER_S + 63) / 64)        /* 1351 x 64 бит: кольцо таймера */
+/* Верхняя граница «простых значений» блоков компаратора, арифметики,
+ * графика, фильтра и ПИ-регуляторов (раньше было 3300 мВ). */
+#define LG_VALUE_MAX  10000u
 
 /* История задержки — это битовое кольцо: один бит на тик вместо одного байта. */
 static inline void delay_put(uint64_t *hist, uint16_t idx, uint8_t v)
@@ -883,19 +886,40 @@ static int live_batch_prepare_locked(void)
 
 /* --- отложенное сохранение live-правок (один коммит после паузы) --- */
 
+/* Освобождение/безопасная парковка выводов при остановке, сохранении новой
+ * схемы и очистке. Выходы, задействованные в программе, НЕ оставляем
+ * плавающими: уровень 0 + внутренняя подтяжка вниз. Это же действует для
+ * аналоговых DAC-выходов (код 0). Входы и 1-Wire освобождаются как раньше. */
 static void release_pins(void)
 {
+    bool any_dac = false;
     for (int i = 0; i < s_nb; i++) {
-        const int pin = (int)s_b[i].blk.a;
-        if (s_b[i].blk.type == LG_INPUT || s_b[i].blk.type == LG_OUTPUT) {
+        const logic_block_t *blk = &s_b[i].blk;
+        const int pin = (int)blk->a;
+        if (blk->type == LG_OUTPUT && logic_pin_valid(pin, true)) {
             if (pin == CFG_LED_GPIO) {
-                led_set_base(false);   /* вернуть светодиод в его постоянно выключенное состояние */
-            } else if (logic_pin_valid(pin, false)) {
-                gpio_reset_pin((gpio_num_t)pin);
+                led_set_base(false);   /* вернуть светодиод в постоянно выключенное состояние */
+            } else {
+                gpio_config_t io = { 0 };
+                io.pin_bit_mask = 1ULL << pin;
+                io.mode = GPIO_MODE_OUTPUT;
+                io.pull_up_en = GPIO_PULLUP_DISABLE;
+                io.pull_down_en = GPIO_PULLDOWN_ENABLE;
+                io.intr_type = GPIO_INTR_DISABLE;
+                gpio_config(&io);
+                gpio_set_level((gpio_num_t)pin, 0);
             }
-        } else if (s_b[i].blk.type == LG_THERMO && logic_thermo_pin_valid(pin)) {
+        } else if (blk->type == LG_INPUT && logic_pin_valid(pin, false)) {
             gpio_reset_pin((gpio_num_t)pin);
+        } else if (blk->type == LG_THERMO && logic_thermo_pin_valid(pin)) {
+            gpio_reset_pin((gpio_num_t)pin);
+        } else if (blk->type == LG_ANALOG_OUT || blk->type == LG_DAC8 ||
+                   blk->type == LG_ANALOG_RAW) {
+            any_dac = true;
         }
+    }
+    if (any_dac && s_dac) {
+        dac_oneshot_output_voltage(s_dac, 0);
     }
 }
 
@@ -930,16 +954,22 @@ static void configure_pins(void)
             io.pull_down_en = (b->b == 2) ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
             io.intr_type = GPIO_INTR_DISABLE;
             gpio_config(&io);
-        } else if (b->type == LG_OUTPUT && logic_pin_valid(pin, true) && s_running) {
+        } else if (b->type == LG_OUTPUT && logic_pin_valid(pin, true)) {
             if (pin == CFG_LED_GPIO) {
-                /* Контроллер светодиода владеет GPIO13; не трогаем вывод */
+                /* Контроллер светодиода владеет GPIO13; при остановке
+                 * гарантируем выключенный базовый уровень. */
+                if (!s_running) {
+                    led_set_base(false);
+                }
                 continue;
             }
             gpio_config_t io = { 0 };
             io.pin_bit_mask = 1ULL << pin;
             io.mode = GPIO_MODE_OUTPUT;
             io.pull_up_en = GPIO_PULLUP_DISABLE;
-            io.pull_down_en = GPIO_PULLDOWN_DISABLE;
+            /* Остановленная программа: выход в 0 и подтянут вниз. При пуске
+             * активный выход ведёт себя как обычный push-pull (pull-down off). */
+            io.pull_down_en = s_running ? GPIO_PULLDOWN_DISABLE : GPIO_PULLDOWN_ENABLE;
             io.intr_type = GPIO_INTR_DISABLE;
             gpio_config(&io);
             gpio_set_level((gpio_num_t)pin, 0);
@@ -1756,6 +1786,12 @@ static void evaluate_tick(void)
              * Между порогами состояние не меняется (гистерезис). */
             uint32_t lower = (uint32_t)blk->a;   /* «Нижний порог» */
             uint32_t upper = (uint32_t)blk->b;   /* «Верхний порог» */
+            if (lower > LG_VALUE_MAX) {
+                lower = LG_VALUE_MAX;
+            }
+            if (upper > LG_VALUE_MAX) {
+                upper = LG_VALUE_MAX;
+            }
             if (upper == 0) {
                 upper = lower;   /* введён только «Нижний» — один порог */
             }
@@ -1840,8 +1876,8 @@ static void evaluate_tick(void)
             case 0:
             default: r = x + y; break;
             }
-            if (r > 3300) {
-                r = 3300;
+            if (r > LG_VALUE_MAX) {
+                r = LG_VALUE_MAX;
             }
             b->out_mv[0] = (uint32_t)r;
             b->out[0] = 0;
@@ -1869,7 +1905,7 @@ static void evaluate_tick(void)
             /* ПИ-регулятор с ДИСКРЕТНЫМ выходом (времяпропорциональное ШИМ).
              * a = уставка, b = гистерезис (зона нечувствительности), c = время
              * регулирования, с, d = Kp, e = режим (0 нагрев, 1 охлаждение),
-             * str1 = период ШИМ, с (по умолч. 10). Выход вкл на долю out/3300
+             * str1 = период ШИМ, с (по умолч. 10). Выход вкл на долю out/LG_VALUE_MAX
              * периода — как аналоговый ПИ, но реле/нагрузка включается дискретно. */
             const uint32_t setpoint = (uint32_t)blk->a;
             const uint32_t dead = (uint32_t)blk->b;
@@ -1895,7 +1931,7 @@ static void evaluate_tick(void)
             if (settle_s > 0) {
                 b->pid_integral += (int64_t)e * (int64_t)s_tick_us;
                 I = b->pid_integral * kp / ((int64_t)settle_s * 200000);
-                const int64_t lim = (int64_t)3300 * settle_s * 200000 / kp;
+                const int64_t lim = (int64_t)LG_VALUE_MAX * settle_s * 200000 / kp;
                 if (b->pid_integral > lim) {
                     b->pid_integral = lim;
                 } else if (b->pid_integral < -lim) {
@@ -1906,20 +1942,20 @@ static void evaluate_tick(void)
             if (out < 0) {
                 out = 0;
             }
-            if (out > 3300) {
-                out = 3300;
+            if (out > (int32_t)LG_VALUE_MAX) {
+                out = (int32_t)LG_VALUE_MAX;
             }
 
-            /* Времяпропорциональное ШИМ: период из str1, вкл долю out/3300. */
+            /* Времяпропорциональное ШИМ: период из str1, вкл долю out/LG_VALUE_MAX. */
             const uint32_t pwm_s = (uint32_t)atoi(blk->str1);
             const uint32_t period_us = (pwm_s > 0 ? pwm_s : 10) * 1000000u;
             b->gen_phase += s_tick_us;
             if (b->gen_phase >= period_us) {
                 b->gen_phase %= period_us;
             }
-            const uint32_t duty_us = (uint32_t)((uint64_t)out * period_us / 3300);
+            const uint32_t duty_us = (uint32_t)((uint64_t)out * period_us / LG_VALUE_MAX);
             b->out[0] = (b->gen_phase < duty_us) ? 1 : 0;
-            b->out_mv[0] = (uint32_t)out;   /* мощность 0..3300 (для отображения) */
+            b->out_mv[0] = (uint32_t)out;   /* просто значение 0..LG_VALUE_MAX */
 
             /* сбалансирован = вход внутри зоны нечувствительности */
             const bool balanced = (in + half >= setpoint) && (in <= setpoint + half);
@@ -1952,7 +1988,7 @@ static void evaluate_tick(void)
             break;
         }
         case LG_PID_A: {
-            /* ПИ-регулятор с плавным выходом 0..3300 мВ.
+            /* ПИ-регулятор с плавным выходом 0..LG_VALUE_MAX (простое значение).
              * a = уставка, b = гистерезис (зона нечувствительности), c = время
              * регулирования (выход на уставку), с, d = усиление Kp (по умолч. 10),
              * e = режим (0 нагрев, 1 охлаждение). Интеграл убирает статическую
@@ -1987,7 +2023,7 @@ static void evaluate_tick(void)
             if (settle_s > 0) {
                 b->pid_integral += (int64_t)e * (int64_t)s_tick_us;
                 I = b->pid_integral * kp / ((int64_t)settle_s * 200000);
-                const int64_t lim = (int64_t)3300 * settle_s * 200000 / kp;
+                const int64_t lim = (int64_t)LG_VALUE_MAX * settle_s * 200000 / kp;
                 if (b->pid_integral > lim) {
                     b->pid_integral = lim;
                 } else if (b->pid_integral < -lim) {
@@ -1999,8 +2035,8 @@ static void evaluate_tick(void)
             if (out < 0) {
                 out = 0;
             }
-            if (out > 3300) {
-                out = 3300;
+            if (out > (int32_t)LG_VALUE_MAX) {
+                out = (int32_t)LG_VALUE_MAX;
             }
             b->out_mv[0] = (uint32_t)out;
 
@@ -2196,6 +2232,9 @@ static void evaluate_tick(void)
                     }
                 }
             }
+            if (y_out > (int64_t)LG_VALUE_MAX) {
+                y_out = LG_VALUE_MAX;
+            }
             b->out_mv[0] = y_out > 0 ? (uint32_t)y_out : 0;
             break;
         }
@@ -2204,7 +2243,10 @@ static void evaluate_tick(void)
              * «Время инерции» трактуем как время достижения ~99% значения,
              * поэтому постоянная времени (63%) = a/5 — иначе поле ощущалось
              * бы в ~10 раз дольше (хвост экспоненты). dt — фактическое время. */
-            const uint32_t x = b->in_mv[0];
+            uint32_t x = b->in_mv[0];
+            if (x > LG_VALUE_MAX) {
+                x = LG_VALUE_MAX;
+            }
             const uint32_t settle = (uint32_t)blk->a > 0 ? (uint32_t)blk->a : 1000;
             const uint64_t tau_us = (uint64_t)settle * 200u;   /* settle/5 мс в микросекундах */
             int64_t yf = b->lpf_state;
@@ -2212,7 +2254,11 @@ static void evaluate_tick(void)
             const uint64_t denom = tau_us + s_tick_us;
             yf += (xf - yf) * (int64_t)s_tick_us / (int64_t)denom;
             b->lpf_state = yf;
-            b->out_mv[0] = (uint32_t)(yf / 65536);
+            uint32_t lpf_out = (uint32_t)(yf / 65536);
+            if (lpf_out > LG_VALUE_MAX) {
+                lpf_out = LG_VALUE_MAX;
+            }
+            b->out_mv[0] = lpf_out;
             break;
         }
         case LG_THERMO: {
