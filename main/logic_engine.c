@@ -455,9 +455,11 @@ int logic_block_inputs(uint8_t type)
     switch (type) {
     case LG_INPUT: case LG_OUTPUT: case LG_DELAY: case LG_NOT:
     case LG_SEQUENCER: case LG_COMP: case LG_ANALOG_OUT:
-    case LG_CALL_OUT: case LG_CALL_IN: case LG_ANALOG_RAW: case LG_PID: case LG_DELAY_TIMER:
-    case LG_GRAPH: case LG_PID_A: case LG_LPF:
+    case LG_CALL_OUT: case LG_CALL_IN: case LG_ANALOG_RAW: case LG_DELAY_TIMER:
+    case LG_GRAPH: case LG_LPF:
         return 1;
+    case LG_PID: case LG_PID_A:
+        return 2;   /* значение + дискретный Enable */
     case LG_SMS_OUT:
     case LG_TG_OUT:
     case LG_EML_OUT:
@@ -545,7 +547,7 @@ int logic_block_outputs(uint8_t type)
         return 0;   /* комментарий только отображается на холсте */
     }
     if (type == LG_THERMO) {
-        return 3;
+        return 4;   /* K×10, |°C|×10, знак, «обмен установлен» */
     }
     return 1;   /* в т.ч. Дискр. в ЦАП 2 Бит / 8 Бит / Аналоговый выход: выход дублирует выставленное мВ */
 }
@@ -2016,6 +2018,21 @@ static void evaluate_tick(void)
             const uint8_t cool = (uint8_t)blk->e;
             const uint32_t half = dead / 2;
             const uint32_t in = b->in_mv[0];
+            /* Enable: вход1; неподключённый вход разрешает работу. Низкий
+             * уровень на подключённом входе выключает регулятор и сбрасывает
+             * интегратор/таймеры, чтобы не копить состояние в паузе. */
+            const bool enabled = !b->in_wired[1] || i1 != 0;
+            if (!enabled) {
+                b->out[0] = 0;
+                b->out[1] = 0;
+                b->out[2] = 0;
+                b->out_mv[0] = 0;
+                b->pid_integral = 0;
+                b->pid_bal_ticks = 0;
+                b->counter = 0;
+                b->gen_phase = 0;
+                break;
+            }
             const int32_t err = cool ? (int32_t)in - (int32_t)setpoint
                                      : (int32_t)setpoint - (int32_t)in;
 
@@ -2102,6 +2119,17 @@ static void evaluate_tick(void)
             const uint8_t cool = (uint8_t)blk->e;
             const uint32_t half = dead / 2;
             const uint32_t in = b->in_mv[0];
+            const bool enabled = !b->in_wired[1] || i1 != 0;
+            if (!enabled) {
+                b->out[0] = 0;
+                b->out[1] = 0;
+                b->out[2] = 0;
+                b->out_mv[0] = 0;
+                b->pid_integral = 0;
+                b->pid_bal_ticks = 0;
+                b->counter = 0;
+                break;
+            }
             /* нагрев: выход растёт при входе ниже уставки; охлаждение — наоборот. */
             const int32_t err = cool ? (int32_t)in - (int32_t)setpoint
                                      : (int32_t)setpoint - (int32_t)in;
@@ -2373,6 +2401,7 @@ static void evaluate_tick(void)
                 b->out_mv[0] = (uint32_t)(c10 + 2732);       /* K×10, 2732 = 0 °C */
                 b->out_mv[1] = (uint32_t)(c10 < 0 ? -c10 : c10); /* |°C|×10 */
                 b->out[2] = b->thermo_negative ? 1 : 0;      /* знак исходной °C */
+                b->out[3] = 1;                              /* обмен установлен: есть валидное чтение */
             }
             break;
         }
