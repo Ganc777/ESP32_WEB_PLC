@@ -86,7 +86,7 @@ var CMT_W = 240, CMT_H = 96;
 var CMT_MIN_W = 120, CMT_MAX_W = 1600, CMT_MIN_H = 48, CMT_MAX_H = 1000;
 
 var L = { blocks: [], wires: [], running: false, live: [], peak: [], mv: [], timer: null,
-          bound: false, selected: -1, wireSel: -1, wireSelXY: null, drag: null, connect: null, cmtResize: null, h: [], scopeHist: {}, anlHist: {},
+          bound: false, selected: -1, sel: [], marquee: null, wireSel: -1, wireSelXY: null, drag: null, connect: null, cmtResize: null, h: [], scopeHist: {}, anlHist: {},
           atState: [], atFail: [],
             livePending: {}, liveTimer: null, traceBusy: false };
 
@@ -1394,7 +1394,7 @@ function renderBlocks() {
   for (var i = 0; i < L.blocks.length; i++) {
     var b = L.blocks[i];
     var el = document.createElement('div');
-    el.className = 'lg-block' + (L.selected === i ? ' sel' : '') + ((b.type === LG.SCOPE || b.type === LG.ANALYZER) ? ' scope' : '') + (isBinBlock(b.type) ? ' bin' : '');
+    el.className = 'lg-block' + ((L.sel && L.sel.indexOf(i) >= 0) ? ' sel' : '') + ((b.type === LG.SCOPE || b.type === LG.ANALYZER) ? ' scope' : '') + (isBinBlock(b.type) ? ' bin' : '');
     el.style.left = b.x + 'px';
     el.style.top = b.y + 'px';
     el.dataset.i = i;
@@ -1825,7 +1825,66 @@ function applyPidAutotuneSnapshot(d, quiet) {
   updatePidTuneUI(L.selected);
 }
 
-function selectBlock(i) {
+/* Групповое выделение: L.sel — все выделенные индексы, L.selected — основной
+ * (последний кликнутый) блок, чьи параметры показывает нижняя панель. */
+function setSelectedGroup(indices, primary) {
+  var seen = {}, list = [];
+  for (var k = 0; k < (indices || []).length; k++) {
+    var j = Number(indices[k]);
+    if (j >= 0 && j < L.blocks.length && !seen[j]) { seen[j] = 1; list.push(j); }
+  }
+  L.sel = list;
+  if (primary === undefined || list.indexOf(primary) < 0) {
+    primary = list.length ? list[list.length - 1] : -1;
+  }
+  if (primary >= 0) selectBlock(primary, true);
+  else selectBlock(-1);
+}
+
+function toggleBlockSelection(i) {
+  var arr = (L.sel || []).slice();
+  var p = arr.indexOf(i);
+  if (p >= 0) {
+    arr.splice(p, 1);
+    var prim = arr.length ? (arr.indexOf(L.selected) >= 0 ? L.selected : arr[arr.length - 1]) : -1;
+    L.sel = arr;
+    if (prim >= 0) selectBlock(prim, true);
+    else selectBlock(-1);
+  } else {
+    arr.push(i);
+    L.sel = arr;
+    selectBlock(i, true);
+  }
+}
+
+function applyDragMove(p) {
+  var d = L.drag;
+  if (!d) return;
+  var primary = L.blocks[d.i];
+  var rawX = p.x - d.ox, rawY = p.y - d.oy;
+  var nx = primary.type === LG.COMMENT ? Math.max(0, Math.round(rawX)) : Math.max(0, gridSnapX(rawX));
+  var ny = primary.type === LG.COMMENT ? Math.max(0, Math.round(rawY)) : Math.max(0, gridSnapY(rawY));
+  var dx = nx - d.orig[d.i].x, dy = ny - d.orig[d.i].y;
+  var ids = d.indices && d.indices.length ? d.indices : [d.i];
+  for (var k = 0; k < ids.length; k++) {
+    var j = ids[k], b = L.blocks[j], o = d.orig[j];
+    if (!b || !o) continue;
+    b.x = Math.max(0, o.x + dx);
+    b.y = Math.max(0, o.y + dy);
+  }
+  d.moved = true;
+  renderCanvas();
+}
+
+function selectBlock(i, keepGroup) {
+  if (!keepGroup) {
+    L.sel = (i >= 0 && i < L.blocks.length) ? [i] : [];
+  } else if (i >= 0 && i < L.blocks.length) {
+    L.sel = L.sel || [];
+    if (L.sel.indexOf(i) < 0) L.sel.push(i);
+  } else {
+    L.sel = [];
+  }
   L.selected = i;
   var edit = $('logicEdit'), body = $('logicEditBody'), title = $('logicEditTitle');
   /* Уходя с блока (или меняя выделение), снимаем фокус с поля ввода: иначе
@@ -1967,6 +2026,97 @@ function selectBlock(i) {
   growCanvas();
 }
 
+function copySelectedBlocks() {
+  var ids = (L.sel || []).filter(function (j) { return j >= 0 && j < L.blocks.length; })
+    .sort(function (a, b) { return a - b; });
+  if (!ids.length) return false;
+  var map = {}, blocks = [];
+  for (var k = 0; k < ids.length; k++) {
+    map[ids[k]] = k;
+    blocks.push(JSON.parse(JSON.stringify(L.blocks[ids[k]])));
+  }
+  var wires = [];
+  for (var w = 0; w < L.wires.length; w++) {
+    var wire = L.wires[w];
+    if (map[wire.from] !== undefined && map[wire.to] !== undefined) {
+      wires.push({ from: map[wire.from], fromPort: wire.fromPort,
+                   to: map[wire.to], toPort: wire.toPort });
+    }
+  }
+  L.clipboard = { blocks: blocks, wires: wires };
+  toast('Копирование', 'Скопировано блоков: ' + blocks.length, 'ok');
+  return true;
+}
+
+function pasteSelectedBlocks() {
+  var cp = L.clipboard;
+  if (!cp || !cp.blocks || !cp.blocks.length) return false;
+  if (L.running) {
+    toast('Вставка', 'Остановите программу для вставки блоков', 'warn');
+    return false;
+  }
+  pushHistory();
+  var base = L.blocks.length;
+  for (var k = 0; k < cp.blocks.length; k++) {
+    var nb = JSON.parse(JSON.stringify(cp.blocks[k]));
+    nb.x = (Number(nb.x) || 0) + 40;
+    nb.y = (Number(nb.y) || 0) + 40;
+    L.blocks.push(nb);
+  }
+  for (var w = 0; w < (cp.wires || []).length; w++) {
+    var wire = cp.wires[w];
+    L.wires.push({ from: base + wire.from, fromPort: wire.fromPort,
+                   to: base + wire.to, toPort: wire.toPort });
+  }
+  var ids = [];
+  for (var j = 0; j < cp.blocks.length; j++) ids.push(base + j);
+  L.dirty = true;
+  setSelectedGroup(ids, ids[ids.length - 1]);
+  renderCanvas();
+  return true;
+}
+
+function deleteSelectedBlocks() {
+  var ids = (L.sel || []).filter(function (j) { return j >= 0 && j < L.blocks.length; })
+    .sort(function (a, b) { return b - a; });
+  if (!ids.length) return;
+  if (L.running) {
+    var onlyComments = true;
+    for (var k = 0; k < ids.length; k++) {
+      if (L.blocks[ids[k]].type !== LG.COMMENT) { onlyComments = false; break; }
+    }
+    if (!onlyComments) { logicLocked(); return; }
+    var chain = flushLive();
+    ids.forEach(function (id) {
+      chain = chain.then(function () {
+        return fetch('/api/logic/live/comment/delete', {
+          method: 'POST', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ id: id })
+        });
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (b) {
+          if (!r.ok || b.ok === false) throw new Error(b.error || ('HTTP ' + r.status));
+        });
+      });
+    });
+    chain.then(function () {
+      L.dirty = false;
+      toast('Удаление', 'Удалено комментариев: ' + ids.length, 'ok');
+      L.sel = [];
+      L.selected = -1;
+      loadLogic();
+    }).catch(function (e) { toast('Не удалось удалить', e.message, 'bad'); });
+    return;
+  }
+  pushHistory();
+  for (var d = 0; d < ids.length; d++) removeBlock(ids[d]);
+  L.sel = [];
+  L.selected = -1;
+  renderCanvas();
+  selectBlock(-1);
+}
+
 function addWireConn(from, fromPort, to, toPort) {
   if (logicLocked()) return;
   var srcAnalog = isAnalogSrcPort(L.blocks[from].type, fromPort);
@@ -1998,6 +2148,8 @@ function removeBlock(i) {
                to: w.to > i ? w.to - 1 : w.to, toPort: w.toPort };
     });
   L.blocks.splice(i, 1);
+  L.sel = (L.sel || []).filter(function (j) { return j !== i; })
+    .map(function (j) { return j > i ? j - 1 : j; });
   if (L.selected === i) L.selected = -1;
   else if (L.selected > i) L.selected--;
   L.wireSel = -1;
@@ -2080,6 +2232,8 @@ function loadLogic() {
                cmt: b.type === LG.COMMENT && typeof b.cmt === 'string' ? b.cmt : null };
     });
     L.wires = d.wires || [];
+    if (!(L.selected >= 0 && L.selected < L.blocks.length)) L.selected = -1;
+    L.sel = L.selected >= 0 ? [L.selected] : [];
     L.running = !!d.running;
     L.live = (d.blocks || []).map(function (b) { return b.out || [0, 0, 0, 0]; });
     L.peak = (d.blocks || []).map(function (b) { return b.pk || [0, 0, 0, 0]; });
@@ -3045,11 +3199,11 @@ function bindLogicUI() {
       return;
     }
     if (!phoneGuard() || !smsAsciiGuard()) return;
-    var go = function () { L.running = true; syncRunButtons(); clearScopeHist(); selectBlock(L.selected); post('/api/logic/run', 'Пуск'); };
+    var go = function () { L.running = true; syncRunButtons(); clearScopeHist(); selectBlock(L.selected, true); post('/api/logic/run', 'Пуск'); };
     if (L.dirty) saveLogic().then(go); else go();
   });
   if ($('logicStop')) $('logicStop').addEventListener('click', function () {
-    var doStop = function () { L.running = false; syncRunButtons(); clearScopeHist(); selectBlock(L.selected); post('/api/logic/stop', 'Стоп'); };
+    var doStop = function () { L.running = false; syncRunButtons(); clearScopeHist(); selectBlock(L.selected, true); post('/api/logic/stop', 'Стоп'); };
     /* Несохранённые живые правки сначала отправляем, иначе их съест Стоп. */
     if (Object.keys(L.livePending).length) flushLive().then(doStop); else doStop();
   });
@@ -3060,9 +3214,46 @@ function bindLogicUI() {
     post('/api/logic/clear', 'Очистка');
   });
   if ($('logicEditClose')) $('logicEditClose').addEventListener('click', function () { selectBlock(-1); });
+  document.addEventListener('keydown', function (e) {
+    if (S.view !== 'logic') return;
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    if (t && t.closest && t.closest('#modal')) return;
+    var mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if ((L.sel || []).length) { e.preventDefault(); deleteSelectedBlocks(); }
+      return;
+    }
+    if (mod && (e.key === 'c' || e.key === 'C')) {
+      if ((L.sel || []).length && copySelectedBlocks()) e.preventDefault();
+      return;
+    }
+    if (mod && (e.key === 'v' || e.key === 'V')) {
+      if (L.clipboard && pasteSelectedBlocks()) e.preventDefault();
+      return;
+    }
+  });
 
   var canvas = $('logicCanvas');
   if (canvas) {
+    var mqEl = document.getElementById('logicMarquee');
+    if (!mqEl) {
+      mqEl = document.createElement('div');
+      mqEl.id = 'logicMarquee';
+      mqEl.className = 'lg-marquee';
+      mqEl.style.display = 'none';
+      var worldEl = document.querySelector('.lg-world');
+      if (worldEl) worldEl.appendChild(mqEl);
+    }
+    var updateMarqueeEl = function () {
+      var m = L.marquee;
+      if (!m || !mqEl) return;
+      var l = Math.min(m.x0, m.x1), t = Math.min(m.y0, m.y1);
+      var w = Math.abs(m.x1 - m.x0), h = Math.abs(m.y1 - m.y0);
+      mqEl.style.left = l + 'px'; mqEl.style.top = t + 'px';
+      mqEl.style.width = w + 'px'; mqEl.style.height = h + 'px';
+      mqEl.style.display = 'block';
+    };
     L.canvasCursor = { x: 160, y: 80 };
     /* ---- Автопрокрутка холста при перетаскивании блока / протягивании связи ----
      * Если курсор у края (или за краем) холста, пока зажата кнопка мыши, холст
@@ -3081,7 +3272,7 @@ function bindLogicUI() {
 
     function autoScrollTick(ts) {
       L.autoscroll = null;
-      if (!L.drag && !(L.connect && L.connect.drag)) { asAccX = asAccY = 0; asLastTs = 0; return; }
+      if (!L.drag && !(L.connect && L.connect.drag) && !L.marquee) { asAccX = asAccY = 0; asLastTs = 0; return; }
       if (!L.pointer) return;
       var r = canvas.getBoundingClientRect();
       var fx = asSpeed(L.pointer.clientX - r.left, r.width);
@@ -3104,10 +3295,10 @@ function bindLogicUI() {
             L.connect.mx = p.x; L.connect.my = p.y;
             renderWires();
           } else if (L.drag) {
-            L.blocks[L.drag.i].x = Math.max(0, gridSnapX(p.x - L.drag.ox));
-            L.blocks[L.drag.i].y = Math.max(0, gridSnapY(p.y - L.drag.oy));
-            L.drag.moved = true;
-            renderCanvas();
+            applyDragMove(p);
+          } else if (L.marquee) {
+            L.marquee.x1 = p.x; L.marquee.y1 = p.y;
+            updateMarqueeEl();
           }
         }
       }
@@ -3198,20 +3389,43 @@ function bindLogicUI() {
       }
       var block = e.target.closest('.lg-block');
       if (!block) {
-        /* Щелчок по пустому месту или по связи — снять выделение блока и фокус:
-         * нижняя панель параметров закрывается (раньше оставалась висеть). */
-        if (L.selected >= 0) selectBlock(-1);
+        /* Пустое место / связи: начинаем рамку. Щелчок без движения снимет
+         * выделение (как раньше), протягивание — выделит попавшие блоки. */
+        if (e.button !== 0) {
+          if (L.selected >= 0) selectBlock(-1);
+          return;
+        }
+        var mp = canvasPos(e);
+        L.marquee = { x0: mp.x, y0: mp.y, x1: mp.x, y1: mp.y,
+                      moved: false, ctrl: !!(e.ctrlKey || e.metaKey) };
+        if (mqEl) mqEl.style.display = 'none';
+        e.preventDefault();
         return;
       }
       if (e.target.closest('.del') || e.target.closest('.lg-name') || e.target.closest('textarea') ||
           e.target.closest('select') || e.target.closest('input') || e.target.closest('label') ||
           e.target.closest('.sb-scroll')) return;
       var bi = Number(block.dataset.i);
+      if (e.ctrlKey || e.metaKey) {
+        toggleBlockSelection(bi);
+        e.preventDefault();
+        return;
+      }
       /* Двигать блоки можно и на запущенной программе: позиция сохраняется
        * живьём и не влияет на выполнение. */
+      if (!(L.sel && L.sel.indexOf(bi) >= 0)) selectBlock(bi);
+      else selectBlock(bi, true);
       var p = canvasPos(e);
+      var ids = (L.sel && L.sel.length) ? L.sel.slice() : [bi];
+      if (ids.indexOf(bi) < 0) ids = [bi];
+      var orig = {};
+      for (var oi = 0; oi < ids.length; oi++) {
+        var ob = L.blocks[ids[oi]];
+        if (ob) orig[ids[oi]] = { x: ob.x, y: ob.y };
+      }
       pushHistory();
-      L.drag = { i: bi, ox: p.x - L.blocks[bi].x, oy: p.y - L.blocks[bi].y, moved: false };
+      L.drag = { i: bi, ox: p.x - L.blocks[bi].x, oy: p.y - L.blocks[bi].y,
+                 moved: false, indices: ids, orig: orig };
     });
 
     document.addEventListener('pointermove', function (e) {
@@ -3230,17 +3444,13 @@ function bindLogicUI() {
         renderWires();
       } else if (L.drag) {
         var q = canvasPos(e);
-        var dblk = L.blocks[L.drag.i];
-        if (dblk.type === LG.COMMENT) {
-          /* комментарий ставится в любую точку без привязки к сетке */
-          dblk.x = Math.max(0, Math.round(q.x - L.drag.ox));
-          dblk.y = Math.max(0, Math.round(q.y - L.drag.oy));
-        } else {
-          dblk.x = Math.max(0, gridSnapX(q.x - L.drag.ox));
-          dblk.y = Math.max(0, gridSnapY(q.y - L.drag.oy));
-        }
-        L.drag.moved = true;
-        renderCanvas();
+        applyDragMove(q);
+      } else if (L.marquee) {
+        var mqpos = canvasPos(e);
+        L.marquee.x1 = mqpos.x; L.marquee.y1 = mqpos.y;
+        if (Math.abs(L.marquee.x1 - L.marquee.x0) > 3 ||
+            Math.abs(L.marquee.y1 - L.marquee.y0) > 3) L.marquee.moved = true;
+        if (L.marquee.moved) updateMarqueeEl();
       }
     });
 
@@ -3258,10 +3468,48 @@ function bindLogicUI() {
         L.connect = null;
         renderCanvas();
       } else if (L.drag) {
-        if (!L.drag.moved) selectBlock(L.drag.i);
-        else if (L.running) queueLive(L.drag.i);
-        else L.dirty = true;
+        if (!L.drag.moved) {
+          selectBlock(L.drag.i, true);
+        } else if (L.running) {
+          var movedIds = L.drag.indices || [L.drag.i];
+          for (var mi = 0; mi < movedIds.length; mi++) queueLive(movedIds[mi]);
+        } else {
+          L.dirty = true;
+        }
         L.drag = null;
+      } else if (L.marquee) {
+        var mq = L.marquee;
+        L.marquee = null;
+        if (mqEl) mqEl.style.display = 'none';
+        if (mq.moved) {
+          var ml = Math.min(mq.x0, mq.x1), mt = Math.min(mq.y0, mq.y1);
+          var mr = Math.max(mq.x0, mq.x1), mb = Math.max(mq.y0, mq.y1);
+          var picked = [];
+          for (var pi = 0; pi < L.blocks.length; pi++) {
+            var pb = L.blocks[pi];
+            var pw = pb.type === LG.COMMENT ? commentWidth(pb) : blockW(pb.type);
+            var ph = pb.type === LG.COMMENT ? commentHeight(pb) : (L.h[pi] || 140);
+            if (pb.x >= ml && pb.y >= mt && pb.x + pw <= mr && pb.y + ph <= mb) {
+              picked.push(pi);
+            }
+          }
+          if (mq.ctrl) {
+            var merged = (L.sel || []).slice();
+            for (var pi2 = 0; pi2 < picked.length; pi2++) {
+              if (merged.indexOf(picked[pi2]) < 0) merged.push(picked[pi2]);
+            }
+            var mprim = (merged.indexOf(L.selected) >= 0) ? L.selected : (merged.length ? merged[merged.length - 1] : -1);
+            L.sel = merged;
+            if (mprim >= 0) selectBlock(mprim, true);
+            else selectBlock(-1);
+          } else if (picked.length) {
+            setSelectedGroup(picked, picked[picked.length - 1]);
+          } else {
+            selectBlock(-1);
+          }
+        } else if (!mq.ctrl && L.selected >= 0) {
+          selectBlock(-1);
+        }
       }
     });
   }
@@ -3464,7 +3712,7 @@ function bindLogicUI() {
       commentSetText(L.blocks[cci], t.value);
       if (L.running) queueLive(cci); else L.dirty = true;
       renderCanvas();
-      selectBlock(L.selected);
+      selectBlock(L.selected, true);
       return;
     }
     if (t.hasAttribute && t.hasAttribute('data-anl-freeze')) {
@@ -3494,7 +3742,7 @@ function bindLogicUI() {
       applyGraphPoint(t);
       if (L.running) queueLive(Number(t.dataset.bi));
       renderCanvas();
-      selectBlock(L.selected);
+      selectBlock(L.selected, true);
       return;
     }
     if (t.hasAttribute && t.hasAttribute('data-scope-unit')) {
@@ -3574,7 +3822,7 @@ function bindLogicUI() {
     if (idx2 >= 0 && idx2 < L.blocks.length && L.running &&
         paramPinLocked(L.blocks[idx2], t.getAttribute('data-k'))) {
       toast('Логика запущена', 'Остановите программу для внесения изменения', 'warn');
-      selectBlock(L.selected);   /* вернуть показанное значение */
+      selectBlock(L.selected, true);   /* вернуть показанное значение */
       return;
     }
     if (t.type === 'number') {
@@ -3599,7 +3847,7 @@ function bindLogicUI() {
     }
     if (L.running && !phoneBad2) queueLive(idx2);
     renderCanvas();
-    selectBlock(L.selected);
+    selectBlock(L.selected, true);
     if (phoneBad2) {
       toast('Неверный номер', PHONE_HINT, 'warn');
     }
