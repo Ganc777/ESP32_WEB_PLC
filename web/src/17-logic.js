@@ -230,21 +230,41 @@ function parseMinSecValue(s) {
 }
 
 function timeScaleOptions(val) {
-  /* 1/2/5/10/20 — секунд на деление (всего 6 делений); 60/600 — вся шкала
-   * 1 мин / 10 мин. Для длинных окон плата хранит 15000 отсчётов (600 с). */
-  var list = [1, 2, 5, 10, 20, 60, 600];
-  var cur = Number(val) || 20;
+  /* Единая шкала — время ВСЕЙ развёртки. Новые значения хранятся
+   * отрицательными (-секунд), чтобы отличить их от старых положительных
+   * «секунд на деление» (1/2/5/10/20 → окна6/12/30/60/120с). Так старые
+   * схемы продолжают показывать ту же длительность. 10мин = 600с. */
+  var list = [
+    { v: -6, l: '6с' }, { v: -12, l: '12с' }, { v: -30, l: '30с' },
+    { v: -60, l: '1мин' }, { v: -120, l: '2мин' }, { v: -600, l: '10мин' }
+  ];
+  var cur = Number(val);
+  if (!isFinite(cur) || cur === 0) cur = 20;
+  var curFull = scopeWindowSec(cur);
+  var sel = null;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].v === cur) { sel = list[i].v; break; }
+  }
+  /* Старое положительное значение (в т.ч. старое60/600 из ошибки3.4.78)
+   * выбирает вариант с той же полной длительностью. */
+  if (sel === null) {
+    for (var j = 0; j < list.length; j++) {
+      if (scopeWindowSec(list[j].v) === curFull) { sel = list[j].v; break; }
+    }
+  }
   var out = '';
   for (var k = 0; k < list.length; k++) {
-    var lbl = list[k] === 60 ? '1мин' : (list[k] === 600 ? '10мин' : list[k] + 'с');
-    out += '<option value="' + list[k] + '"' + (cur === list[k] ? ' selected' : '') + '>' + lbl + '</option>';
+    out += '<option value="' + list[k].v + '"' + (sel === list[k].v ? ' selected' : '') + '>' + list[k].l + '</option>';
   }
   return out;
 }
-/* Полная длительность окна, сек: старые значения — секунд на деление
- * (6 делений), новые 60/600 — вся шкала 1/10 мин. */
+/* Полная длительность окна, сек: новые значения отрицательные (вся шкала);
+ * старые положительные1/2/5/10/20 — секунд на деление (6 делений),
+ * положительные60/600 из3.4.78 — уже полная длительность. */
 function scopeWindowSec(c) {
-  var v = Number(c) || 20;
+  var v = Number(c);
+  if (!isFinite(v) || v === 0) v = 20;
+  if (v < 0) return Math.min(600, -v);
   return v >= 60 ? v : v * 6;
 }
 
@@ -1459,7 +1479,7 @@ function renderBlocks() {
         return '<input type="number" data-scope-bound="' + idx + '" data-bi="' + i + '" value="' + scopeInputValue(bd[idx], c) +
           '" min="0" max="' + hi + '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка входа ' + (ch + 1) + ' (' + fd.f + ', ' + IND_UNITS[c.unit] + '), диапазон 0…' + hi + ' ' + IND_UNITS[c.unit] + '">';
       };
-  var timeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени: 1/2/5/10/20с — на деление; 1мин/10мин — вся шкала">' +
+  var timeSel = '<select data-scope-time data-bi="' + i + '" title="Время всей развёртки: 1с…20с, 1мин, 2мин, 10мин">' +
         timeScaleOptions(b.c) +
         '</select>';
       var scopeStop = '<label class="anl-freeze" title="Остановить развертку (заморозить график для рассмотрения)"><input type="checkbox" data-anl-freeze data-bi="' + i + '"' + (b.d ? ' checked' : '') + '> стоп</label>';
@@ -1472,7 +1492,7 @@ function renderBlocks() {
           scopeStop +
         '</div>';
     } else if (b.type === LG.ANALYZER) {
-  var anlTimeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени: 1/2/5/10/20с — на деление; 1мин/10мин — вся шкала">' +
+  var anlTimeSel = '<select data-scope-time data-bi="' + i + '" title="Время всей развёртки: 1с…20с, 1мин, 2мин, 10мин">' +
         timeScaleOptions(b.c) +
         '</select>';
       var anlFreeze = '<label class="anl-freeze" title="Остановить развертку (заморозить график для рассмотрения)"><input type="checkbox" data-anl-freeze data-bi="' + i + '"' + (b.d ? ' checked' : '') + '> стоп</label>';

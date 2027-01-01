@@ -364,10 +364,21 @@ int logic_trace_plan(int index, uint8_t *type, int *n, int *stopped)
     if (index >= 0 && index < s_nb && s_trace[index].active) {
         const logic_block_t *b = &s_b[index].blk;
         if (b->type == LG_SCOPE || b->type == LG_ANALYZER) {
-            int per_div = b->c > 0 ? (int)b->c : 20;
-            /* Старые значения 1/2/5/10/20 — секунд на деление (6 делений).
-             * Новые 60/600 — полная шкала 1 мин / 10 мин. */
-            const int full_sec = per_div >= 60 ? per_div : per_div * 6;
+            /* Новые значения c<0 — время ВСЕЙ развёртки в секундах.
+             * Старые c=1/2/5/10/20 — секунд на деление (6 делений).
+             * Положительные c=60/600 (ошибка3.4.78) тоже считаем полной
+             * шкалой, чтобы уже сохранённые схемы не изменили длительность. */
+            const int raw_c = (int)b->c;
+            int full_sec;
+            if (raw_c < 0) {
+                full_sec = -raw_c;
+                if (full_sec > 600) {
+                    full_sec = 600;
+                }
+            } else {
+                const int v = raw_c > 0 ? raw_c : 20;
+                full_sec = v >= 60 ? v : v * 6;
+            }
             const int64_t full_ms = (int64_t)full_sec * 1000;
             int64_t cnt = (full_ms + LG_TRACE_MS / 2) / LG_TRACE_MS;
             if (cnt < 1) {
