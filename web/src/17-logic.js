@@ -2051,27 +2051,10 @@ function analyzerDraw(i, h) {
   var pad = { l: 16, r: 16, t: 6, b: 14 };
   ctx.clearRect(0, 0, w, ch);
 
-  var plotH = ch - pad.t - pad.b;
-  var bandH = plotH / 4;
-  /* Горизонтальные линии между каналами. */
-  ctx.strokeStyle = cssVar('--line', '#e2e7ee');
-  ctx.lineWidth = 1;
-  for (var r = 0; r <= 4; r++) {
-    var gy = pad.t + bandH * r + .5;
-    ctx.beginPath();
-    ctx.moveTo(pad.l, gy);
-    ctx.lineTo(w - pad.r, gy);
-    ctx.stroke();
-  }
-  /* Вертикальные линии каждые 10 с. */
-  var vcols = full / 10;
-  for (var c = 0; c <= vcols; c++) {
-    var gx = pad.l + (w - pad.l - pad.r) * c / vcols + .5;
-    ctx.beginPath();
-    ctx.moveTo(gx, pad.t);
-    ctx.lineTo(gx, ch - pad.b);
-    ctx.stroke();
-  }
+  /* Сетка: всегда ровно 6 вертикальных делений; одно деление = b.c секунд
+   * (1мин/10мин — тоже на деление). */
+  drawGrid(ctx, w, ch, pad, 4, 6);
+  var bandH = (ch - pad.t - pad.b) / 4;
 
   /* Трасса с платы: шаг LG_TRACE_MS × decim (пакет может прореживать
    * длинные окна, чтобы суммарный трафик всех приборов оставался в бюджете). */
@@ -2204,7 +2187,7 @@ function scopeDraw(i, h) {
   var pad = { l: 46, r: 46, t: 8, b: 14 };
   ctx.clearRect(0, 0, w, ch);
   var full = scopeWindowSec(b.c);               /* вся шкала: 6с…2мин или 1/10мин */
-  drawGrid(ctx, w, ch, pad, 4, full / 10);      /* вертик. линии каждые 10 с */
+  drawGrid(ctx, w, ch, pad, 4, 6);              /* всегда 6 делений; 1 деление = b.c */
 
   /* Трасса с платы: шаг LG_TRACE_MS × decim (пакет может прореживать
    * длинные окна, чтобы суммарный трафик всех приборов оставался в бюджете). */
