@@ -6,6 +6,13 @@ application/json`. Действия (POST) только ставят задач�
 отвечают `{"ok":1,"queued":1}`; результат появляется в следующем опросе
 `GET /api/modem` (страница опрашивает его раз в секунду, как `/api/status`).
 
+Актуально для v3.4.75. Пользовательский интернет — **PPPoS через CMUX**: IP и
+TLS находятся на ESP32, `gprs.state/text` отражают PPP. Bearer `AT+SAPBR` и
+`AT+HTTP*` для передачи данных больше не используются; `AT+HTTP*`-проверка
+скорости и маршруты `/api/modem/http`, `/api/settings/speedurl`,
+`/api/settings/gprs` удалены. Рудимент `AT+SAPBR=0,1` вызывается только чтобы
+закрыть старый bearer при обновлении с 2.54.x.
+
 ## GET /api/modem
 
 ```json
@@ -104,8 +111,7 @@ UTF-8.
 | `/api/modem/sms/delete` | `index=N` или `index=0` (все) | удалить SMS |
 | `/api/modem/call` | `action=dial\|answer\|hangup`, `number=…` | звонок |
 | `/api/modem/ussd` | `code=*100%23` (URL-encoded) | USSD-запрос |
-| `/api/modem/gprs` | `action=up\|down`, `apn=`, `user=`, `pass=` | PDP-контекст |
-| `/api/modem/http` | `url=`, `method=GET\|POST`, `body=` | HTTP через модем |
+| `/api/modem/gprs` | `action=up\|down`, `apn=`, `user=`, `pass=` | поднять/закрыть PPP (CMUX); `up` сохраняет APN и `gprs_auto=1` |
 | `/api/modem/pulse` | `pin=`, `ms=` | импульс на GPIO (диагностика) |
 | `/api/modem/setpin` | `pin=`, `level=0\|1` | установить GPIO (диагностика) |
 | `/api/modem/probe` | — | опрос модуля (как `refresh`) |
@@ -117,7 +123,8 @@ UTF-8.
 
 `/api/modem/gprs` с `action=up` сохраняет переданные `apn`/`user`/`pass` в NVS
 (как `POST /api/settings/apn`) и ставит `gprs_auto=1`; `action=down` ставит
-`gprs_auto=0`. Поэтому после перезагрузки GPRS поднимается сам.
+`gprs_auto=0`. Поэтому после перезагрузки PPP поднимается сам. IP, DNS и
+TLS-уведомления принадлежат ESP32.
 
 `/api/modem/sms/send` принимает и обычные query-параметры `to` и `text`, если
 тело не JSON.
@@ -133,25 +140,10 @@ UTF-8.
 значение (нет данных). `POST /api/modem/gprs?action=up` с полями `apn`/`user`/`pass`
 запоминает их в NVS (как `POST /api/settings/apn`).
 
-## Настройки ссылки проверки скорости (NVS)
+## Удалённые маршруты
 
-| Метод | Путь | Ответ |
-|---|---|---|
-| GET | `/api/settings/speedurl` | `{"url":"http://example.com/","factory":"http://example.com/"}` |
-| POST | `/api/settings/speedurl` | `url=…` → `{"ok":1}` |
-
-Ссылка используется кнопкой «Проверить скорость» (`/api/modem/http`). Только
-`http://` (SIM800L без TLS); пустое значение возвращает заводскую ссылку.
-Без схемы подставляется `http://`.
-
-## Настройки периода проверки GPRS (NVS)
-
-| Метод | Путь | Ответ |
-|---|---|---|
-| GET | `/api/settings/gprs` | `{"checkMin":5,"min":1,"max":1440}` |
-| POST | `/api/settings/gprs` | `checkMin=5` → `{"ok":1}` |
-
-Период (минуты) проверки живости bearer'а `AT+SAPBR=2,1`: `+SAPBR: 1,1,"IP"` —
-подключён; иначе прошивка сбрасывает состояние и переоткрывает GPRS (если
-включено автоподключение). `AT+CGACT?` для проверки не используется: он не
-отражает SAPBR-bearer и на SIM800L всегда отдаёт `1,0`.
+`/api/modem/http`, `/api/settings/speedurl`, `/api/settings/gprs` и
+`/api/settings/httptime` удалены в 3.1.0. Живость PPP определяется в lwIP
+(`gprs_state`/`gprs_ip`), а не опросом `AT+SAPBR=2,1`/`AT+CGACT?` (последний
+на SIM800L всегда отдаёт `1,0`). При обрыве IP PPP поднимается заново через
+`ppp_event_service()`.
