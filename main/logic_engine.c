@@ -2214,7 +2214,7 @@ static void evaluate_tick(void)
             break;
         }
         case LG_PID_A: {
-            /* ПИ-регулятор с плавным выходом 0..LG_VALUE_MAX (простое значение).
+            /* ПИ-регулятор с плавным выходом 0..max_out (простое значение).
              * a = уставка, b = гистерезис (зона нечувствительности), c = время
              * регулирования (выход на уставку), с, d = усиление Kp (по умолч. 10),
              * e = режим (0 нагрев, 1 охлаждение). Интеграл убирает статическую
@@ -2223,6 +2223,16 @@ static void evaluate_tick(void)
             const uint32_t dead = (uint32_t)blk->b;
             const uint32_t settle_s = (uint32_t)blk->c;
             const uint32_t kp = (uint32_t)blk->d > 0 ? (uint32_t)blk->d : 10;
+            /* str1 — поле «Максимум выхода» (1..10000, по умолчанию 3300;
+             * пустая/некорректная строка у старых схем даёт3300). */
+            int32_t mo = atoi(blk->str1);
+            if (mo <= 0) {
+                mo = 3300;
+            }
+            if (mo > (int32_t)LG_VALUE_MAX) {
+                mo = (int32_t)LG_VALUE_MAX;
+            }
+            const uint32_t max_out = (uint32_t)mo;
             const uint8_t cool = (uint8_t)blk->e;
             const uint32_t half = dead / 2;
             const uint32_t in = b->in_mv[0];
@@ -2260,7 +2270,7 @@ static void evaluate_tick(void)
             if (settle_s > 0) {
                 b->pid_integral += (int64_t)e * (int64_t)s_tick_us;
                 I = b->pid_integral * kp / ((int64_t)settle_s * 200000);
-                const int64_t lim = (int64_t)LG_VALUE_MAX * settle_s * 200000 / kp;
+                const int64_t lim = (int64_t)max_out * settle_s * 200000 / kp;
                 if (b->pid_integral > lim) {
                     b->pid_integral = lim;
                 } else if (b->pid_integral < -lim) {
@@ -2272,8 +2282,8 @@ static void evaluate_tick(void)
             if (out < 0) {
                 out = 0;
             }
-            if (out > (int32_t)LG_VALUE_MAX) {
-                out = (int32_t)LG_VALUE_MAX;
+            if (out > (int32_t)max_out) {
+                out = (int32_t)max_out;
             }
             b->out_mv[0] = (uint32_t)out;
 
