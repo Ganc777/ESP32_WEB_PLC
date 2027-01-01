@@ -11,6 +11,8 @@
 #include "driver/i2c_master.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 
 static const char *TAG = "ip5306";
 
@@ -28,12 +30,16 @@ static bool s_mark_reported;
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_dev;
 static bool s_present;
+/* Все обращения к IP5306 идут из нескольких задач (логика, notify, modem,
+ * httpd). Сериализуем их и не даём HTTPD ждать шину дольше 200 мс. */
+static SemaphoreHandle_t s_i2c_mux;
 /* Последнее значение SYS_CTL0; страница показывает бит 5 (повышение) и бит 1 (удержание включения). */
 static int s_ctl0 = -1;
 
 int ip5306_read_reg(uint8_t reg)
 {
-    if (!s_dev) {
+    if (!s_dev || !s_i2c_mux ||
+        xSemaphoreTake(s_i2c_mux, pdMS_TO_TICKS(200)) != pdTRUE) {
         return -1;
     }
     uint8_t val = 0;
@@ -41,6 +47,7 @@ int ip5306_read_reg(uint8_t reg)
     s_i2c_reads++;
     const esp_err_t err = i2c_master_transmit_receive(s_dev, &reg, 1, &val, 1, 100);
     s_i2c_busy = 0;
+    xSemaphoreGive(s_i2c_mux);
     if (err != ESP_OK) {
         return -1;
     }
@@ -49,11 +56,14 @@ int ip5306_read_reg(uint8_t reg)
 
 static esp_err_t ip5306_write_reg(uint8_t reg, uint8_t val)
 {
-    if (!s_dev) {
+    if (!s_dev || !s_i2c_mux ||
+        xSemaphoreTake(s_i2c_mux, pdMS_TO_TICKS(200)) != pdTRUE) {
         return ESP_ERR_INVALID_STATE;
     }
     const uint8_t buf[2] = {reg, val};
-    return i2c_master_transmit(s_dev, buf, sizeof(buf), 100);
+    const esp_err_t err = i2c_master_transmit(s_dev, buf, sizeof(buf), 100);
+    xSemaphoreGive(s_i2c_mux);
+    return err;
 }
 
 int ip5306_ctl0(void)
@@ -150,6 +160,9 @@ int ip5306_battery_level(void){
 
 esp_err_t ip5306_init(void)
 {
+    if (!s_i2c_mux) {
+        s_i2c_mux = xSemaphoreCreateMutex();
+    }
     if (!s_mark_reported) {
         s_mark_reported = true;
         if (s_i2c_magic != I2C_MARK_MAGIC) {
@@ -187,6 +200,15 @@ esp_err_t ip5306_init(void)
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = CFG_IP5306_ADDR,
         .scl_speed_hz = 100000,
+        /* В IDF 5.5 после события NACK i2c_master бесконечно ждёт опустошения
+         * очереди команд (i2c_ll_is_bus_busy) и игнорирует timeout. IP5306
+         * иногда не подтверждает чтение при шуме/просадке питания — из-за
+         * этого httpd завис на /api/gpio (стек power_ip5306.c:42). Без
+         * проверки ACK NACK-событие не возникает; транзакция ограничена
+         * scl_wait_us и 100 мс в transmit_receive, а общий мьютекс не даёт
+         * одной задаче заблокировать остальные дольше 200 мс. */
+        .scl_wait_us = 10000,
+        .flags.disable_ack_check = true,
     };
     err = i2c_master_bus_add_device(s_bus, &dev_cfg, &s_dev);
     if (err != ESP_OK) {
