@@ -44,7 +44,7 @@
  * (100 мс) не теряются, а страница забирает готовый буфер пачкой — не нужно
  * часто опрашивать /api/logic. LG_TRACE_MAX при 20 мс = 120 с. */
 #define LG_TRACE_MS    40
-#define LG_TRACE_MAX   15000         /* отсчётов на блок (600 с при 40 мс) */
+#define LG_TRACE_MAX   15000         /* отсчётов на блок; при длинных шкалах шаг записи увеличивается (240 мс для 10мин/дел) */
 #define LG_TRACE_BLOCKS 8            /* сколько приборов трассируем одновременно */
 
 typedef enum {
@@ -254,6 +254,7 @@ uint8_t logic_trace_type(int index);
  * блок не является активной трассой. */
 int logic_block_count(void);
 int logic_trace_plan(int index, uint8_t *type, int *n, int *stopped);
+int logic_trace_decim(int index);
 
 /* Допустимые свободные выводы. Возвращает true, если вывод можно использовать в блоке. */
 bool logic_pin_valid(int pin, bool for_output);

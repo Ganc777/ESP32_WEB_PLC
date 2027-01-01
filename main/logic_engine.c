@@ -210,6 +210,8 @@ typedef struct {
     uint8_t  type;          /* LG_SCOPE или LG_ANALYZER */
     uint16_t head;          /* куда писать следующий отсчёт */
     uint16_t count;         /* сколько уже накоплено (<= LG_TRACE_MAX) */
+    uint16_t decim;         /* шаг записи: 1 при 40мс, 6 для 10мин/дел (240мс) */
+    uint16_t phase;         /* фаза прореживания при записи */
     int16_t *ch1;           /* осциллограф: канал 1 (мВ), PSRAM */
     int16_t *ch2;           /* осциллограф: канал 2 (мВ), PSRAM */
     uint8_t *dig;           /* анализатор: 4 бита на канал, PSRAM */
@@ -218,6 +220,27 @@ typedef struct {
 /* Заголовки трасс (сами буферы каналов уже в PSRAM) не используются из ISR. */
 static EXT_RAM_BSS_ATTR trace_t s_trace[LOGIC_MAX_BLOCKS];
 static uint32_t s_trace_acc_us; /* накопленное время для отсчётов трассы раз в LG_TRACE_MS */
+
+/* Сколько 40-мс тиков приходится на одно деление при данной шкале.
+ * Длинные шкалы (10мин/дел → вся шкала60мин =90000 тиков) не влезают
+ * в буфер15000, поэтому храним каждый N-й отсчёт; время на деление и
+ * полная длительность шкалы при этом не меняются. */
+static int trace_decim_for_perdiv(int per_div)
+{
+    if (per_div <= 0) {
+        per_div = 20;
+    }
+    const int64_t full_ms = (int64_t)per_div * 6 * 1000;
+    const int64_t ticks = (full_ms + LG_TRACE_MS / 2) / LG_TRACE_MS;
+    int decim = (int)((ticks + LG_TRACE_MAX - 1) / LG_TRACE_MAX);
+    if (decim < 1) {
+        decim = 1;
+    }
+    if (decim > 255) {
+        decim = 255;
+    }
+    return decim;
+}
 
 static void trace_free(void)
 {
@@ -277,6 +300,22 @@ static void trace_append(int i)
     if (!tr->active) {
         return;
     }
+    const int per_div = s_b[i].blk.c > 0 ? (int)s_b[i].blk.c : 20;
+    const uint16_t want_decim = (uint16_t)trace_decim_for_perdiv(per_div);
+    if (tr->decim != want_decim) {
+        /* Сменилась длинная шкала — старая история записана с другим шагом. */
+        tr->decim = want_decim;
+        tr->head = 0;
+        tr->count = 0;
+        tr->phase = 0;
+    }
+    if (tr->phase != 0) {
+        tr->phase++;
+        if (tr->phase >= tr->decim) {
+            tr->phase = 0;
+        }
+        return;
+    }
     if (tr->type == LG_SCOPE) {
         uint32_t a = s_b[i].in_mv[0];
         uint32_t b = s_b[i].in_mv[1];
@@ -295,6 +334,7 @@ static void trace_append(int i)
     if (tr->count < LG_TRACE_MAX) {
         tr->count++;
     }
+    tr->phase = tr->decim > 1 ? 1 : 0;
 }
 
 int logic_trace_get(int index, int n, int16_t *ch1, int16_t *ch2, uint8_t *dig)
@@ -364,23 +404,14 @@ int logic_trace_plan(int index, uint8_t *type, int *n, int *stopped)
     if (index >= 0 && index < s_nb && s_trace[index].active) {
         const logic_block_t *b = &s_b[index].blk;
         if (b->type == LG_SCOPE || b->type == LG_ANALYZER) {
-            /* Новые значения c<0 — время ВСЕЙ развёртки в секундах.
-             * Старые c=1/2/5/10/20 — секунд на деление (6 делений).
-             * Положительные c=60/600 (ошибка3.4.78) тоже считаем полной
-             * шкалой, чтобы уже сохранённые схемы не изменили длительность. */
-            const int raw_c = (int)b->c;
-            int full_sec;
-            if (raw_c < 0) {
-                full_sec = -raw_c;
-                if (full_sec > 600) {
-                    full_sec = 600;
-                }
-            } else {
-                const int v = raw_c > 0 ? raw_c : 20;
-                full_sec = v >= 60 ? v : v * 6;
-            }
-            const int64_t full_ms = (int64_t)full_sec * 1000;
-            int64_t cnt = (full_ms + LG_TRACE_MS / 2) / LG_TRACE_MS;
+            /* c — секунд НА ОДНО ДЕЛЕНИЕ; вся шкала = c×6 секунд.
+             * Для длинных шкал acquisition-decimation подбирается так, чтобы
+             * 15000 отсчётов покрывали всю шкалу (10мин/дел → 60мин, шаг240мс). */
+            const int per_div = b->c > 0 ? (int)b->c : 20;
+            const int64_t full_ms = (int64_t)per_div * 6 * 1000;
+            const int64_t ticks = (full_ms + LG_TRACE_MS / 2) / LG_TRACE_MS;
+            const int acq_decim = trace_decim_for_perdiv(per_div);
+            int64_t cnt = ticks > 0 ? (ticks + acq_decim - 1) / acq_decim : 1;
             if (cnt < 1) {
                 cnt = 1;
             }
@@ -395,6 +426,20 @@ int logic_trace_plan(int index, uint8_t *type, int *n, int *stopped)
     }
     unlock();
     return ok;
+}
+
+int logic_trace_decim(int index)
+{
+    int decim = 1;
+    lock();
+    if (index >= 0 && index < s_nb && s_trace[index].active) {
+        const logic_block_t *b = &s_b[index].blk;
+        if (b->type == LG_SCOPE || b->type == LG_ANALYZER) {
+            decim = trace_decim_for_perdiv(b->c > 0 ? (int)b->c : 20);
+        }
+    }
+    unlock();
+    return decim;
 }
 
 typedef struct {

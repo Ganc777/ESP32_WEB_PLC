@@ -1375,7 +1375,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.79</span>
+      <span class="pill ok">версия 3.4.81</span>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
   </aside>
@@ -6491,42 +6491,20 @@ function parseMinSecValue(s) {
 }
 
 function timeScaleOptions(val) {
-  /* Единая шкала — время ВСЕЙ развёртки. Новые значения хранятся
-   * отрицательными (-секунд), чтобы отличить их от старых положительных
-   * «секунд на деление» (1/2/5/10/20 → окна6/12/30/60/120с). Так старые
-   * схемы продолжают показывать ту же длительность. 10мин = 600с. */
-  var list = [
-    { v: -6, l: '6с' }, { v: -12, l: '12с' }, { v: -30, l: '30с' },
-    { v: -60, l: '1мин' }, { v: -120, l: '2мин' }, { v: -600, l: '10мин' }
-  ];
-  var cur = Number(val);
-  if (!isFinite(cur) || cur === 0) cur = 20;
-  var curFull = scopeWindowSec(cur);
-  var sel = null;
-  for (var i = 0; i < list.length; i++) {
-    if (list[i].v === cur) { sel = list[i].v; break; }
-  }
-  /* Старое положительное значение (в т.ч. старое60/600 из ошибки3.4.78)
-   * выбирает вариант с той же полной длительностью. */
-  if (sel === null) {
-    for (var j = 0; j < list.length; j++) {
-      if (scopeWindowSec(list[j].v) === curFull) { sel = list[j].v; break; }
-    }
-  }
+  /* Секунд НА ОДНО ДЕЛЕНИЕ (всего 6 делений). 60 — 1мин/дел, 600 — 10мин/дел. */
+  var list = [1, 2, 5, 10, 20, 60, 600];
+  var cur = Number(val) || 20;
   var out = '';
   for (var k = 0; k < list.length; k++) {
-    out += '<option value="' + list[k].v + '"' + (sel === list[k].v ? ' selected' : '') + '>' + list[k].l + '</option>';
+    var lbl = list[k] === 60 ? '1мин' : (list[k] === 600 ? '10мин' : list[k] + 'с');
+    out += '<option value="' + list[k] + '"' + (cur === list[k] ? ' selected' : '') + '>' + lbl + '</option>';
   }
   return out;
 }
-/* Полная длительность окна, сек: новые значения отрицательные (вся шкала);
- * старые положительные1/2/5/10/20 — секунд на деление (6 делений),
- * положительные60/600 из3.4.78 — уже полная длительность. */
+/* Полная длительность окна на экране, сек: значение — секунд на деление ×6. */
 function scopeWindowSec(c) {
-  var v = Number(c);
-  if (!isFinite(v) || v === 0) v = 20;
-  if (v < 0) return Math.min(600, -v);
-  return v >= 60 ? v : v * 6;
+  var v = Number(c) || 20;
+  return v * 6;
 }
 
 /* Правило обновления: активная страница логики опрашивается раз в секунду.
@@ -7740,7 +7718,7 @@ function renderBlocks() {
         return '<input type="number" data-scope-bound="' + idx + '" data-bi="' + i + '" value="' + scopeInputValue(bd[idx], c) +
           '" min="0" max="' + hi + '" step="any" title="' + (idx < 2 ? 'верхняя' : 'нижняя') + ' отметка входа ' + (ch + 1) + ' (' + fd.f + ', ' + IND_UNITS[c.unit] + '), диапазон 0…' + hi + ' ' + IND_UNITS[c.unit] + '">';
       };
-  var timeSel = '<select data-scope-time data-bi="' + i + '" title="Время всей развёртки: 1с…20с, 1мин, 2мин, 10мин">' +
+  var timeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление); 1мин/10мин — тоже на деление">' +
         timeScaleOptions(b.c) +
         '</select>';
       var scopeStop = '<label class="anl-freeze" title="Остановить развертку (заморозить график для рассмотрения)"><input type="checkbox" data-anl-freeze data-bi="' + i + '"' + (b.d ? ' checked' : '') + '> стоп</label>';
@@ -7753,7 +7731,7 @@ function renderBlocks() {
           scopeStop +
         '</div>';
     } else if (b.type === LG.ANALYZER) {
-  var anlTimeSel = '<select data-scope-time data-bi="' + i + '" title="Время всей развёртки: 1с…20с, 1мин, 2мин, 10мин">' +
+  var anlTimeSel = '<select data-scope-time data-bi="' + i + '" title="Шкала времени (секунд на деление); 1мин/10мин — тоже на деление">' +
         timeScaleOptions(b.c) +
         '</select>';
       var anlFreeze = '<label class="anl-freeze" title="Остановить развертку (заморозить график для рассмотрения)"><input type="checkbox" data-anl-freeze data-bi="' + i + '"' + (b.d ? ' checked' : '') + '> стоп</label>';
@@ -8610,9 +8588,41 @@ function smsAsciiGuard() {
   return true;
 }
 
+/* Один GPIO не должен одновременно занимать несколько блоков. Сервер тоже
+ * пишет это в журнал, но раньше только ESP_LOGW/eventlog — пользователь не
+ * видел уведомления в интерфейсе. Проверяем и показываем тост сразу при
+ * выборе пина и перед сохранением. */
+function pinConflictMessages() {
+  var pinTypes = [LG.INPUT, LG.OUTPUT, LG.ADC_IN, LG.ANALOG_OUT, LG.DAC8,
+                  LG.ANALOG_RAW, LG.THERMO];
+  var groups = {}, msgs = [], pin, i, j;
+  for (i = 0; i < L.blocks.length; i++) {
+    var pb = L.blocks[i];
+    if (pinTypes.indexOf(pb.type) < 0) continue;
+    pin = Number(pb.a);
+    if (!(pin >= 0 && pin < 40)) continue;
+    if (!groups[pin]) groups[pin] = [];
+    groups[pin].push(i);
+  }
+  for (pin in groups) {
+    if (!Object.prototype.hasOwnProperty.call(groups, pin) || groups[pin].length < 2) continue;
+    var nums = [];
+    for (j = 0; j < groups[pin].length; j++) nums.push('№' + groups[pin][j]);
+    msgs.push('GPIO' + pin + ' используется несколькими блоками: ' + nums.join(', ') +
+              '. Одновременно они работать не будут — выберите разные пины.');
+  }
+  return msgs;
+}
+function pinConflictNotify() {
+  var msgs = pinConflictMessages();
+  for (var i = 0; i < msgs.length; i++) toast('Конфликт пинов', msgs[i], 'warn');
+  return msgs.length;
+}
+
 function saveLogic() {
   if (!phoneGuard()) return Promise.resolve();
   if (!smsAsciiGuard()) return Promise.resolve();
+  pinConflictNotify();
   if (L.running) {
     /* Полное сохранение сбросило бы состояние блоков — на запущенной программе
      * оно не выполняется: живые изменения уже сохранены. */
@@ -9550,6 +9560,9 @@ function bindLogicUI() {
       phoneBad2 = !phoneMark(t, t.dataset.phone === '1');
     }
     applyLogicParam(t);
+    if (t.tagName === 'SELECT' && t.getAttribute('data-k') === 'a') {
+      pinConflictNotify();
+    }
     if (L.running && !phoneBad2) queueLive(idx2);
     renderCanvas();
     selectBlock(L.selected);

@@ -2830,6 +2830,13 @@ static esp_err_t logic_traces_dump(httpd_req_t *req)
         }
         const int got = logic_trace_get(i, n, s_trace_ch1, s_trace_ch2, s_trace_dig);
         int ret = got > 0 ? (got + decim - 1) / decim : 0;
+        /* decim в пакете — суммарный шаг относительно LG_TRACE_MS:
+         * шаг записи (для 10мин/дел это 6) × пакетное прореживание. */
+        int acq_decim = logic_trace_decim(i);
+        int total_decim = acq_decim * decim;
+        if (total_decim > 255) {
+            total_decim = 255;
+        }
         if (ret > 0 && decim > 1) {
             for (int k = 0; k < ret; k++) {
                 const int src = got - 1 - (ret - 1 - k) * decim;
@@ -2838,7 +2845,7 @@ static esp_err_t logic_traces_dump(httpd_req_t *req)
                 s_trace_dig[k] = s_trace_dig[src];
             }
         }
-        uint8_t meta[8] = { (uint8_t)i, type, (uint8_t)decim, 0,
+        uint8_t meta[8] = { (uint8_t)i, type, (uint8_t)total_decim, 0,
                             (uint8_t)(ret & 0xFF), (uint8_t)((ret >> 8) & 0xFF), 0, 0 };
         if (httpd_resp_send_chunk(req, (const char *)meta, sizeof(meta)) != ESP_OK) {
             return ESP_OK;
