@@ -57,6 +57,15 @@ static float    s_load_total;
 static float    s_load[N_CORES];
 static bool     s_load_primed;
 
+/* /api/status, /api/history и MQTT-статус зовут telemetry_get() с разной
+ * частотой (браузер — сотни миллисекунд, MQTT — обычно раз в минуту).
+ * Короткое окно в несколько миллисекунд, когда IDLE не успевал получить
+ * управление, давало ложные 100 %. Обновляем загрузку только по окну не
+ * короче 1 с; более частые вызовы возвращают предыдущее честное значение.
+ * Счётчик run-time — U64 (sdkconfig), поэтому долгий простой без опроса
+ * тоже не переполняет его. */
+#define CPU_LOAD_MIN_WINDOW_US 1000000LL
+
 static void cpu_load_sample(void)
 {
     const int64_t now_us = esp_timer_get_time();
@@ -70,7 +79,7 @@ static void cpu_load_sample(void)
     }
 
     const uint64_t wall_us = (uint64_t)(now_us - s_prev_us);
-    if (wall_us < 1000) {
+    if (wall_us < (uint64_t)CPU_LOAD_MIN_WINDOW_US) {
         return;
     }
 
