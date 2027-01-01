@@ -666,6 +666,28 @@ static tg_conn_t *conn_new(int timeout_ms)
     return c;
 }
 
+/* Внутренний TLS (до api.telegram.org) ограничиваем только NIST P-256 и
+ * ECDHE AES-GCM. По умолчанию mbedTLS предлагает все включённые кривые,
+ * включая secp384r1/secp521r1/brainpool; на ESP32 без аппаратного ускорения
+ * обмен по редкой кривой мог занять десятки минут, и handshake зависал с
+ * 100 % CPU (стадия 4). Telegram поддерживает P-256 и AES-GCM. Внешний TLS
+ * до прокси этим не ограничивается — настройка применяется после него. */
+static void tg_limit_inner_tls(tg_conn_t *c)
+{
+    static const uint16_t groups[] = {
+        MBEDTLS_SSL_IANA_TLS_GROUP_SECP256R1, 0
+    };
+    static const int suites[] = {
+        MBEDTLS_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+        MBEDTLS_TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+        MBEDTLS_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+        MBEDTLS_TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+        0
+    };
+    mbedtls_ssl_conf_groups(&c->conf, groups);
+    mbedtls_ssl_conf_ciphersuites(&c->conf, suites);
+}
+
 static tg_conn_t *tunnel_open(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
                              int timeout_ms, char *err, size_t err_cap)
 {
@@ -707,6 +729,7 @@ static tg_conn_t *tunnel_open(const tg_proxy_cfg_t *px, const struct ifreq *ifr,
         return NULL;
     }
     stage_set(4);
+    tg_limit_inner_tls(c);
     if (tls_start(c, &c->inner, TG_TARGET_HOST, false, err, err_cap) != 0) {
         conn_free(c);
         return NULL;
@@ -733,6 +756,7 @@ static tg_conn_t *tunnel_open_direct(const struct ifreq *ifr, int timeout_ms,
         return NULL;
     }
     stage_set(4);
+    tg_limit_inner_tls(c);
     if (tls_start(c, &c->inner, TG_TARGET_HOST, false, err, err_cap) != 0) {
         conn_free(c);
         return NULL;
