@@ -844,6 +844,69 @@ function finishLearn(message, kind) {
   if (kind) toast(kind === 'ok' ? 'Код записан' : 'Код не записан', message || '', kind);
 }
 
+var LEARN_MAX_VARIANTS = 4;
+
+function splitLearnedCodes(v) {
+  return String(v || '').trim().toUpperCase().split('|').map(function (x) { return x.trim(); })
+    .filter(function (x) { return x.length > 0; });
+}
+
+function learnedDupField(field, code) {
+  var dup = null;
+  ALL_BUTTON_FIELDS.forEach(function (other) {
+    if (other === field) return;
+    if (splitLearnedCodes($(other).value).indexOf(code) >= 0) dup = other;
+  });
+  return dup;
+}
+
+function learnedFieldName(field) {
+  var ci = CUSTOM_BUTTON_FIELDS.indexOf(field);
+  if (ci >= 0) {
+    var idx = ci;
+    var n = $(CUSTOM_BUTTON_FIELDS[idx] + 'Name');
+    return (n && n.value.trim()) || BT_CUSTOM_DEFAULTS[idx];
+  }
+  return FIELD_NAME[field] || field;
+}
+
+function addLearnedVariant(raw) {
+  if (!learn) return;
+  var val = String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!val || val.indexOf('|') >= 0 || !isHexCode(val)) {
+    finishLearn('плата вернула не HEX-код — нажмите кнопку ещё раз', 'bad');
+    return;
+  }
+  var input = $(learn.field);
+  if (learn.codes.indexOf(val) >= 0) {
+    learn.lastHit = Date.now();
+    learn.hint.textContent = 'вариант ' + val + ' уже есть (' + learn.codes.length +
+      '/' + LEARN_MAX_VARIANTS + ') — нажмите ту же кнопку ещё раз';
+    return;
+  }
+  var dupOf = learnedDupField(learn.field, val);
+  if (dupOf) {
+    if (input) input.value = learn.oldValue;
+    finishLearn('та же кнопка уже назначена «' + learnedFieldName(dupOf) +
+      '» — нажмите другую', 'bad');
+    updateSaveState();
+    return;
+  }
+  if (learn.codes.length >= LEARN_MAX_VARIANTS) {
+    finishLearn('уже записано ' + LEARN_MAX_VARIANTS + ' вариантов — готово', 'ok');
+    return;
+  }
+  learn.codes.push(val);
+  learn.lastHit = Date.now();
+  if (input) {
+    input.value = learn.codes.join('|');
+    input.setAttribute('value', input.value);
+  }
+  learn.hint.textContent = 'принято ' + val + ' · вариантов ' + learn.codes.length + '/' +
+    LEARN_MAX_VARIANTS + ' · нажмите ту же кнопку ещё раз (пауза 1,3 с — готово)';
+  updateSaveState();
+}
+
 function learnCommand(field, hintId) {
   var addr = S.dialog.addr;
   if (!addr) return;
@@ -852,84 +915,57 @@ function learnCommand(field, hintId) {
     return;
   }
   var hint = $(hintId);
-  hint.textContent = 'нажмите кнопку на устройстве…';
+  hint.textContent = 'нажмите нужную кнопку на пульте 3–4 раза с паузами…';
   setLearnButtons(true, LEARN_BTN[field]);
-  /* Эти пульты передают серию с обновляемым счётчиком при каждом нажатии, поэтому только
-   * ПЕРВЫЙ отчёт серии идентифицирует кнопку (остальные в серии
-   * одинаковы для всех клавиш). Плата помечает такие отчёты lead=1, и мы берём
-   * ровно один из них: без окна, без множества, без неоднозначности. */
-  learn = { field: field, hint: hint, addr: addr, after: 0, tries: 0, timer: null };
+  var input = $(field);
+  /* Плата хранит до четырёх вариантов кода на действие. Один и тот же пульт
+   * может слать разные короткие коды через нажатие (01 00 / 02 00, 40 00 / 80 00):
+   * собираем все варианты, которые пришли как первый отчёт серии (lead=1).
+   * Пауза 1,3 с после последнего нажатия завершает запись. */
+  learn = { field: field, hint: hint, addr: addr, after: 0, tries: 0, timer: null,
+            codes: [], lastHit: 0, busy: false, oldValue: input ? input.value : '' };
 
-  fetchJSON('/api/bt/last').then(function (r) {
+  fetchJSON('/api/bt/last?limit=64').then(function (r) {
+    if (!learn) return;
     var items = (r.items || []).filter(function (x) { return x.addr === addr; });
     learn.after = items.length ? items[items.length - 1].seq : 0;
     learn.timer = setInterval(function () {
       if (!learn) return;
       learn.tries++;
-      if (learn.tries > 100) { finishLearn('код не пришёл — нажмите кнопку ещё раз'); return; }
-      fetchJSON('/api/bt/last').then(function (res) {
+      if (learn.tries > 150) {
+        finishLearn('код не пришёл — нажмите кнопку ещё раз');
+        return;
+      }
+      if (learn.codes.length && Date.now() - learn.lastHit >= 1300) {
+        finishLearn('записано вариантов: ' + learn.codes.length + ' — готово', 'ok');
+        return;
+      }
+      if (learn.busy) return;
+      learn.busy = true;
+      var base = learn.after;
+      fetchJSON('/api/bt/last?limit=64').then(function (res) {
         if (!learn) return;
-        var hit = null;
+        var newest = base;
+        var hits = [];
         (res.items || []).forEach(function (x) {
-          if (hit || x.addr !== learn.addr || x.seq <= learn.after) return;
-          if (x.lead) hit = x;
+          if (x.addr !== learn.addr || x.seq <= base) return;
+          if (x.seq > newest) newest = x.seq;
+          if (x.lead) hits.push(x);
         });
-        if (!hit) {
-          /* двигаем курсор, чтобы следующий опрос начинался с самого нового события */
-          (res.items || []).forEach(function (x) {
-            if (x.addr === learn.addr && x.seq > learn.after) learn.after = x.seq;
-          });
-          return;
-        }
-        acceptLearnedCode(hit.hex);
-      }).catch(function () {});
+        learn.after = newest;
+        learn.busy = false;
+        for (var hi = 0; hi < hits.length && learn; hi++) addLearnedVariant(hits[hi].hex);
+      }).catch(function () { if (learn) learn.busy = false; });
     }, 200);
   }).catch(function (e) { finishLearn('нет ответа от платы: ' + e.message, 'bad'); });
 }
 
-function acceptLearnedCode(raw) {
-  if (!learn) return;
-  var field = learn.field;
-  var hint = learn.hint;
-  var val = (raw || '').trim().toUpperCase();
-  if (!val) {
-    finishLearn('пустой код — нажмите кнопку ещё раз', 'bad');
-    return;
-  }
-  if (!isHexCode(val)) {
-    finishLearn('плата вернула не HEX-код — нажмите кнопку ещё раз', 'bad');
-    return;
-  }
-  var dupOf = null;
-  ALL_BUTTON_FIELDS.forEach(function (other) {
-    if (other !== field && $(other).value.trim().toUpperCase() === val.toUpperCase()) {
-      dupOf = other;
-    }
-  });
-  if (dupOf) {
-    $(field).value = '';
-    var dupName = FIELD_NAME[dupOf];
-    if (dupOf.indexOf('mC') === 0) {
-      var didx = Number(dupOf.slice(2)) - 1;
-      var dn = $(CUSTOM_BUTTON_FIELDS[didx] + 'Name');
-      dupName = (dn && dn.value.trim()) || BT_CUSTOM_DEFAULTS[didx];
-    }
-    finishLearn('та же кнопка уже назначена «' + dupName + '» — нажмите другую', 'bad');
-    updateSaveState();
-    return;
-  }
-  /* Распознавание сравнивает целые полезные нагрузки побайтно, поэтому разные серии,
-   * лишь начинающиеся одинаково, — вполне допустимые команды: проверки префикса здесь нет. */
-  finishLearn(null);
-  $(field).value = val;
-  $(field).setAttribute('value', val);
-  var n = val.split('|').length;
-  hint.textContent = 'принято: ' + (n > 1 ? val.split('|')[0] + ' (+' + (n - 1) + ')' : val);
-  updateSaveState();
-}
-
 function stopCapPoll() {
   if (learn && learn.timer) clearInterval(learn.timer);
+  if (learn && learn.oldValue !== undefined && $(learn.field) && learn.codes && learn.codes.length) {
+    $(learn.field).value = learn.oldValue;
+    updateSaveState();
+  }
   learn = null;
   setLearnButtons(false, null);
 }
@@ -992,10 +1028,12 @@ function duplicateCode() {
 /* Сравнение только целых строк: две кнопки могут законно иметь общие начальные
  * байты или даже одинаковую длину, если полные полезные нагрузки различаются. */
 function duplicateCode() {
-  var v = codes();
+  var v = codes().map(splitLearnedCodes);
   for (var i = 0; i < v.length; i++) {
     for (var j = i + 1; j < v.length; j++) {
-      if (v[i] && v[i] === v[j]) return true;
+      for (var k = 0; k < v[i].length; k++) {
+        if (v[j].indexOf(v[i][k]) >= 0) return true;
+      }
     }
   }
   return false;

@@ -1083,14 +1083,14 @@ static esp_err_t bt_devices_get(httpd_req_t *req)
     for (size_t i = 0; i < n; i++) {
         const bt_device_info_t *d = &devs[i];
         char name[96], adv[96], perr[96];
-        EXT_RAM_BSS_ATTR static char cmds[CFG_ACT_COUNT][192];
+        EXT_RAM_BSS_ATTR static char cmds[CFG_ACT_COUNT][224];
         json_escape_into(name, sizeof(name), d->name);
         json_escape_into(adv, sizeof(adv), d->adv_name);
         for (int a = 0; a < CFG_ACT_COUNT; a++) {
             json_escape_into(cmds[a], sizeof(cmds[a]), d->cmd[a]);
         }
         json_escape_into(perr, sizeof(perr), d->pair_error);
-        if (used + 1400 >= sizeof(body)) {
+        if (used + 2200 >= sizeof(body)) {
             break;
         }
         used = json_append(used, snprintf(
