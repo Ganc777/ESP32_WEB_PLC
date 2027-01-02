@@ -866,6 +866,11 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
 .lg-block .lg-params { padding: 4px 8px 7px; display: flex; flex-direction: column; gap: 5px; }
 .lp { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .lp .lbl { font-size: 10.5px; color: var(--text-3); white-space: nowrap; flex: 0 0 auto; }
+.lp.pid-io { gap: 2px; flex-wrap: nowrap; }
+.lp.pid-io .lbl, .lp.pid-io .coeff { font-size: 10px; }
+.lp.pid-io .coeff { white-space: nowrap; }
+.pid-live-arrow { color: var(--text-3); font-size: 10px; flex: 0 0 auto; }
+.pid-live-outlbl { color: var(--text-3); }
 /* Текстовые блоки: заголовок «добавить», онлайн-предпросмотр и две галочки. */
 .tp-add { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .tp-add-head { display: flex; align-items: center; gap: 6px; min-width: 0; }

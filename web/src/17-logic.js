@@ -655,7 +655,7 @@ function logicParams(b) {
     ];
     case LG.PID: return [
       { k: 'e', label: 'Режим', kind: 'heatcool', tip: 'нагрев: выход вкл при входе ниже уставки; охлаждение — наоборот (по умолчанию нагрев)' },
-      { k: 'live-in', label: 'Вход', kind: 'live-in', tip: 'текущее входное значение (обновляется при запущенной программе)' },
+      { k: 'live-pid-io', label: 'Вход', kind: 'live-pid-io', tip: 'текущее входное значение; справа — текущий выход в процентах ШИМ (скважность 0…Максимум ШИМ)' },
       { k: 'a', label: 'Уставка', kind: 'num', tip: 'целевое значение, по умолчанию 0 (0–10000); просто значение, без единиц измерения', min: 0, max: 10000, step: 1 },
       { k: 'b', label: 'Гистерезис', kind: 'num', tip: 'зона нечувствительности ±половина, по умолчанию 5 (0–10000); без единиц измерения', min: 0, max: 10000, step: 1 },
       { k: 'c', label: 'Время регулир., с', kind: 'num', tip: 'время выхода на уставку, по умолчанию 6 (0–3600)', min: 0, max: 3600, step: 1 },
@@ -665,9 +665,8 @@ function logicParams(b) {
       { k: 's4', label: 'Время баланса, с', kind: 'num', panelOnly: true, tip: 'выдержка для входа в баланс и выхода из него: сколько секунд вход должен стабильно держаться в ±гистерезис/2 или вне ±гистерезис; по умолчанию 1', min: 1, max: 3600, step: 1 }
     ];
     case LG.PID_A: return [
-      { k: 'live-out', label: 'Выход', kind: 'live-out', tip: 'текущее значение выхода 0…максимум (по умолчанию 0…3300), без единиц измерения' },
       { k: 'e', label: 'Режим', kind: 'heatcool', tip: 'нагрев: выход растёт при входе ниже уставки; охлаждение — наоборот (по умолчанию нагрев)' },
-      { k: 'live-in', label: 'Вход', kind: 'live-in', tip: 'текущее входное значение (обновляется при запущенной программе)' },
+      { k: 'live-pid-io', label: 'Вход', kind: 'live-pid-io', tip: 'текущее значение на входе; справа — текущий выход в мВ (0…Максимум выхода)' },
       { k: 'a', label: 'Уставка', kind: 'num', tip: 'целевое значение, по умолчанию 0 (0–10000); просто значение, без единиц измерения', min: 0, max: 10000, step: 1 },
       { k: 'b', label: 'Гистерезис', kind: 'num', tip: 'зона нечувствительности ±половина, по умолчанию 5 (1–10000); без единиц измерения', min: 1, max: 10000, step: 1 },
       { k: 'c', label: 'Время регулир., с', kind: 'num', tip: 'время выхода на уставку, по умолчанию 6 (0–3600)', min: 0, max: 3600, step: 1 },
@@ -815,6 +814,15 @@ function paramControl(spec, val, block, idx, panel) {
     var rb = Number(block && block.b) || 0, rc = Number(block && block.c) || 0;
     var k = (rb > 0 && rc > 0) ? ((rb + rc) / rc) : 0;
     h = '<span class="coeff">' + (k ? k.toFixed(3) : '—') + '</span>';
+  } else if (spec.kind === 'live-pid-io') {
+    var pmv = blockInMv(idx);
+    h = '<span class="coeff pid-live-in" data-live="pid-in" data-bi="' + idx + '" title="Текущий уровень на входе">' +
+        (pmv === null ? '—' : pmv) + '</span>' +
+        '<span class="pid-live-arrow" aria-hidden="true">→</span>' +
+        '<span class="lbl pid-live-outlbl" title="Текущий выход регулятора">Выход</span>' +
+        '<span class="coeff pid-live-out" data-live="pid-out" data-bi="' + idx + '" title="' +
+        (block && block.type === LG.PID_A ? 'Текущий выход в мВ' : 'Текущая скважность ШИМ в %') + '">' +
+        pidOutputText(idx) + '</span>';
   } else if (spec.kind === 'live-in') {
     var mv = blockInMv(idx);
     var liveSuffix = (block && isPlainValueBlock(block.type)) ? '' : ' мВ';
@@ -1292,6 +1300,20 @@ function portInMv(bi, port) {
   return 0;
 }
 
+/* PID хранит в out_mv[0] расчётный выход 0…10000, где 100% = LG_VALUE_MAX;
+ * PID_A хранит выход 0…max_out, который в live-строке показывается как мВ. */
+function pidOutputText(bi) {
+  var b = L.blocks[bi];
+  if (!b) return '—';
+  var raw = (L.mv && L.mv[bi]) ? (L.mv[bi][0] || 0) : 0;
+  if (b.type === LG.PID_A) {
+    return raw + ' мВ';
+  }
+  var pct = Math.max(0, Math.min(100, raw / 100));
+  var txt = pct.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
+  return txt + '% ШИМ';
+}
+
 /* Цифровое значение (0/1) на входе `port` блока `bi` (для анализатора). */
 function portInDigital(bi, port) {
   for (var k = 0; k < L.wires.length; k++) {
@@ -1465,7 +1487,8 @@ function renderBlocks() {
       var n = Math.max(2, Math.min(6, Number(b.a) || 2));
       for (var s = 0; s < specs.length; s++) {
         if (specs[s].kind === 'graphpoints') continue;
-        params += '<div class="lp">' + paramControl(specs[s], b[specs[s].k], b, i) + '</div>';
+        params += '<div class="lp' + (specs[s].kind === 'live-pid-io' ? ' pid-io' : '') + '">' +
+                  paramControl(specs[s], b[specs[s].k], b, i) + '</div>';
       }
       for (var r = 0; r < n; r++) {
         var p = pts[r] || { x: 0, y: 0 };
@@ -1759,6 +1782,11 @@ function updateLive() {
       var tpv = textAddPreviewAt(bi);
       sp.value = tpv;
       sp.title = 'Что будет добавлено к тексту (обновляется онлайн): ' + (tpv || 'ничего');
+    } else if (sp.dataset.live === 'pid-in') {
+      var pinv = blockInMv(bi);
+      sp.textContent = (pinv === null ? '—' : pinv);
+    } else if (sp.dataset.live === 'pid-out') {
+      sp.textContent = pidOutputText(bi);
     } else if (sp.dataset.live === 'adc') {
       var m2 = (L.mv && L.mv[bi]) ? (L.mv[bi][0] || 0) : 0;
       sp.textContent = m2 + (liveNoUnit ? '' : ' мВ');
@@ -1786,6 +1814,11 @@ function updateLive() {
         var ptpv = textAddPreviewAt(pbi);
         ps.value = ptpv;
         ps.title = 'Что будет добавлено к тексту (обновляется онлайн): ' + (ptpv || 'ничего');
+      } else if (ps.dataset.live === 'pid-in') {
+        var ppinv = blockInMv(pbi);
+        ps.textContent = (ppinv === null ? '—' : ppinv);
+      } else if (ps.dataset.live === 'pid-out') {
+        ps.textContent = pidOutputText(pbi);
       } else if (ps.dataset.live === 'adc') {
         var pm = (L.mv && L.mv[pbi]) ? (L.mv[pbi][0] || 0) : 0;
         ps.textContent = pm + (pNoUnit ? '' : ' мВ');
@@ -1959,7 +1992,9 @@ function selectBlock(i, keepGroup) {
       else if (specs[s].kind === 'cmtbg') specVal = commentBgIndex(L.blocks[i]);
       else if (specs[s].kind === 'cmtfg') specVal = commentFgIndex(L.blocks[i]);
       else if (specs[s].kind === 'cmtfont') specVal = commentFontIndex(L.blocks[i]);
-      h += '<div class="lp' + (specs[s].kind === 'commenttext' ? ' lp-cmt-text' : '') + '">' + paramControl(specs[s], specVal, L.blocks[i], i, true) + '</div>';
+      h += '<div class="lp' + (specs[s].kind === 'commenttext' ? ' lp-cmt-text' : '') +
+           (specs[s].kind === 'live-pid-io' ? ' pid-io' : '') + '">' +
+           paramControl(specs[s], specVal, L.blocks[i], i, true) + '</div>';
     }
     if (L.blocks[i].type === LG.ADC_IN) {
       var coeff = (L.blocks[i].e || 1000) / 1000;
