@@ -1291,22 +1291,33 @@ function wireDx(x1, x2) {
 }
 
 /* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
- * Безье. Для всех связей, включая обратные и с любым |ΔY|, используется
- * только эта формула: control-точки по Y на уровне портов, по X — dx от
- * горизонтального разноса. Отдельной Y-петли и её константы нет. */
+ * Безье. Для всех связей по X — dx от горизонтального разноса. По Y для
+ * обратной связи с |ΔY|<5 control-точки ставятся как при разносе 10 px
+ * (+5/−5 от середины); при ΔY=0 — к началу +5, к концу −5. При |ΔY|≥5 —
+ * обычные уровни портов. Отдельной Y-петли и её константы нет. */
 function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
   var ax = x1 + lead, ay = y1;
   var bx = x2 - lead, by = y2;
   var dx = wireDx(x1, x2);
-  return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx };
+  var c1y = ay, c2y = by;
+  if (x2 <= x1) {
+    var dy = y2 - y1;
+    if (Math.abs(dy) < 5) {
+      var sign = dy > 0 ? 1 : -1;
+      var mid = (y1 + y2) / 2;
+      c1y = mid - sign * 5;
+      c2y = mid + sign * 5;
+    }
+  }
+  return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, c1y: c1y, c2y: c2y };
 }
 
 function wirePath(x1, y1, x2, y2) {
   var g = wireGeom(x1, y1, x2, y2);
   var d = "M" + x1 + " " + y1;
   if (g.lead > 0) d += " L" + g.ax + " " + g.ay;
-  d += " C " + (g.ax + g.dx) + " " + g.ay + ", " + (g.bx - g.dx) + " " + g.by + ", " + g.bx + " " + g.by;
+  d += " C " + (g.ax + g.dx) + " " + g.c1y + ", " + (g.bx - g.dx) + " " + g.c2y + ", " + g.bx + " " + g.by;
   if (g.lead > 0) d += " L" + x2 + " " + y2;
   return d;
 }
@@ -1319,7 +1330,7 @@ function wireHitPath(x1, y1, x2, y2, trim) {
   var sx = x1 + t, ex = x2 - t;
   var d = "M" + sx + " " + y1;
   if (g.ax !== sx) d += " L" + g.ax + " " + g.ay;
-  d += " C " + (g.ax + g.dx) + " " + g.ay + ", " + (g.bx - g.dx) + " " + g.by + ", " + g.bx + " " + g.by;
+  d += " C " + (g.ax + g.dx) + " " + g.c1y + ", " + (g.bx - g.dx) + " " + g.c2y + ", " + g.bx + " " + g.by;
   if (ex !== g.bx) d += " L" + ex + " " + y2;
   return d;
 }
@@ -1341,7 +1352,7 @@ function wireNearest(x1, y1, x2, y2, px, py) {
   for (k = 0; k <= 48; k++) {
     var t = k / 48, u = 1 - t;
     test(u * u * u * g.ax + 3 * u * u * t * (g.ax + g.dx) + 3 * u * t * t * (g.bx - g.dx) + t * t * t * g.bx,
-         u * u * u * g.ay + 3 * u * u * t * g.ay + 3 * u * t * t * g.by + t * t * t * g.by);
+         u * u * u * g.ay + 3 * u * u * t * g.c1y + 3 * u * t * t * g.c2y + t * t * t * g.by);
   }
   return best;
 }
