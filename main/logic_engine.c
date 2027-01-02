@@ -217,6 +217,14 @@ static logic_call_sender_t s_call_sender;
 static logic_hangup_sender_t s_hangup_sender;
 static logic_notify_sender_t s_notify_sender;
 static dac_oneshot_handle_t s_dac;
+/* BLE-команды не применяем прямо в NimBLE callback: он бы ждал мьютекс логики
+ * (иногда на время NVS-записи) и использовал его стек. Складываем действие
+ * в очередь, а logic_task обрабатывает под своим lock в ближайшем такте. */
+#define LG_BT_ACTION_QUEUE_LEN 16
+static volatile uint8_t s_bt_action_q[LG_BT_ACTION_QUEUE_LEN];
+static volatile uint8_t s_bt_action_head;
+static volatile uint8_t s_bt_action_tail;
+static void remote_apply_behavior(int i, int64_t now_ms);
 
 /* ---- трасса приборов (осциллограф/анализатор) -------------------------- */
 static void lock(void);
@@ -2769,6 +2777,16 @@ static void logic_task(void *arg)
         }
         s_ota_idle = false;
         lock();
+        while (s_bt_action_tail != s_bt_action_head) {
+            const uint8_t act = s_bt_action_q[s_bt_action_tail];
+            s_bt_action_tail = (uint8_t)((s_bt_action_tail + 1) % LG_BT_ACTION_QUEUE_LEN);
+            const int64_t rem_now_ms = esp_timer_get_time() / 1000LL;
+            for (int i = 0; i < s_nb; i++) {
+                if (s_b[i].blk.type == LG_REMOTE && s_b[i].blk.a == act) {
+                    remote_apply_behavior(i, rem_now_ms);
+                }
+            }
+        }
         if (s_running && s_nb > 0) {
             const int64_t t0 = esp_timer_get_time();
             uint32_t dt_us = s_last_eval_us ? (uint32_t)(t0 - s_last_eval_us)
@@ -3950,7 +3968,16 @@ static void remote_event_dispatch(uint8_t wanted_type, uint8_t action)
 
 void logic_remote_event(uint8_t action)
 {
-    remote_event_dispatch(LG_REMOTE, action);
+    if (action > 6) {
+        return;
+    }
+    const uint8_t head = s_bt_action_head;
+    const uint8_t next = (uint8_t)((head + 1) % LG_BT_ACTION_QUEUE_LEN);
+    if (next == s_bt_action_tail) {
+        return;   /* очередь переполнена — действие пропущено */
+    }
+    s_bt_action_q[head] = action;
+    s_bt_action_head = next;
 }
 
 void logic_telegram_event(uint8_t action)

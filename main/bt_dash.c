@@ -1225,13 +1225,15 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
     if (!s_bt_enabled) {
         return;
     }
-    char text[MAX_PAYLOAD + 1];
-    printable_of(data, len, text, sizeof(text));
-    char hex[MAX_PAYLOAD * 3 + 1];
+    /* Буферы разбора — static: handle_payload выполняется в стеке NimBLE host
+     * (5120 Б вместе с GAP-callback). sysdash_device_t — около 550 Б, поэтому
+     * локальные копии на стеке давали переполнение на командах с совпавшим
+     * действием. NimBLE вызывает callback последовательно в одной задаче. */
+    static char hex[MAX_PAYLOAD * 3 + 1];
     hex_of(data, len, hex, sizeof(hex));
 
     const int64_t now_us = esp_timer_get_time();
-    sysdash_device_t dev;
+    static sysdash_device_t dev;
     int action = -1;
     /* Нужно и ниже, чтобы отметить payload в диагностическом кольце. */
     bool leading = true;
@@ -1301,13 +1303,13 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
         }
     }
 
-    char custom_names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
+    static char custom_names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
     settings_bt_names_get(custom_names);
     const char *names[CFG_ACT_COUNT] = {
         "ОТКРЫТЬ", "ЗАКРЫТЬ", "СТОП",
         custom_names[0], custom_names[1], custom_names[2], custom_names[3]
     };
-    char msg[192];
+    static char msg[192];
     if (action >= 0) {
         /* Полезная нагрузка двоичная; выводим её как hex (печатная форма — мусор). */
         snprintf(msg, sizeof(msg), "принято: %s (%.40s)", names[action], hex);
