@@ -3278,8 +3278,13 @@ size_t bt_last_payloads(last_payload_t *out, size_t max)
     }
     size_t n = 0;
     lock();
-    for (int i = 0; i < s_last.count && n < max; i++) {
-        const int idx = (s_last.next - s_last.count + i + LAST_PAYLOADS * 2) % LAST_PAYLOADS;
+    /* API возвращает ПОСЛЕДНИЕ max отчётов (в хронологическом порядке), а не
+     * первые max из кольца. Иначе при заполненном кольце >16 запрос
+     * /api/bt/last?limit=64 отдавал старые записи и запись кнопок «не видела»
+     * новые нажатия. */
+    const int take = s_last.count < (int)max ? s_last.count : (int)max;
+    for (int i = 0; i < take; i++) {
+        const int idx = (s_last.next - take + i + LAST_PAYLOADS * 2) % LAST_PAYLOADS;
         out[n++] = s_last.item[idx];
     }
     unlock();
