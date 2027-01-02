@@ -1271,61 +1271,30 @@ function portY(i, isOut, index) {
 
 /* Минимальный радиус изгиба S-провода, px. */
 var WIRE_R = 80;
-/* Вылет управляющих точек ОБРАТНОЙ связи, dx.
- * 0 px → dx=130 px; дальше dx плавно (smoothstep) растёт до 300 px при
- * разносе 300 px и после этого не меняется. Прямые (слева направо) связи
- * по-прежнему масштабируются на весь разнос. */
+/* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
+ * Безье. dx и dy — вылеты управляющих точек для ОБРАТНОЙ связи, по одной и
+ * той же формуле от разноса по соответствующей оси: 130 px при разносе 0,
+ * smoothstep до 300 px при разносе 300 px, дальше 300 px без роста.
+ * dy отводит управляющие точки по вертикали симметрично, в сторону другого
+ * конца (обе касательные направлены к блоку). Прямые связи — как раньше. */
 var WIRE_BACK_SPAN_MAX = 300;
 var WIRE_BACK_DX_MIN = 130;
 var WIRE_BACK_DX_MAX = 300;
 
 function wireDx(x1, x2) {
   var span = Math.abs(x2 - x1);
-  if (x2 <= x1) {
-    if (span >= WIRE_BACK_SPAN_MAX) return WIRE_BACK_DX_MAX;
-    var t = span / WIRE_BACK_SPAN_MAX;
-    var ease = t * t * (3 - 2 * t);
-    return WIRE_BACK_DX_MIN + (WIRE_BACK_DX_MAX - WIRE_BACK_DX_MIN) * ease;
-  }
+  if (x2 <= x1) return wireBackEase(span);
   return Math.max(WIRE_R, span * 0.5);
 }
 
-/* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
- * Безье. dx зависит от X-разноса (см. wireDx). Для обратной связи с |ΔY|<200
- * обе управляющие точки симметрично отводятся наружу от своих концов на K,
- * где K зависит от |ΔY| и даёт суммарный вертикальный размах 200 px.
- * При |ΔY| → 200 K → 0, формула непрерывно переходит в обычный cubic. */
-var WIRE_BACK_Y_MIN = 200;
-var WIRE_Y_SHIFT_TABLE = null;
-
-function wireYShiftMax(d, k) {
-  if (k <= 0) return d;
-  var s = k / (2 * (3 * k + d));
-  if (s > 0.25) s = 0.25;
-  var t = (1 + Math.sqrt(Math.max(0, 1 - 4 * s))) / 2;
-  return d * (3 * t * t - 2 * t * t * t) + 3 * k * t * (1 - t) * (2 * t - 1);
+function wireBackEase(span) {
+  if (span >= WIRE_BACK_SPAN_MAX) return WIRE_BACK_DX_MAX;
+  var t = span / WIRE_BACK_SPAN_MAX;
+  return WIRE_BACK_DX_MIN + (WIRE_BACK_DX_MAX - WIRE_BACK_DX_MIN) * t * t * (3 - 2 * t);
 }
 
-function wireYShift(d) {
-  if (d >= WIRE_BACK_Y_MIN) return 0;
-  if (!WIRE_Y_SHIFT_TABLE) {
-    var tab = [];
-    for (var di = 0; di <= WIRE_BACK_Y_MIN; di++) {
-      if (di >= WIRE_BACK_Y_MIN) { tab.push(0); continue; }
-      var target = (200 + di) / 2;
-      var lo = 0, hi = 1000;
-      for (var k = 0; k < 30; k++) {
-        var mid = (lo + hi) / 2;
-        if (wireYShiftMax(di, mid) < target) lo = mid; else hi = mid;
-      }
-      tab.push((lo + hi) / 2);
-    }
-    WIRE_Y_SHIFT_TABLE = tab;
-  }
-  var i = Math.floor(d), f = d - i;
-  var a0 = WIRE_Y_SHIFT_TABLE[i] || 0;
-  var b0 = WIRE_Y_SHIFT_TABLE[i + 1] || 0;
-  return a0 + (b0 - a0) * f;
+function wireDyOffset(y1, y2) {
+  return wireBackEase(Math.abs(y2 - y1));
 }
 
 function wireGeom(x1, y1, x2, y2) {
@@ -1336,13 +1305,10 @@ function wireGeom(x1, y1, x2, y2) {
   var c1y = ay, c2y = by;
   if (x2 <= x1) {
     var dy = y2 - y1;
-    var ady = Math.abs(dy);
-    if (ady < WIRE_BACK_Y_MIN) {
-      var sign = dy >= 0 ? 1 : -1;
-      var k = wireYShift(ady);
-      c1y = ay - sign * k;
-      c2y = by + sign * k;
-    }
+    var sign = dy > 0 ? 1 : -1;
+    var oy = wireDyOffset(y1, y2);
+    c1y = ay + sign * oy;
+    c2y = by - sign * oy;
   }
   var segs = [[ax, ay, ax + dx, c1y, bx - dx, c2y, bx, by]];
   return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, segs: segs };
