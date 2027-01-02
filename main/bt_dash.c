@@ -86,6 +86,7 @@ static bool str_bda(const char *addr, ble_addr_t *out);
 static int  link_find_addr(const ble_addr_t *addr);
 static int  link_find_text(const char *addr);
 static int  link_find_conn(uint16_t conn);
+static bool bt_learning_now(const char *addr, int64_t now_us);
 static bool bond_present_locked(const ble_addr_t *peer);
 static void bonds_refresh(void);
 static int  gap_event(struct ble_gap_event *event, void *arg);
@@ -427,6 +428,11 @@ static EXT_RAM_BSS_ATTR struct {
     char hex[MAX_PAYLOAD * 3 + 1];
     int64_t started_us;
 } s_cap;
+
+/* Активная запись кода в веб-интерфейсе: команды этого пульта временно не
+ * выполняются (иначе перезапись кнопки запускает старые действия). */
+static char s_learn_addr[18];
+static int64_t s_learn_until_us;
 
 static struct {
     uint8_t action;
@@ -1263,9 +1269,13 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
         mapped = cmd_action_for(&dev, data, len);
     }
     if (mapped >= 0 && leading && cooled) {
-        action = mapped;
-        if (li >= 0) {
-            s_links[li].last_fire_us = now_us;
+        /* Во время записи кода старые назначения этого пульта НЕ выполняем:
+         * отчёт всё равно попадает в кольцо (lead=1) для обучения. */
+        if (!bt_learning_now(addr, now_us)) {
+            action = mapped;
+            if (li >= 0) {
+                s_links[li].last_fire_us = now_us;
+            }
         }
     }
     /* Нейтральный/нулевой отчёт (отпускание) завершает серию нажатия. Без
@@ -1737,6 +1747,49 @@ void bt_capture_get(const char *addr, bt_capture_t *out)
         snprintf(out->hex, sizeof(out->hex), "%.*s", (int)sizeof(s_cap.hex) - 1, s_cap.hex);
     }
     unlock();
+}
+
+void bt_learn_begin(const char *addr)
+{
+    char norm[18];
+    if (!addr || !settings_normalize_addr(addr, norm, sizeof(norm))) {
+        return;
+    }
+    lock();
+    snprintf(s_learn_addr, sizeof(s_learn_addr), "%s", norm);
+    s_learn_until_us = esp_timer_get_time() + 45LL * 1000 * 1000;   /* страховка от брошенного UI */
+    unlock();
+}
+
+void bt_learn_end(void)
+{
+    lock();
+    s_learn_addr[0] = '\0';
+    s_learn_until_us = 0;
+    unlock();
+}
+
+uint32_t bt_last_seq(void)
+{
+    lock();
+    const uint32_t v = seq_next > 0 ? seq_next - 1 : 0;
+    unlock();
+    return v;
+}
+
+static bool bt_learning_now(const char *addr, int64_t now_us)
+{
+    bool muted = false;
+    lock();
+    if (s_learn_addr[0]) {
+        if (now_us >= s_learn_until_us) {
+            s_learn_addr[0] = '\0';   /* таймаут записи */
+        } else if (addr_same(s_learn_addr, addr)) {
+            muted = true;
+        }
+    }
+    unlock();
+    return muted;
 }
 
 /* ---- Процедуры GAP ------------------------------------------------------ */

@@ -135,6 +135,11 @@ esp_err_t bt_capture_arm(const char *addr);
 void      bt_capture_cancel(const char *addr);
 void      bt_capture_get(const char *addr, bt_capture_t *out);
 
+/* Запись кода в UI: на время обучения старые команды этого пульта не выполняются. */
+void      bt_learn_begin(const char *addr);
+void      bt_learn_end(void);
+uint32_t  bt_last_seq(void);
+
 void      bt_get_light(bt_light_t *out);
 /* Человеческое имя адреса (сохранённое имя, рекламируемое имя или сам адрес). */
 void      bt_label_for(const char *addr, char *out, size_t out_size);

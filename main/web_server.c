@@ -1510,6 +1510,31 @@ static esp_err_t bt_capture_state_get(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* Начало записи кнопки: этот пульт временно игнорируется как источник команд,
+ * но его отчёты по-прежнему пишутся в /api/bt/last. Возвращаем seq, с которого
+ * UI начинает чтение — так первые нажатия не теряются, пока идёт первый опрос. */
+static esp_err_t bt_learn_start_post(httpd_req_t *req)
+{
+    char addr[18] = {0};
+    if (!require_addr(req, addr, sizeof(addr))) {
+        return ESP_OK;
+    }
+    bt_learn_begin(addr);
+    char body[80];
+    const int n = snprintf(body, sizeof(body), "{\"ok\":true,\"after\":%u}",
+                           (unsigned)bt_last_seq());
+    send_json(req, body, (size_t)n);
+    return ESP_OK;
+}
+
+static esp_err_t bt_learn_stop_post(httpd_req_t *req)
+{
+    (void)req;
+    bt_learn_end();
+    send_ok(req);
+    return ESP_OK;
+}
+
 static esp_err_t bt_connect_post(httpd_req_t *req)
 {
     char query[192];
@@ -3474,6 +3499,8 @@ esp_err_t web_server_start(void)
     add_method(s_server, "/api/bt/unpair", HTTP_POST, bt_unpair_post);
     add_method(s_server, "/api/bt/capture/arm", HTTP_POST, bt_capture_arm_post);
     add_method(s_server, "/api/bt/capture", HTTP_GET, bt_capture_state_get);
+    add_method(s_server, "/api/bt/learn/start", HTTP_POST, bt_learn_start_post);
+    add_method(s_server, "/api/bt/learn/stop", HTTP_POST, bt_learn_stop_post);
     add_method(s_server, "/api/bt/save", HTTP_POST, bt_save_post);
     add_method(s_server, "/api/bt/delete", HTTP_POST, bt_delete_post);
     add_method(s_server, "/api/bt/forget", HTTP_POST, bt_forget_post);

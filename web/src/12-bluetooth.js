@@ -836,9 +836,12 @@ function stopLearnLink() {
   if (learnLinkTimer) { clearInterval(learnLinkTimer); learnLinkTimer = null; }
 }
 function finishLearn(message, kind) {
+  var active = !!learn;
   if (learn && learn.timer) clearInterval(learn.timer);
   var hint = learn ? learn.hint : null;
+  var muted = learn && learn.muted;
   learn = null;
+  if (active && muted) api('/api/bt/learn/stop', {}).catch(function () {});
   setLearnButtons(false, null);
   if (hint && message) hint.textContent = message;
   if (kind) toast(kind === 'ok' ? 'Код записан' : 'Код не записан', message || '', kind);
@@ -903,7 +906,7 @@ function addLearnedVariant(raw) {
     input.setAttribute('value', input.value);
   }
   learn.hint.textContent = 'принято ' + val + ' · вариантов ' + learn.codes.length + '/' +
-    LEARN_MAX_VARIANTS + ' · нажмите ту же кнопку ещё раз (пауза 1,3 с — готово)';
+    LEARN_MAX_VARIANTS + ' · нажмите ту же кнопку ещё раз (пауза 1,8 с — готово)';
   updateSaveState();
 }
 
@@ -915,20 +918,19 @@ function learnCommand(field, hintId) {
     return;
   }
   var hint = $(hintId);
-  hint.textContent = 'нажмите нужную кнопку на пульте 3–4 раза с паузами…';
+  hint.textContent = 'включаю запись — подождите…';
   setLearnButtons(true, LEARN_BTN[field]);
   var input = $(field);
-  /* Плата хранит до четырёх вариантов кода на действие. Один и тот же пульт
-   * может слать разные короткие коды через нажатие (01 00 / 02 00, 40 00 / 80 00):
-   * собираем все варианты, которые пришли как первый отчёт серии (lead=1).
-   * Пауза 1,3 с после последнего нажатия завершает запись. */
+  /* Старые команды этого пульта блокируются на плате через /api/bt/learn/start.
+   * after — seq на момент включения записи; поэтому первые нажатия не теряются,
+   * пока идёт первый опрос. Собираем до 4 вариантов lead=1; пауза завершает. */
   learn = { field: field, hint: hint, addr: addr, after: 0, tries: 0, timer: null,
-            codes: [], lastHit: 0, busy: false, oldValue: input ? input.value : '' };
-
-  fetchJSON('/api/bt/last?limit=64').then(function (r) {
+            codes: [], lastHit: 0, busy: false, muted: false, oldValue: input ? input.value : '' };
+  api('/api/bt/learn/start', { addr: addr }).then(function (r) {
     if (!learn) return;
-    var items = (r.items || []).filter(function (x) { return x.addr === addr; });
-    learn.after = items.length ? items[items.length - 1].seq : 0;
+    learn.muted = true;
+    learn.after = Number(r.after) || 0;
+    hint.textContent = 'запись включена — команды пульта заблокированы. Нажмите кнопку 3–4 раза с паузами…';
     learn.timer = setInterval(function () {
       if (!learn) return;
       learn.tries++;
@@ -936,7 +938,7 @@ function learnCommand(field, hintId) {
         finishLearn('код не пришёл — нажмите кнопку ещё раз');
         return;
       }
-      if (learn.codes.length && Date.now() - learn.lastHit >= 1300) {
+      if (learn.codes.length && Date.now() - learn.lastHit >= 1800) {
         finishLearn('записано вариантов: ' + learn.codes.length + ' — готово', 'ok');
         return;
       }
@@ -957,11 +959,12 @@ function learnCommand(field, hintId) {
         for (var hi = 0; hi < hits.length && learn; hi++) addLearnedVariant(hits[hi].hex);
       }).catch(function () { if (learn) learn.busy = false; });
     }, 200);
-  }).catch(function (e) { finishLearn('нет ответа от платы: ' + e.message, 'bad'); });
+  }).catch(function (e) { finishLearn('не удалось включить запись: ' + e.message, 'bad'); });
 }
 
 function stopCapPoll() {
   if (learn && learn.timer) clearInterval(learn.timer);
+  if (learn && learn.muted) api('/api/bt/learn/stop', {}).catch(function () {});
   if (learn && learn.oldValue !== undefined && $(learn.field) && learn.codes && learn.codes.length) {
     $(learn.field).value = learn.oldValue;
     updateSaveState();
