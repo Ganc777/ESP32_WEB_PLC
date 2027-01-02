@@ -3331,11 +3331,11 @@ function bindLogicUI() {
 
     document.addEventListener('pointerdown', function (e) {
       L.pointer = { clientX: e.clientX, clientY: e.clientY };
-      setTimeout(function () { if (L.drag || (L.connect && L.connect.drag)) autoScrollKick(); }, 0);
+      setTimeout(function () { if (L.drag || (L.connect && L.connect.drag) || L.marquee) autoScrollKick(); }, 0);
     }, true);
     document.addEventListener('pointermove', function (e) {
       L.pointer = { clientX: e.clientX, clientY: e.clientY };
-      if (L.drag || (L.connect && L.connect.drag)) autoScrollKick();
+      if (L.drag || (L.connect && L.connect.drag) || L.marquee) autoScrollKick();
     });
     document.addEventListener('pointerup', autoScrollStop);
     document.addEventListener('pointercancel', autoScrollStop);
