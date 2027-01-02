@@ -1273,6 +1273,16 @@ function portY(i, isOut, index) {
 /* Минимальный радиус изгиба S-провода, px, и радиус петли разворота. */
 var WIRE_R = 80;
 var WIRE_LOOP_R = 30;
+/* Максимальный разнос по X, который учитывается при выборе вылета обратной
+ * связи. После 600 px управляющие точки не уезжают дальше: dx <= 300 px.
+ * Прямые (слева направо) связи по-прежнему масштабируются на весь разнос. */
+var WIRE_BACK_SPAN_MAX = 600;
+
+function wireDx(x1, x2) {
+  var span = Math.abs(x2 - x1);
+  if (x2 < x1) span = Math.min(span, WIRE_BACK_SPAN_MAX);
+  return Math.max(WIRE_R, span * 0.5);
+}
 
 /* Петля разворота нужна для связей «назад» (вход левее выхода) с малым
  * перепадом по Y (< 2R): одиночная Безье с горизонтальными касательными
@@ -1289,7 +1299,7 @@ function wireLoopPath(x1, y1, x2, y2) {
   var sign = y2 <= y1 ? -1 : 1;               /* петля вверх (по умолчанию) или вниз */
   var yA = y1 + sign * 2 * R, yB = y2 + sign * 2 * R;
   var sw = sign < 0 ? 0 : 1;                  /* направление полукругов */
-  var d = Math.max(80, Math.abs(x2 - x1) * 0.5);
+  var d = wireDx(x1, x2);
   return 'M' + x1 + ' ' + y1 +
     ' A' + R + ' ' + R + ' 0 0 ' + sw + ' ' + x1 + ' ' + yA +
     ' C ' + (x1 - d) + ' ' + yA + ', ' + (x2 + d) + ' ' + yB + ', ' + x2 + ' ' + yB +
@@ -1305,7 +1315,7 @@ function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
   var ax = x1 + lead, ay = y1;
   var bx = x2 - lead, by = y2;
-  var dx = Math.max(80, Math.abs(x2 - x1) * 0.5);
+  var dx = wireDx(x1, x2);
   return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx };
 }
 
@@ -1351,7 +1361,7 @@ function wireNearest(x1, y1, x2, y2, px, py) {
     var R = WIRE_LOOP_R;
     var sign = y2 <= y1 ? -1 : 1;
     var yA = y1 + sign * 2 * R, yB = y2 + sign * 2 * R;
-    var d = Math.max(80, Math.abs(x2 - x1) * 0.5);
+    var d = wireDx(x1, x2);
     for (k = 0; k <= 12; k++) {
       var f = Math.PI * k / 12;
       test(x1 + R * Math.sin(f), (y1 + sign * R) - sign * R * Math.cos(f));
