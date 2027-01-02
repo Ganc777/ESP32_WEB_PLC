@@ -26,7 +26,7 @@
     httpTime: '',
     speedUrl: 'http://example.com/',
     gprsCheckMin: 5,
-  loopR: 30,
+  loopR: 100,
     defaults: {
       wifi: { ssid: 'DEMO-WIFI', dhcp: true, ip: '' },
       ntp: { server: 'pool.ntp.org', tz: 180, syncMin: 60 }
@@ -841,9 +841,9 @@
       if (rv >= 5 && rv <= 200) SETTINGS.loopR = Math.round(rv);
       return resp({ ok: true });
     }
-    return resp({ loopR: SETTINGS.loopR || 30, min: 5, max: 200, def: 30 });
+    return resp({ loopR: SETTINGS.loopR || 100, min: 5, max: 200, def: 100 });
   }
-  if (path === '/api/settings/reset') { SETTINGS = (function () { return JSON.parse(JSON.stringify(SETTINGS)); })(); SETTINGS.loopR = 30; pushEvent('настройки', 'заводской сброс (демо)'); return resp({ ok: true }); }
+  if (path === '/api/settings/reset') { SETTINGS = (function () { return JSON.parse(JSON.stringify(SETTINGS)); })(); SETTINGS.loopR = 100; pushEvent('настройки', 'заводской сброс (демо)'); return resp({ ok: true }); }
     if (path === '/api/reboot') { pushEvent('система', 'перезагрузка (демо)'); return resp({ ok: true }); }
     if (path === '/api/power/off') { pushEvent('система', 'выключение (демо)'); return resp({ ok: true }); }
     if (path === '/api/time/sync') { pushEvent('время', 'запрошена синхронизация NTP (демо)'); return resp({ ok: true }); }
