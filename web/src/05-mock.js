@@ -73,61 +73,66 @@
     ANALOG_OUT:21, DAC8:22, ANALOG_CONST:23, ANALOG_RAW:24, ANALOG_MATH:25,
     CONST_DEC:26, PID:27, CALENDAR:28, DELAY_TIMER:29, EVENT:30, GRAPH:31,
     SCOPE:32, PID_A:33, LPF:34, ANALYZER:35, TG_OUT:36, EML_OUT:37, SWITCH:38, SWITCH_D:39,
-    REMOTE_TG:40, REMOTE_EM:41, INDICATOR:42
+    REMOTE_TG:40, REMOTE_EM:41, INDICATOR:42, THERMO:43, COMMENT:44
   };
-  var LG_IN = [1,1,0,2,2,1,2,2,2,1,2,2,2,1,0,0,3,0,1,0,1,1,8,0,1,2,0,1,0,1,0,1,2,1,1,4,3,3,2,3,0,0,1];
-  var LG_OUT = [1,1,1,1,1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1,1,1,1,3,3,1,1,2,0,3,1,0,3,3,1,1,2,2,0];
+  var LG_IN = [1,1,0,2,2,1,2,2,2,1,2,2,2,1,0,0,3,0,1,0,1,1,8,0,1,2,0,2,0,1,0,1,2,1,1,4,3,3,2,3,0,0,1,0,0];
+  var LG_OUT = [1,1,1,1,1,1,1,1,1,1,1,1,1,4,1,1,1,1,1,1,1,1,1,1,1,1,1,3,3,1,1,2,0,3,1,0,3,3,1,1,2,2,0,4,0];
 
+  var SIM_DT = 40;   /* шаг mock-движка, мс (совпадает с шагом трасс 40 мс) */
+  var SIM_T = 0;
   var ENG = {
-    blocks: [],
-    wires: [],
-    running: false,
-    demo: false
+    blocks: [], wires: [], running: false, demo: false,
+    hist: {}, warm: false, warming: false, thermoC10: 243
   };
 
-  /* Демо-программа: генератор -> осциллограф/анализатор/счётчик,
-   * АЦП (симуляция) -> фильтр -> 2-й вход осциллографа. */
   function makeDemo() {
-    function blk(type, x, y, a, b, c, d, e, s1, s2) {
-      var txt = type === LG.SMS_OUT || type === LG.TG_OUT || type === LG.EML_OUT;
-      var sms = type === LG.SMS_OUT;
-      return { type: type, x: x, y: y, a: a || 0, b: b || 0, c: c || 0, d: d || 0,
-               e: e || 0, name: '', s1: s1 || '', s2: s2 || '',
-               s3: txt ? (sms ? 'Yes' : 'ДА') : '', s4: txt ? (sms ? 'No' : 'НЕТ') : '' };
+    if (window.ESP32_DEMO_LOGIC && window.ESP32_DEMO_LOGIC.blocks) {
+      return JSON.parse(JSON.stringify(window.ESP32_DEMO_LOGIC));
     }
-    var blocks = [
-      blk(LG.GENERATOR, 30, 30, 2000, 1000, 0, 0),   /* 0: 1 с вкл / 1 с выкл — на месте */
-      blk(LG.SCOPE, 625, 286, 0, 0, 5, 0, 0, '', '3300,3300,0,0'), /* 1: под анализатором, 5 с/дел, оба канала 0..3300 мВ */
-      blk(LG.ANALYZER, 620, 30, 0, 0, 5),            /* 2: анализатор, 5 с/дел — на месте */
-      blk(LG.ADC_IN, 24, 214, 34, 0, 0, 0, 1000),    /* 3: «датчик» (симуляция) */
-      blk(LG.LPF, 301, 351, 6000),                   /* 4: фильтр 6 с */
-      blk(LG.COUNTER, 325, 137, 5),                  /* 5: счётчик до 5 — справа от генератора */
-      blk(LG.PID_A, 272, 480, 2000, 5, 6, 10, 0)     /* 6: ПИ аналоговый */
-    ];
-    var wires = [
-      { from: 3, fromPort: 0, to: 1, toPort: 0 },   /* АЦП -> осц. канал 1 */
-      { from: 3, fromPort: 0, to: 4, toPort: 0 },   /* АЦП -> фильтр */
-      { from: 4, fromPort: 0, to: 1, toPort: 1 },   /* фильтр -> осц. канал 2 */
-      { from: 0, fromPort: 0, to: 2, toPort: 0 },   /* генератор -> анализатор канал 1 */
-      { from: 0, fromPort: 0, to: 5, toPort: 0 },   /* генератор -> счётчик */
-      { from: 5, fromPort: 0, to: 2, toPort: 1 },   /* счётчик -> анализатор канал 2 */
-      { from: 3, fromPort: 0, to: 6, toPort: 0 }    /* АЦП -> вход ПИ */
-    ];
-    return { blocks: blocks, wires: wires };
+    return { blocks: [], wires: [], running: true };
   }
-
+  function arr12(a) {
+    var r = (a && a.slice) ? a.slice() : [];
+    while (r.length < 12) r.push(0);
+    return r;
+  }
   function ensureBlocks() {
     if (!ENG.demo) {
       ENG.demo = true;
       var d = makeDemo();
-      ENG.blocks = d.blocks;
-      ENG.wires = d.wires;
+      ENG.blocks = d.blocks || [];
+      ENG.wires = d.wires || [];
+      ENG.running = d.running !== false;
+      ENG.hist = {};
+      ENG.warm = false;
+      ENG.warming = false;
+      ENG.thermoC10 = 243;
+      SIM_T = 0;
     }
     for (var i = 0; i < ENG.blocks.length; i++) {
       var b = ENG.blocks[i];
-      if (!b.out) b.out = [0, 0, 0, 0];
-      if (!b.mv) b.mv = [0, 0, 0, 0];
-      if (!b.pk) b.pk = [0, 0, 0, 0];
+      b.out = arr12(b.out);
+      b.mv = arr12(b.mv);
+      b.pk = arr12(b.pk);
+      if (b.type === LG.SCOPE) {
+        if (!ENG.hist[i]) ENG.hist[i] = { h1: [], h2: [] };
+      } else if (b.type === LG.ANALYZER) {
+        if (!ENG.hist[i]) ENG.hist[i] = { h1: [], h2: [], h3: [], h4: [] };
+      }
+    }
+    if (!ENG.warm && !ENG.warming && ENG.blocks.length) {
+      ENG.warming = true;
+      var warm = 200;
+      for (var wi = 0; wi < ENG.blocks.length; wi++) {
+        var wb = ENG.blocks[wi];
+        if (wb.type === LG.SCOPE || wb.type === LG.ANALYZER) {
+          var wn = Math.ceil((wb.c || 20) * 6000 / SIM_DT);
+          if (wn > warm) warm = Math.min(9000, wn);
+        }
+      }
+      for (var wk = 0; wk < warm; wk++) engStep();
+      ENG.warming = false;
+      ENG.warm = true;
     }
   }
 
@@ -159,155 +164,340 @@
   }
   function edge(prev, now) { return (!prev && now) ? 1 : 0; }
 
-  var SIM_T = 0;   /* фаза симулированного АЦП, мс */
+  /* «Достигнут баланс»: вход в ±hysteresis/2 дольше delay и выход из ±hysteresis дольше delay. */
+  function pidBalanceStep(st, diff, dead, delay) {
+    var half = Math.floor((dead || 0) / 2);
+    var inner = diff >= -half && diff <= half;
+    var outer = diff >= -(dead || 0) && diff <= (dead || 0);
+    if (!st.bal) {
+      st.outTicks = 0;
+      if (inner) {
+        st.balTicks = (st.balTicks || 0) + SIM_DT;
+        if (st.balTicks > delay) st.bal = 1;
+      } else st.balTicks = 0;
+    } else if (outer) {
+      st.outTicks = 0;
+    } else {
+      st.outTicks = (st.outTicks || 0) + SIM_DT;
+      if (st.outTicks > delay) { st.bal = 0; st.balTicks = 0; st.outTicks = 0; }
+    }
+    return !!st.bal;
+  }
 
-  function engTick() {
-    if (!ENG.running) return;
-    ensureBlocks();
-    SIM_T += 50;
-    var now = Date.now();
+  function engStep() {
+    SIM_T += SIM_DT;
+    /* Небольшое плавное колебание температуры вокруг ~24.3 °C,
+       как в текущем проекте; управляемый нагрев в демо не моделируется. */
+    ENG.thermoC10 = 243 + 4 * Math.sin(SIM_T / 70000);
     for (var i = 0; i < ENG.blocks.length; i++) {
-      var b = ENG.blocks[i];
-      var st = b._st || (b._st = {});
-      var t = b.type;
-      if (!b.out) b.out = [0, 0, 0, 0];
-      if (!b.mv) b.mv = [0, 0, 0, 0];
+      var b = ENG.blocks[i], st = b._st || (b._st = {}), t = b.type;
+      var j;
+      if (b._at) {
+        b._at.left -= SIM_DT;
+        if (b._at.left <= 0) { b._at = null; b.at = 2; b.atFail = 0; }
+      }
       switch (t) {
         case LG.CONST: b.out[0] = b.a ? 1 : 0; break;
         case LG.CONST_DEC: b.mv[0] = Math.max(0, b.a | 0); break;
-        case LG.AND: b.out[0] = (dIn(i, 0) && dIn(i, 1)) ? 1 : 0; break;
-        case LG.OR: b.out[0] = (dIn(i, 0) || dIn(i, 1)) ? 1 : 0; break;
+        case LG.INPUT: case LG.OUTPUT: b.out[0] = dIn(i, 0); break;
+        case LG.AND: case LG.OR: case LG.XOR: case LG.NAND: case LG.NOR: {
+          var nIn = Math.max(2, Math.min(8, b.a | 0));
+          var acc = dIn(i, 0) ? 1 : 0;
+          for (j = 1; j < nIn; j++) {
+            var vj = dIn(i, j) ? 1 : 0;
+            if (t === LG.AND || t === LG.NAND) acc = acc && vj;
+            else if (t === LG.OR || t === LG.NOR) acc = acc || vj;
+            else acc = acc !== vj;
+          }
+          if (t === LG.NAND || t === LG.NOR) acc = !acc;
+          b.out[0] = acc ? 1 : 0;
+          break;
+        }
         case LG.NOT: b.out[0] = dIn(i, 0) ? 0 : 1; break;
-        case LG.XOR: b.out[0] = (dIn(i, 0) !== dIn(i, 1)) ? 1 : 0; break;
-        case LG.NAND: b.out[0] = (dIn(i, 0) && dIn(i, 1)) ? 0 : 1; break;
-        case LG.NOR: b.out[0] = (dIn(i, 0) || dIn(i, 1)) ? 0 : 1; break;
-        case LG.INPUT: case LG.OUTPUT: case LG.SMS_OUT: case LG.CALL_OUT:
-          b.out[0] = dIn(i, 0); break;
         case LG.DELAY: {
-          /* задержка по фронту на `a` тиков (50 мс/тик) */
-          var q = st.q || (st.q = 0);
-          var want = Math.max(1, Math.round((b.a || 100) / 50));
+          var want = Math.max(1, Math.round((b.a || 100) / SIM_DT));
           var hist = st.hist || (st.hist = []);
           hist.push(dIn(i, 0) ? 1 : 0);
-          if (hist.length > want) hist.shift();
-          b.out[0] = hist.length >= want ? hist[0] : 0;
-          st.q = q;
+          while (hist.length > want) hist.shift();
+          b.out[0] = (hist.length >= want) ? hist[0] : 0;
           break;
         }
         case LG.GENERATOR: {
           var period = Math.max(50, b.a || 1000);
           var pulse = b.b > 0 ? b.b : period / 2;
           if (pulse > period) pulse = period;
-          var run = hasWire(i, 0) ? dIn(i, 0) : 1;   /* без входа — работает */
+          var run = hasWire(i, 0) ? dIn(i, 0) : 1;
           if (!run) { st.phase = 0; b.out[0] = 0; break; }
-          st.phase = (st.phase || 0) + 50;
-          if (st.phase >= period) st.phase -= period;
+          st.phase = (st.phase || 0) + SIM_DT;
+          while (st.phase >= period) st.phase -= period;
           b.out[0] = (st.phase < pulse) ? 1 : 0;
+          break;
+        }
+        case LG.SEQUENCER: {
+          var nout = Math.max(1, Math.min(4, b.a | 0));
+          var step = Math.max(1, b.b > 0 ? b.b : 500);
+          var runS = hasWire(i, 0) ? dIn(i, 0) : 1;
+          var was = st.seqRun ? 1 : 0;
+          st.seqRun = runS ? 1 : 0;
+          if (!runS) { st.seqPhase = 0; st.seqStep = 0; }
+          else {
+            if (!was) { st.seqPhase = 0; st.seqStep = 0; }
+            st.seqPhase = (st.seqPhase || 0) + SIM_DT;
+            while (st.seqPhase >= step) { st.seqPhase -= step; st.seqStep = ((st.seqStep || 0) + 1) % nout; }
+          }
+          for (j = 0; j < 4; j++) b.out[j] = 0;
+          if (runS) b.out[st.seqStep || 0] = 1;
           break;
         }
         case LG.SR:
           if (dIn(i, 1)) st.q = 0; else if (dIn(i, 0)) st.q = 1;
           b.out[0] = st.q ? 1 : 0; break;
-        case LG.COUNTER:
-          if (dIn(i, 1)) st.n = 0;
-          else if (edge(st.prev, dIn(i, 0))) st.n = (st.n || 0) + 1;
-          st.prev = dIn(i, 0);
-          b.out[0] = ((b.a > 0) && (st.n || 0) >= b.a) ? 1 : 0;
+        case LG.COUNTER: {
+          var nn = Math.max(1, b.a | 0);
+          var val0 = dIn(i, 0), rst = dIn(i, 1);
+          var cntEdge = (b.d === 1) ? edge(val0 ? 0 : 1, val0 ? 0 : 1) : edge(st.prev, val0);
+          if (b.d === 1) { /* спад: считаем по переходу 1→0 */ cntEdge = (st.prev && !val0) ? 1 : 0; }
+          if (rst) st.n = 0;
+          else if (cntEdge) st.n = ((st.n || 0) < nn) ? ((st.n || 0) + 1) : 1;
+          st.prev = val0;
+          for (j = 0; j < 12; j++) { b.out[j] = 0; b.mv[j] = 0; }
+          b.mv[0] = st.n || 0;
+          if (nn <= 10) { if ((st.n || 0) >= 1) b.out[st.n] = 1; }
+          else if ((st.n || 0) >= nn) b.out[1] = 1;
           break;
+        }
         case LG.ADC_IN: {
-          /* симуляция «датчика»: медленная синусоида 0..3300 мВ + шум */
-          var v = Math.round(1650 + 900 * Math.sin(SIM_T / 2600) + (Math.random() * 8 - 4));
-          if (v < 0) v = 0; if (v > 3300) v = 3300;
-          b.mv[0] = v; b.out[0] = 0;
+          var v = Math.round(1650 + 900 * Math.sin(SIM_T / 2600) + (Math.random() * 6 - 3));
+          b.mv[0] = Math.max(0, Math.min(3300, v)); b.out[0] = 0;
           break;
         }
         case LG.COMP: {
           var lo = b.a | 0, hi = b.b | 0;
-          if (hi === 0) hi = lo;            /* введён только «Нижний» */
-          if (lo === 0) lo = hi;            /* введён только «Верхний» */
+          if (hi === 0) hi = lo;
+          if (lo === 0) lo = hi;
           var mv = aIn(i, 0);
-          if (lo > hi) { if (mv > lo) st.c = 1; else if (mv < hi) st.c = 0; }        /* обратные — охлаждение */
-          else { if (mv > hi) st.c = 0; else if (mv < lo) st.c = 1; }                /* прямое направление (нагрев) */
+          if (lo > hi) { if (mv > lo) st.c = 1; else if (mv < hi) st.c = 0; }
+          else { if (mv > hi) st.c = 0; else if (mv < lo) st.c = 1; }
           b.out[0] = st.c ? 1 : 0; b.mv[0] = mv;
           break;
         }
-        case LG.ANALOG_CONST: b.mv[0] = Math.max(0, b.a | 0); break;
+        case LG.ANALOG_CONST: b.mv[0] = Math.max(0, Math.min(3300, b.a | 0)); break;
         case LG.ANALOG_MATH: {
           var x = aIn(i, 0), y = aIn(i, 1), op = b.a | 0;
           var r = op === 0 ? x + y : (op === 1 ? x - y : (op === 2 ? (x * y) / 1000 : (y ? x / y * 1000 : 0)));
-          b.mv[0] = Math.max(0, Math.round(r)); break;
+          b.mv[0] = Math.max(0, Math.min(10000, Math.round(r))); break;
         }
         case LG.SWITCH: {
           var sx = aIn(i, 0), sy = aIn(i, 1);
           b.mv[0] = (b.a | 0) === 1 ? Math.min(sx, sy) : Math.max(sx, sy);
           break;
         }
-        case LG.SWITCH_D: {
-          b.mv[0] = dIn(i, 2) ? aIn(i, 1) : aIn(i, 0);
+        case LG.SWITCH_D: b.mv[0] = dIn(i, 2) ? aIn(i, 1) : aIn(i, 0); break;
+        case LG.ANALOG_OUT: {
+          var fullO = (b.e >= 500) ? (b.e | 0) : 3300;
+          var wantMv = Math.min(b.b | 0, fullO);
+          var onO = dIn(i, 0) ? 1 : 0;
+          b.out[0] = onO; b.mv[0] = onO ? wantMv : 0;
+          break;
+        }
+        case LG.DAC8: {
+          var code = 0;
+          for (j = 0; j < 8; j++) if (dIn(i, j)) code |= (1 << j);
+          b.mv[0] = Math.round(code * ((b.e >= 500) ? (b.e | 0) : 3300) / 255);
+          b.out[0] = 0;
           break;
         }
         case LG.PID: {
-          var sp = b.a | 0, hyst = b.b | 0, half = Math.floor(hyst / 2), x2 = aIn(i, 0);
-          var cool = (b.e | 0) === 1;
+          var sp = b.a | 0, dead = b.b | 0, settle = b.c > 0 ? b.c : 6;
+          var kp = b.d > 0 ? b.d : 10, cool = (b.e | 0) === 1;
+          var x2 = aIn(i, 0);
+          var en = !hasWire(i, 1) || dIn(i, 1) !== 0;
+          if (!en) {
+            b.out[0] = 0; b.out[1] = 0; b.out[2] = 0; b.mv[0] = 0;
+            st.integral = 0; st.balTicks = 0; st.outTicks = 0; st.bal = 0; st.errTicks = 0; st.phase = 0;
+            break;
+          }
+          var pct = Math.max(1, Math.min(100, Math.round(Number(b.s2) || 100)));
+          var pwmLimit = Math.round(10000 * pct / 100);
           var err = cool ? x2 - sp : sp - x2;
-          if (err > 0) st.rem = 1; else if (err < 0) st.rem = 0;
-          b.out[0] = st.rem ? 1 : 0;
-          var bal = (err >= -half && err <= half);
-          if (bal) st.errCnt = 0; else st.errCnt = (st.errCnt || 0) + 1;
-          b.out[1] = (st.errCnt > 120) ? 1 : 0;
+          var half = Math.floor(dead / 2), e = err;
+          if (e > half) e -= half; else if (e < -half) e += half; else e = 0;
+          var P = e * kp, I = 0;
+          st.integral = (st.integral || 0) + e * SIM_DT * 1000;
+          if (settle > 0) {
+            I = st.integral * kp / (settle * 200000);
+            var lim = pwmLimit * settle * 200000 / kp;
+            if (st.integral > lim) st.integral = lim; else if (st.integral < -lim) st.integral = -lim;
+          }
+          var outP = Math.max(0, Math.min(pwmLimit, P + I));
+          var delay = Math.max(1, Math.min(3600, Math.round(Number(b.s4) || 1))) * 1000;
+          var bal = pidBalanceStep(st, err, dead, delay);
+          if (bal) st.errTicks = 0; else st.errTicks = (st.errTicks || 0) + SIM_DT;
+          var errMs = Math.max(30000, settle * 5000);
+          b.out[1] = (st.errTicks > errMs) ? 1 : 0;
           b.out[2] = bal ? 1 : 0;
-          b.mv[0] = x2;
+          b.mv[0] = Math.round(outP);
+          var periodP = Math.max(1, Number(b.s1) || 10) * 1000;
+          st.phase = ((st.phase || 0) + SIM_DT) % periodP;
+          b.out[0] = (st.phase < outP / 10000 * periodP) ? 1 : 0;
           break;
         }
         case LG.PID_A: {
-          var spA = b.a | 0, dead = b.b | 0, settle = b.c > 0 ? b.c : 6;
-          var kp = b.d > 0 ? b.d : 10, full = 3300, half2 = dead / 2;
-          var xa = aIn(i, 0), coolA = (b.e | 0) === 1;
-          var er = coolA ? xa - spA : spA - xa;
-          var e = er;
-          if (e > half2) e -= half2; else if (e < -half2) e += half2; else e = 0;
-          var P = e * kp;
-          st.I = (st.I || 0) + e;
-          var I = st.I * kp / (settle * 40);
-          var out = P + I;
-          if (out < 0) out = 0; if (out > full) out = full;
-          b.mv[0] = Math.round(out);
-          var balA = (err2(xa, spA, half2));
+          var spA = b.a | 0, deadA = b.b | 0, settleA = b.c > 0 ? b.c : 6;
+          var kpA = b.d > 0 ? b.d : 10, coolA = (b.e | 0) === 1;
+          var maxOut = Math.max(1, Math.min(10000, Math.round(Number(b.s1) || 3300)));
+          var xa = aIn(i, 0);
+          var enA = !hasWire(i, 1) || dIn(i, 1) !== 0;
+          if (!enA) {
+            b.out[0] = 0; b.out[1] = 0; b.out[2] = 0; b.mv[0] = 0;
+            st.integral = 0; st.balTicks = 0; st.outTicks = 0; st.bal = 0; st.errTicks = 0;
+            break;
+          }
+          var errA = coolA ? xa - spA : spA - xa;
+          var halfA = Math.floor(deadA / 2), eA = errA;
+          if (eA > halfA) eA -= halfA; else if (eA < -halfA) eA += halfA; else eA = 0;
+          var PA = eA * kpA, IA = 0;
+          st.integral = (st.integral || 0) + eA * SIM_DT * 1000;
+          if (settleA > 0) {
+            IA = st.integral * kpA / (settleA * 200000);
+            var limA = maxOut * settleA * 200000 / kpA;
+            if (st.integral > limA) st.integral = limA; else if (st.integral < -limA) st.integral = -limA;
+          }
+          var outA = Math.max(0, Math.min(maxOut, PA + IA));
+          var delayA = Math.max(1, Math.min(3600, Math.round(Number(b.s4) || 1))) * 1000;
+          var balA = pidBalanceStep(st, errA, deadA, delayA);
+          if (balA) st.errTicks = 0; else st.errTicks = (st.errTicks || 0) + SIM_DT;
+          b.out[1] = (st.errTicks > Math.max(30000, settleA * 5000)) ? 1 : 0;
           b.out[2] = balA ? 1 : 0;
+          b.out[0] = 0;
+          b.mv[0] = Math.round(outA);
           break;
         }
         case LG.LPF: {
           var tau = Math.max(1, (b.a | 0) / 5);
-          var y = st.y === undefined ? aIn(i, 0) : st.y;
-          y = y + (aIn(i, 0) - y) * 50 / (tau + 50);
-          st.y = y;
-          b.mv[0] = Math.round(y);
+          var yy = st.y === undefined ? aIn(i, 0) : st.y;
+          yy = yy + (aIn(i, 0) - yy) * SIM_DT / (tau + SIM_DT);
+          st.y = yy;
+          b.mv[0] = Math.max(0, Math.min(10000, Math.round(yy)));
           break;
         }
         case LG.GRAPH: {
           var pts = (b.s2 || '').split(';').filter(function (s) { return s; }).map(function (s) {
-            var p = s.split(','); return { x: Number(p[0]) || 0, y: Number(p[1]) || 0 };
+            var pp = s.split(','); return { x: Number(pp[0]) || 0, y: Number(pp[1]) || 0 };
           });
-          var xx = aIn(i, 0), yy = 0, ok = false;
-          for (var k = 0; k < pts.length; k++) {
-            if (pts[k].x <= xx) { yy = pts[k].y; ok = true; }
-          }
-          if (!ok && pts.length) yy = pts[0].y;
-          b.mv[0] = Math.max(0, Math.round(yy));
-          b.out[1] = (pts.length < 2) ? 1 : 0;
+          var xx = aIn(i, 0), yyy = 0, ok = false;
+          for (j = 0; j < pts.length; j++) if (pts[j].x <= xx) { yyy = pts[j].y; ok = true; }
+          if (!ok && pts.length) yyy = pts[0].y;
+          b.mv[0] = Math.max(0, Math.round(yyy)); b.out[1] = (pts.length < 2) ? 1 : 0;
+          break;
+        }
+        case LG.THERMO: {
+          var c10 = Math.round(ENG.thermoC10);
+          for (j = 0; j < 12; j++) { b.out[j] = 0; b.mv[j] = 0; }
+          b.mv[0] = Math.max(0, c10 + 2732);
+          b.mv[1] = Math.abs(c10);
+          b.out[2] = (c10 < 0) ? 1 : 0;
+          b.out[3] = 1;
+          break;
+        }
+        case LG.INDICATOR: b.mv[0] = aIn(i, 0); break;
+        case LG.EVENT: {
+          var cond = (b.a | 0) === 0 || (b.a | 0) === 5 || (b.a | 0) === 10;
+          if ((b.b | 0) === 1) {
+            if (cond && !st.prevEv) st.evUntil = SIM_T + (b.d || 500);
+            st.prevEv = cond;
+            b.out[0] = (SIM_T < (st.evUntil || 0)) ? 1 : 0;
+          } else b.out[0] = cond ? 1 : 0;
+          break;
+        }
+        case LG.REMOTE: case LG.REMOTE_TG: case LG.REMOTE_EM:
+          b.out[0] = st.state ? 1 : 0;
+          if (t === LG.REMOTE_TG || t === LG.REMOTE_EM) b.out[1] = 1;
+          break;
+        case LG.SMS_IN: b.out[0] = 0; break;
+        case LG.CALL_IN: b.out[0] = 0; b.out[1] = 0; break;
+        case LG.SMS_OUT: case LG.TG_OUT: case LG.EML_OUT: {
+          var trig = dIn(i, 0) ? 1 : 0;
+          if (trig && !st.txPrev) st.txUntil = SIM_T + 500;
+          st.txPrev = trig;
+          b.out[0] = (SIM_T < (st.txUntil || 0)) ? 1 : 0;
+          b.out[1] = 0;
+          b.out[2] = 1;
           break;
         }
         default: break;
       }
-      /* пиковая защёлка, чтобы короткий импульс был виден (как в прошивке) */
-      for (var p = 0; p < 4; p++) {
-        if (b.out[p]) b.pk[p] = 1;
+      for (var p = 0; p < 12; p++) if (b.out[p]) b.pk[p] = 1;
+    }
+    for (var hi = 0; hi < ENG.blocks.length; hi++) {
+      var hb = ENG.blocks[hi], hh = ENG.hist[hi];
+      if (!hh) continue;
+      if (hb.type === LG.SCOPE) {
+        hh.h1.push(aIn(hi, 0)); hh.h2.push(aIn(hi, 1));
+        if (hh.h1.length > 9000) { hh.h1.shift(); hh.h2.shift(); }
+      } else if (hb.type === LG.ANALYZER) {
+        var bits = (dIn(hi, 0) ? 1 : 0) | (dIn(hi, 1) ? 2 : 0) |
+                   (dIn(hi, 2) ? 4 : 0) | (dIn(hi, 3) ? 8 : 0);
+        hh.h1.push(bits & 1 ? 1 : 0); hh.h2.push(bits & 2 ? 1 : 0);
+        hh.h3.push(bits & 4 ? 1 : 0); hh.h4.push(bits & 8 ? 1 : 0);
+        if (hh.h1.length > 9000) { hh.h1.shift(); hh.h2.shift(); hh.h3.shift(); hh.h4.shift(); }
       }
     }
   }
-  function err2(v, sp, half) { return Math.abs(sp - v) <= half; }
 
-  setInterval(engTick, 50);
+  function engTick() {
+    if (!ENG.running) return;
+    ensureBlocks();
+    if (!ENG.warm) return;
+    engStep();
+  }
+
+  setInterval(engTick, SIM_DT);
+
+  /* Пакет /api/logic/traces: история последних отсчётов (40 мс) скопов и анализаторов. */
+  function buildTracePacket(fullIdx) {
+    var items = [];
+    var wantFull = (fullIdx !== undefined && fullIdx !== null && fullIdx >= 0);
+    for (var i = 0; i < ENG.blocks.length; i++) {
+      var b = ENG.blocks[i];
+      if (b.type !== LG.SCOPE && b.type !== LG.ANALYZER) continue;
+      if (wantFull && i !== fullIdx) continue;
+      var h = ENG.hist[i] || {};
+      var total = (h.h1 && h.h1.length) || 0;
+      if (!total) continue;
+      var samples = total;
+      if (!wantFull) {
+        var wn = Math.max(2, Math.ceil((b.c || 20) * 6000 / SIM_DT));
+        samples = Math.min(total, wn);
+      }
+      items.push({ i: i, type: b.type, h: h, start: total - samples, n: samples });
+    }
+    var size = 4;
+    for (var q = 0; q < items.length; q++) {
+      size += 8 + items[q].n * (items[q].type === LG.SCOPE ? 4 : 1);
+    }
+    var buf = new ArrayBuffer(size), dv = new DataView(buf), off = 0;
+    dv.setUint8(0, 0x54); dv.setUint8(1, 1); dv.setUint16(2, items.length, true); off = 4;
+    for (var z = 0; z < items.length; z++) {
+      var it = items[z];
+      dv.setUint8(off, it.i); dv.setUint8(off + 1, it.type); dv.setUint8(off + 2, 1); dv.setUint8(off + 3, 0);
+      dv.setUint16(off + 4, it.n, true); dv.setUint16(off + 6, 0, true); off += 8;
+      if (it.type === LG.SCOPE) {
+        for (var k = 0; k < it.n; k++) dv.setInt16(off + k * 2, it.h.h1[it.start + k] | 0, true);
+        off += it.n * 2;
+        for (var k2 = 0; k2 < it.n; k2++) dv.setInt16(off + k2 * 2, it.h.h2[it.start + k2] | 0, true);
+        off += it.n * 2;
+      } else {
+        for (var k3 = 0; k3 < it.n; k3++) {
+          dv.setUint8(off + k3, (it.h.h1[it.start + k3] ? 1 : 0) |
+            (it.h.h2[it.start + k3] ? 2 : 0) | (it.h.h3[it.start + k3] ? 4 : 0) |
+            (it.h.h4[it.start + k3] ? 8 : 0));
+        }
+        off += it.n;
+      }
+    }
+    return buf;
+  }
 
   /* ---------- вспомогательные ответы ---------- */
   function resp(obj, ok) {
@@ -464,6 +654,18 @@
     var path = u.split('?')[0];
 
     /* ЛОГИКА */
+    if (path === '/api/logic/traces') {
+      ensureBlocks();
+      var mFull = /(?:^|&)full=(\d+)/.exec(u.split('?')[1] || '');
+      var fullI = mFull ? Number(mFull[1]) : -1;
+      var trBuf = buildTracePacket(fullI);
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: function () { return Promise.resolve({ ok: true }); },
+        text: function () { return Promise.resolve(''); },
+        arrayBuffer: function () { return Promise.resolve(trBuf); }
+      });
+    }
     if (path === '/api/logic/trace') {
       var mB = /(?:^|&)b=(\d+)/.exec(u.split('?')[1] || '');
       var mN = /(?:^|&)n=(\d+)/.exec(u.split('?')[1] || '');
@@ -487,8 +689,10 @@
           ENG.blocks = body.blocks.map(function (b) {
             return { type: b.type, x: b.x, y: b.y, a: b.a, b: b.b, c: b.c, d: b.d, e: b.e,
                      name: b.name || '', s1: b.s1 || '', s2: b.s2 || '', s3: b.s3 || '', s4: b.s4 || '',
-                     out: [0, 0, 0, 0], mv: [0, 0, 0, 0], pk: [0, 0, 0, 0] };
+                     cmt: b.cmt || '', at: 0, atFail: 0,
+                     out: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], mv: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], pk: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
           });
+          ENG.hist = {}; ENG.warm = false; ENG.warming = false; SIM_T = 0; ENG.thermoC10 = 243;
           ENG.wires = (body.wires || []).map(function (w) {
             return { from: w.from, fromPort: w.fromPort, to: w.to, toPort: w.toPort };
           });
@@ -500,12 +704,11 @@
       var snap = ENG.blocks.map(function (b) {
         return { type: b.type, x: b.x, y: b.y, a: b.a, b: b.b, c: b.c, d: b.d, e: b.e,
                  name: b.name || '', s1: b.s1 || '', s2: b.s2 || '', s3: b.s3 || '', s4: b.s4 || '',
-                 out: (b.out || [0, 0, 0, 0]).slice(),
-                 mv: (b.mv || [0, 0, 0, 0]).slice(),
-                 pk: (b.pk || [0, 0, 0, 0]).slice() };
+                 cmt: b.cmt || '', at: b.at || 0, atFail: b.atFail || 0,
+                 out: (b.out || []).slice(), mv: (b.mv || []).slice(), pk: (b.pk || []).slice() };
       });
       /* Как в прошивке (logic_snapshot): отдали пики — сбросили их к текущим. */
-      ENG.blocks.forEach(function (b) { b.pk = (b.out || [0, 0, 0, 0]).slice(); });
+      ENG.blocks.forEach(function (b) { b.pk = (b.out || []).slice(); });
       return resp({
         blocks: snap,
         wires: ENG.wires,
@@ -534,6 +737,7 @@
         lvD.x = lvU.x; lvD.y = lvU.y; lvD.a = lvU.a; lvD.b = lvU.b; lvD.c = lvU.c;
         lvD.d = lvU.d; lvD.e = lvU.e; lvD.name = lvU.name || '';
         lvD.s1 = lvU.s1 || ''; lvD.s2 = lvU.s2 || ''; lvD.s3 = lvU.s3 || ''; lvD.s4 = lvU.s4 || '';
+        if (lvU.cmt !== undefined) lvD.cmt = lvU.cmt || '';
       }
       return resp({ ok: true });
     }
@@ -543,12 +747,26 @@
       /* Сброс рабочих состояний (как в прошивке): выходы, мВ и пики в ноль. */
       ensureBlocks();
       ENG.blocks.forEach(function (b) {
-        b.out = [0, 0, 0, 0]; b.mv = [0, 0, 0, 0]; b.pk = [0, 0, 0, 0];
+        b.out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; b.mv = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; b.pk = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        b._st = {}; b._at = null; b.at = 0; b.atFail = 0;
       });
+      ENG.hist = {}; ENG.warm = false; ENG.warming = false; SIM_T = 0; ENG.thermoC10 = 243;
       return resp({ ok: true });
     }
     if (path === '/api/logic/clear') {
       ENG.blocks = []; ENG.wires = []; ENG.running = false; ENG.demo = true;
+      ENG.hist = {}; ENG.warm = false; ENG.warming = false; SIM_T = 0;
+      return resp({ ok: true });
+    }
+    if (path === '/api/logic/autotune') {
+      ensureBlocks();
+      if (method !== 'POST' || !body) return resp({ ok: true });
+      var atId = Number(body.block);
+      if (!(atId >= 0 && atId < ENG.blocks.length)) return fail('неверный блок');
+      var atB = ENG.blocks[atId];
+      if (atB.type !== LG.PID && atB.type !== LG.PID_A) return fail('автоподбор только для ПИ');
+      if (body.cancel) { atB._at = null; atB.at = 0; atB.atFail = 0; }
+      else { atB._at = { left: 1600 }; atB.at = 1; atB.atFail = 0; }
       return resp({ ok: true });
     }
 

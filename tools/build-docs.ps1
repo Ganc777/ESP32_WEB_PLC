@@ -29,6 +29,7 @@ $parts = @(
     '01-style.css'
     '02-shell.html'
     '90-script-open.html'
+    '05-logic-demo.js'
     '05-mock.js'
     '10-core.js'
     '11-system.js'
