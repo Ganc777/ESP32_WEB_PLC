@@ -1290,45 +1290,15 @@ function wireDx(x1, x2) {
   return Math.max(WIRE_R, span * 0.5);
 }
 
-/* Вертикальное усиление ОБРАТНОЙ связи: при |ΔY| < 200 кривая должна иметь
- * суммарный вертикальный размах как при 200 px. Это делается одним кубическим
- * Безье: обе управляющие точки сдвигаются по Y в сторону цели; h(d) подобрано
- * так, чтобы максимум y(t) был ровно 200. При d >= 200 сдвиг равен нулю и
- * работает обычная формула. Отдельной петли/полукругов больше нет. */
+/* Вертикальное усиление ОБРАТНОЙ связи. При |ΔY|<200 в формуле второй
+ * управляющей точки подставляется виртуальный конец на 200 px от начала;
+ * при |ΔY|>=200 используется фактический y2. Это не отдельная петля, а
+ * обычный кубический Безье; конец провода остаётся в реальном порту. */
 var WIRE_BACK_Y_MIN = 200;
-var WIRE_Y_SHIFT_TABLE = null;
-
-function wireYMax(d, h) {
-  if (d <= 0) return 0.75 * h;
-  var t = (d - h + Math.sqrt(d * d + h * h)) / (2 * d);
-  return d * (3 * t * t - 2 * t * t * t) + 3 * h * t * (1 - t);
-}
-
-function wireYShift(d) {
-  if (d >= WIRE_BACK_Y_MIN) return 0;
-  if (!WIRE_Y_SHIFT_TABLE) {
-    var tab = [];
-    for (var di = 0; di <= WIRE_BACK_Y_MIN; di++) {
-      if (di >= WIRE_BACK_Y_MIN) { tab.push(0); continue; }
-      var lo = 0, hi = 400;
-      for (var k = 0; k < 28; k++) {
-        var mid = (lo + hi) / 2;
-        if (wireYMax(di, mid) < WIRE_BACK_Y_MIN) lo = mid; else hi = mid;
-      }
-      tab.push((lo + hi) / 2);
-    }
-    WIRE_Y_SHIFT_TABLE = tab;
-  }
-  var i = Math.floor(d), f = d - i;
-  var a = WIRE_Y_SHIFT_TABLE[i] || 0;
-  var b = WIRE_Y_SHIFT_TABLE[i + 1] || 0;
-  return a + (b - a) * f;
-}
 
 /* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
- * Безье. dx зависит от X-разноса (см. wireDx). Для обратной связи с малым |ΔY|
- * управляющие точки дополнительно сдвигаются по Y (wireYShift), чтобы связь
- * сразу выглядела как при |ΔY|=200. */
+ * Безье. dx зависит от X-разноса (см. wireDx). Для обратной связи с |ΔY|<200
+ * вторая управляющая точка получает Y как при ΔY=200 (при |ΔY|>=200 — фактический). */
 function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
   var ax = x1 + lead, ay = y1;
@@ -1339,9 +1309,7 @@ function wireGeom(x1, y1, x2, y2) {
     var ady = Math.abs(y2 - y1);
     if (ady < WIRE_BACK_Y_MIN) {
       var sign = y2 <= y1 ? -1 : 1;
-      var sh = sign * wireYShift(ady);
-      c1y += sh;
-      c2y += sh;
+      c2y = y1 + sign * WIRE_BACK_Y_MIN;
     }
   }
   return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, c1y: c1y, c2y: c2y };
