@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="https://pay.cloudtips.ru/p/3019bab5"><b>💛 Поддержать проект</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://pay.cloudtips.ru/p/3019bab5"><img src="docs/donate-qr.png" width="180" height="180" alt="QR-код для поддержки проекта"></a>
+</p>
+
 # ESP32_WEB_PLC
 
 > Веб-дашборд для LilyGO T-Call V1.4 (ESP32-WROVER-B + SIM800L): Wi‑Fi,
