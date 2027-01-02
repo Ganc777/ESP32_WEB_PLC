@@ -31,7 +31,13 @@ function bindUI() {
   if ($('learnOpen')) $('learnOpen').addEventListener('click', function () { learnCommand('mOpen', 'learnHintOpen'); });
   if ($('learnClose')) $('learnClose').addEventListener('click', function () { learnCommand('mClose', 'learnHintClose'); });
   if ($('learnStop')) $('learnStop').addEventListener('click', function () { learnCommand('mStop', 'learnHintStop'); });
-  ['mOpen', 'mClose', 'mStop'].forEach(function (id) {
+  ['C1', 'C2', 'C3', 'C4'].forEach(function (k) {
+    var btn = $('learn' + k);
+    if (btn) btn.addEventListener('click', function () { learnCommand('m' + k, 'learnHint' + k); });
+    var name = $('m' + k + 'Name');
+    if (name) name.addEventListener('input', renderBtActionNames);
+  });
+  ALL_BUTTON_FIELDS.forEach(function (id) {
     if ($(id)) $(id).addEventListener('input', updateSaveState);
   });
 

@@ -2,10 +2,61 @@
 'use strict';
 
 var FLASH_MS = 200;
-var FIELD_NAME = { mOpen: 'Открыть', mClose: 'Закрыть', mStop: 'Стоп' };
+var FIELD_NAME = { mOpen: 'Открыть', mClose: 'Закрыть', mStop: 'Стоп',
+                   mC1: 'кнопка 1', mC2: 'кнопка 2', mC3: 'кнопка 3', mC4: 'кнопка 4' };
+var BT_CUSTOM_DEFAULTS = ['кнопка 1', 'кнопка 2', 'кнопка 3', 'кнопка 4'];
+var BT_ACTION_DEFAULTS = ['ОТКРЫТЬ', 'ЗАКРЫТЬ', 'СТОП'].concat(BT_CUSTOM_DEFAULTS);
+var CUSTOM_BUTTON_FIELDS = ['mC1', 'mC2', 'mC3', 'mC4'];
+var ALL_BUTTON_FIELDS = ['mOpen', 'mClose', 'mStop'].concat(CUSTOM_BUTTON_FIELDS);
 var flashTimer = null;
 var pairPoll = null;
 var capPoll = null;
+
+function btSavedActionNames() {
+  var n = S.btActionNames;
+  if (Array.isArray(n) && n.length >= 7) return n.slice(0, 7);
+  return BT_ACTION_DEFAULTS.slice();
+}
+
+function btCustomNameInputs(names) {
+  if (!names) return;
+  for (var i = 0; i < CUSTOM_BUTTON_FIELDS.length; i++) {
+    var inp = $(CUSTOM_BUTTON_FIELDS[i] + 'Name');
+    if (inp) inp.value = names[3 + i] || BT_CUSTOM_DEFAULTS[i];
+  }
+}
+
+function btCurrentActionNames() {
+  var n = btSavedActionNames();
+  if ($('modal') && $('modal').classList.contains('open') &&
+      $('stepLearn') && !$('stepLearn').classList.contains('hidden')) {
+    for (var i = 0; i < CUSTOM_BUTTON_FIELDS.length; i++) {
+      var inp = $(CUSTOM_BUTTON_FIELDS[i] + 'Name');
+      if (inp) n[3 + i] = inp.value.trim() || BT_CUSTOM_DEFAULTS[i];
+    }
+  }
+  return n;
+}
+
+function renderBtActionNames() {
+  var names = btCurrentActionNames();
+  var panels = document.querySelectorAll('.light-panel');
+  for (var i = 0; i < panels.length; i++) {
+    var act = Number(panels[i].dataset.action);
+    var nm = panels[i].querySelector('.lt-name');
+    if (nm) nm.textContent = names[act] || BT_ACTION_DEFAULTS[act] || ('кнопка ' + act);
+  }
+  for (var c = 0; c < CUSTOM_BUTTON_FIELDS.length; c++) {
+    var lab = $(CUSTOM_BUTTON_FIELDS[c] + 'Label');
+    if (lab) lab.textContent = 'Код «' + names[3 + c] + '»';
+  }
+}
+
+function setBtActionNames(names) {
+  if (!Array.isArray(names) || names.length < 7) return;
+  S.btActionNames = names.slice(0, 7);
+  renderBtActionNames();
+}
 
 /* ---------- светофор (мгновенная вспышка) ---------- */
 function applyLight(light) {
@@ -21,10 +72,10 @@ function applyLight(light) {
 }
 
 function flashPanel(action, device) {
-  var kinds = ['open', 'close', 'stop'];
+  var kinds = ['open', 'close', 'stop', 'custom', 'custom', 'custom', 'custom'];
   var all = document.querySelectorAll('.light-panel');
   for (var i = 0; i < all.length; i++) {
-    all[i].classList.remove('flash', 'open', 'close', 'stop');
+    all[i].classList.remove('flash', 'open', 'close', 'stop', 'custom');
     var sub = all[i].querySelector('[data-sub]');
     if (sub) sub.textContent = 'ожидание';
   }
@@ -39,7 +90,7 @@ function flashPanel(action, device) {
   }
   clearTimeout(flashTimer);
   flashTimer = setTimeout(function () {
-    panel.classList.remove('flash', 'open', 'close', 'stop');
+    panel.classList.remove('flash', 'open', 'close', 'stop', 'custom');
     if (sub) sub.textContent = 'ожидание';
   }, FLASH_MS);
 }
@@ -347,7 +398,7 @@ function renderBluetooth(r) {
         '<td><div class="dev-name"><b>' + esc(name) + '</b><span>' + esc(sub) + '</span></div></td>' +
         '<td>' + stateCell(d) + '</td>' +
         '<td><div class="rssi-cell nowrap">' + rssiCell(d) + '</div></td>' +
-        '<td><span class="pill' + (cmdsCount(d) === 3 ? ' info' : '') + '">' + cmdsCount(d) + '/3</span>' +
+        '<td><span class="pill' + (cmdsCount(d) === 7 ? ' info' : '') + '">' + cmdsCount(d) + '/7</span>' +
           (lastEventText(d) ? '<span class="cell-note">' + esc(lastEventText(d)) + '</span>' : '') + '</td>' +
         '<td><div class="actions">' +
           '<button class="btn-icon edit" data-addr="' + esc(d.addr) + '" title="Настройки устройства">' +
@@ -393,6 +444,7 @@ function renderBluetooth(r) {
       });
     });
   }
+  renderBtActionNames();
 }
 
 /* ---------- диалог ---------- */
@@ -414,6 +466,8 @@ function openAddDialog() {
   $('mOpen').value = '';
   $('mClose').value = '';
   $('mStop').value = '';
+  CUSTOM_BUTTON_FIELDS.forEach(function (id) { $(id).value = ''; });
+  btCustomNameInputs(btSavedActionNames());
   $('pairError').classList.add('hidden');
   setStep('pick');
   $('modal').classList.add('open');
@@ -440,7 +494,13 @@ function openEditDialog(addr) {
   $('mOpen').value = isHexCode((dev.cmds || [])[0]) ? dev.cmds[0] : '';
   $('mClose').value = isHexCode((dev.cmds || [])[1]) ? dev.cmds[1] : '';
   $('mStop').value = isHexCode((dev.cmds || [])[2]) ? dev.cmds[2] : '';
+  for (var ci = 0; ci < CUSTOM_BUTTON_FIELDS.length; ci++) {
+    var code = (dev.cmds || [])[3 + ci] || '';
+    $(CUSTOM_BUTTON_FIELDS[ci]).value = isHexCode(code) ? code : '';
+  }
+  btCustomNameInputs(btSavedActionNames());
   setStep('learn');
+  renderBtActionNames();
   updateSaveState();
   $('modal').classList.add('open');
 }
@@ -455,6 +515,7 @@ function closeDialog() {
   var panel = document.querySelector('#modal .modal');
   if (panel) panel.style.transform = '';   /* при следующем открытии окно снова по центру */
   $('modal').classList.remove('open');
+  renderBtActionNames();
 }
 
 /* Периферийное устройство без имени в рекламном пакете (спящая мышь) раньше
@@ -619,6 +680,7 @@ function startPair(addr) {
   $('mOpen').value = '';
   $('mClose').value = '';
   $('mStop').value = '';
+  CUSTOM_BUTTON_FIELDS.forEach(function (id) { $(id).value = ''; });
   setStep('pair');
   $('pairLine').classList.remove('hidden');
   $('pairText').textContent = 'Сопряжение…';
@@ -697,6 +759,8 @@ function showLearn(addr) {
   $('mOpen').value = '';
   $('mClose').value = '';
   $('mStop').value = '';
+  CUSTOM_BUTTON_FIELDS.forEach(function (id) { $(id).value = ''; });
+  btCustomNameInputs(btSavedActionNames());
   var known = null;
   (S.pairable || []).concat(S.devices || []).forEach(function (d) {
     if (d.addr === addr && d.name && d.name !== addr) known = d.name;
@@ -707,6 +771,10 @@ function showLearn(addr) {
   ['Open', 'Close', 'Stop'].forEach(function (k) {
     $('learnHint' + k).textContent = '\u00a0';
   });
+  ['C1', 'C2', 'C3', 'C4'].forEach(function (k) {
+    $('learnHint' + k).textContent = '\u00a0';
+  });
+  renderBtActionNames();
   updateSaveState();
 }
 
@@ -716,7 +784,8 @@ function showLearn(addr) {
  * Старое общее окно захвата позволяло двум таймерам заполнить два поля из одного
  * уведомления — симптом «поля загораются случайно». */
 var learn = null;
-var LEARN_BTN = { mOpen: 'learnOpen', mClose: 'learnClose', mStop: 'learnStop' };
+var LEARN_BTN = { mOpen: 'learnOpen', mClose: 'learnClose', mStop: 'learnStop',
+                  mC1: 'learnC1', mC2: 'learnC2', mC3: 'learnC3', mC4: 'learnC4' };
 
 function setLearnButtons(busy, activeId) {
   Object.keys(LEARN_BTN).forEach(function (id) {
@@ -832,14 +901,20 @@ function acceptLearnedCode(raw) {
     return;
   }
   var dupOf = null;
-  ['mOpen', 'mClose', 'mStop'].forEach(function (other) {
+  ALL_BUTTON_FIELDS.forEach(function (other) {
     if (other !== field && $(other).value.trim().toUpperCase() === val.toUpperCase()) {
       dupOf = other;
     }
   });
   if (dupOf) {
     $(field).value = '';
-    finishLearn('та же кнопка уже назначена «' + FIELD_NAME[dupOf] + '» — нажмите другую', 'bad');
+    var dupName = FIELD_NAME[dupOf];
+    if (dupOf.indexOf('mC') === 0) {
+      var didx = Number(dupOf.slice(2)) - 1;
+      var dn = $(CUSTOM_BUTTON_FIELDS[didx] + 'Name');
+      dupName = (dn && dn.value.trim()) || BT_CUSTOM_DEFAULTS[didx];
+    }
+    finishLearn('та же кнопка уже назначена «' + dupName + '» — нажмите другую', 'bad');
     updateSaveState();
     return;
   }
@@ -901,7 +976,7 @@ function prefixClash() {
 }
 
 function codes() {
-  return ['mOpen', 'mClose', 'mStop'].map(function (id) { return $(id).value.trim().toUpperCase(); });
+  return ALL_BUTTON_FIELDS.map(function (id) { return $(id).value.trim().toUpperCase(); });
 }
 
 function duplicateCode() {
@@ -929,8 +1004,12 @@ function duplicateCode() {
 function updateSaveState() {
   var v = codes();
   var ready = isHexCode(v[0]) && isHexCode(v[1]) && isHexCode(v[2]);
+  var optionalOk = true;
+  for (var oi = 3; oi < v.length; oi++) {
+    if (v[oi] && !isHexCode(v[oi])) optionalOk = false;
+  }
   var dup = duplicateCode();
-  $('mSave').disabled = !ready || dup;
+  $('mSave').disabled = !ready || !optionalOk || dup;
   if (ready && dup) {
     toast('Разные команды', 'Один и тот же набор назначен двум командам — запишите другую кнопку', 'bad');
   }
@@ -950,6 +1029,12 @@ function saveDevice() {
   form.set('open', $('mOpen').value.trim());
   form.set('close', $('mClose').value.trim());
   form.set('stop', $('mStop').value.trim());
+  for (var si = 0; si < CUSTOM_BUTTON_FIELDS.length; si++) {
+    form.set('c' + (si + 1), $(CUSTOM_BUTTON_FIELDS[si]).value.trim());
+    var snm = $(CUSTOM_BUTTON_FIELDS[si] + 'Name').value.trim();
+    if (!snm) snm = BT_CUSTOM_DEFAULTS[si];
+    form.set('n' + (si + 1), snm);
+  }
   fetch('/api/bt/save', {
     method: 'POST',
     cache: 'no-store',

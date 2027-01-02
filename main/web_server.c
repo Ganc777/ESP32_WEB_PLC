@@ -223,6 +223,21 @@ static size_t json_append(size_t used, int n, size_t cap)
     return used + (size_t)n;
 }
 
+/* JSON-массив семи имён действий BLE-пульта: три системных + четыре общих
+ * пользовательских имени из NVS (settings_bt_names_get). */
+static void bt_names_json(char *out, size_t cap)
+{
+    EXT_RAM_BSS_ATTR static char names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
+    EXT_RAM_BSS_ATTR static char esc[BT_CMD_CUSTOM_COUNT][192];
+    settings_bt_names_get(names);
+    for (int i = 0; i < BT_CMD_CUSTOM_COUNT; i++) {
+        json_escape_into(esc[i], sizeof(esc[i]), names[i]);
+    }
+    snprintf(out, cap,
+             "[\"ОТКРЫТЬ\",\"ЗАКРЫТЬ\",\"СТОП\",\"%s\",\"%s\",\"%s\",\"%s\"]",
+             esc[0], esc[1], esc[2], esc[3]);
+}
+
 static void send_json_error(httpd_req_t *req, const char *status, const char *message)
 {
     web_request_end();
@@ -1049,29 +1064,33 @@ static esp_err_t bt_devices_get(httpd_req_t *req)
     bt_light_t light;
     bt_get_light(&light);
 
-    EXT_RAM_BSS_ATTR static char body[8192];
+    EXT_RAM_BSS_ATTR static char body[20480];
     char own_name[64];
     json_escape_into(own_name, sizeof(own_name), st.name);
+    EXT_RAM_BSS_ATTR static char action_names[1024];
+    bt_names_json(action_names, sizeof(action_names));
     size_t used = (size_t)snprintf(
         body, sizeof(body),
         "{\"scanning\":%d,\"enabled\":%d,\"state\":%u,\"addr\":\"%s\",\"name\":\"%s\","
         "\"links\":%u,\"subs\":%u,\"txPower\":%d,\"classic\":false,"
         "\"heard\":%u,\"scanAge\":%u,"
-        "\"actions\":[\"open\",\"close\",\"stop\"],\"devices\":[",
+        "\"actions\":[\"open\",\"close\",\"stop\",\"c1\",\"c2\",\"c3\",\"c4\"],"
+        "\"actionNames\":%s,\"devices\":[",
         st.scanning ? 1 : 0, st.enabled ? 1 : 0, (unsigned)st.state, st.addr, own_name,
         (unsigned)st.links, (unsigned)st.subscribers, (int)st.tx_power,
-        (unsigned)st.seen, (unsigned)st.scan_age_s);
+        (unsigned)st.seen, (unsigned)st.scan_age_s, action_names);
 
     for (size_t i = 0; i < n; i++) {
         const bt_device_info_t *d = &devs[i];
-        char name[96], adv[96], c0[96], c1[96], c2[96], perr[96];
+        char name[96], adv[96], perr[96];
+        EXT_RAM_BSS_ATTR static char cmds[CFG_ACT_COUNT][192];
         json_escape_into(name, sizeof(name), d->name);
         json_escape_into(adv, sizeof(adv), d->adv_name);
-        json_escape_into(c0, sizeof(c0), d->cmd[0]);
-        json_escape_into(c1, sizeof(c1), d->cmd[1]);
-        json_escape_into(c2, sizeof(c2), d->cmd[2]);
+        for (int a = 0; a < CFG_ACT_COUNT; a++) {
+            json_escape_into(cmds[a], sizeof(cmds[a]), d->cmd[a]);
+        }
         json_escape_into(perr, sizeof(perr), d->pair_error);
-        if (used + 800 >= sizeof(body)) {
+        if (used + 1400 >= sizeof(body)) {
             break;
         }
         used = json_append(used, snprintf(
@@ -1080,13 +1099,14 @@ static esp_err_t bt_devices_get(httpd_req_t *req)
             "\"bonded\":%d,\"confirmed\":%d,\"encrypted\":%d,\"legacyOnly\":%d,\"pairable\":%d,\"pairState\":%u,\"pairError\":\"%s\","
             "\"seen\":%d,\"connected\":%d,\"ble\":%d,"
             "\"rssi\":%d,\"advRssi\":%d,\"battery\":%d,\"hasBattery\":%d,"
-            "\"cmds\":[\"%s\",\"%s\",\"%s\"],\"events\":%u,\"lastEvent\":%u}",
+            "\"cmds\":[\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"],\"events\":%u,\"lastEvent\":%u}",
             i ? "," : "", d->addr, name, adv, d->saved ? 1 : 0, d->bonded ? 1 : 0,
             (d->confirmed || d->bonded) ? 1 : 0, d->encrypted ? 1 : 0,
             bt_is_legacy_only(d->addr) ? 1 : 0, d->pairable ? 1 : 0, (unsigned)d->pair_state, perr,
             d->seen ? 1 : 0, d->connected ? 1 : 0, d->is_ble ? 1 : 0,
             (int)d->rssi, (int)d->adv_rssi,
-            d->has_battery ? (int)d->battery : -1, d->has_battery ? 1 : 0, c0, c1, c2,
+            d->has_battery ? (int)d->battery : -1, d->has_battery ? 1 : 0,
+            cmds[0], cmds[1], cmds[2], cmds[3], cmds[4], cmds[5], cmds[6],
             (unsigned)d->events, (unsigned)d->last_event_s), sizeof(body));
     }
     used = json_append(used, snprintf(body + used, sizeof(body) - used, "]}"), sizeof(body));
@@ -1194,7 +1214,7 @@ static bool sets_share_prefix(const char *a, const char *b)
  * набора кодов не влезают в URL (414 URI Too Long), в form-encoded теле POST. */
 static esp_err_t bt_save_post(httpd_req_t *req)
 {
-    EXT_RAM_BSS_ATTR static char params[1280];
+    EXT_RAM_BSS_ATTR static char params[4096];
     copy_query(req, params, sizeof(params));
 
     char addr[18] = {0};
@@ -1250,6 +1270,21 @@ static esp_err_t bt_save_post(httpd_req_t *req)
     if (query_param(params, "stop", v, sizeof(v))) {
         bt_cmd_parse(v, &dev.cmd[ACT_STOP]);
     }
+    char new_names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
+    settings_bt_names_get(new_names);
+    bool names_changed = false;
+    for (int ci = 0; ci < BT_CMD_CUSTOM_COUNT; ci++) {
+        char code_key[4], name_key[4];
+        snprintf(code_key, sizeof(code_key), "c%d", ci + 1);
+        snprintf(name_key, sizeof(name_key), "n%d", ci + 1);
+        if (query_param(params, code_key, v, sizeof(v))) {
+            bt_cmd_parse(v, &dev.cmd[ACT_CUSTOM1 + ci]);
+        }
+        if (query_param(params, name_key, v, sizeof(v))) {
+            copy_str(new_names[ci], sizeof(new_names[ci]), v);
+            names_changed = true;
+        }
+    }
 
     /* Строка существует только после того, как радио реально спарилось и все
      * три команды были выучены с самого устройства. */
@@ -1277,6 +1312,9 @@ static esp_err_t bt_save_post(httpd_req_t *req)
         send_json_error(req, err == ESP_ERR_NO_MEM ? "409 Conflict" : "500 Internal Server Error",
                         err == ESP_ERR_NO_MEM ? "device table is full" : esp_err_to_name(err));
         return ESP_OK;
+    }
+    if (names_changed) {
+        settings_bt_names_set(new_names);
     }
     send_ok(req);
     return ESP_OK;
@@ -2742,7 +2780,9 @@ static esp_err_t logic_get(httpd_req_t *req)
                          (unsigned)wires[i].from_port, (unsigned)wires[i].to_blk,
                          (unsigned)wires[i].to_port);
     }
-    used += snprintf(body + used, sizeof(body) - used, "]}");
+    EXT_RAM_BSS_ATTR static char bt_names[1024];
+    bt_names_json(bt_names, sizeof(bt_names));
+    used += snprintf(body + used, sizeof(body) - used, "],\"btNames\":%s}", bt_names);
     send_json(req, body, (size_t)used);
     return ESP_OK;
 }

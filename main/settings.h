@@ -68,8 +68,17 @@ typedef enum {
     ACT_OPEN = 0,
     ACT_CLOSE = 1,
     ACT_STOP = 2,
-    ACT_COUNT = 3,
+    ACT_CUSTOM1 = 3,
+    ACT_CUSTOM2 = 4,
+    ACT_CUSTOM3 = 5,
+    ACT_CUSTOM4 = 6,
+    ACT_COUNT = 7,
 } bt_action_t;
+
+/* Глобальные имена четырёх пользовательских кнопок: общие для всех пультов,
+ * ПИ-блоков «Пульт BT» и плашек светофора. */
+#define BT_CMD_CUSTOM_COUNT 4
+#define BT_CMD_NAME_LEN    64
 
 #define SYS_MAX_BT_DEVICES 12
 /* Команды хранятся сырыми байтами, а не строками: BLE-отчёт занимает не более 16
@@ -107,6 +116,8 @@ esp_err_t settings_set_wire_loop_r(uint16_t r);
 void settings_inputs(sysdash_inputs_t *out);
 void settings_calls(sysdash_call_t *out, int *count);
 size_t settings_devices(sysdash_device_t *out, size_t max);
+void settings_bt_names_get(char out[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN]);
+esp_err_t settings_bt_names_set(char names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN]);
 
 /* Проверяет, сохраняет в RAM и фиксирует в NVS. */
 esp_err_t settings_set_wifi(const sysdash_wifi_cfg_t *cfg);

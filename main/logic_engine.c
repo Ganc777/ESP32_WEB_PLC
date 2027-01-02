@@ -3913,11 +3913,12 @@ static void remote_apply_behavior(int i, int64_t now_ms)
     }
 }
 
-/* Общая часть «Пульт»/«Пульт TG»: применить пришедшую команду action (0/1/2)
- * ко всем блокам указанного типа с такой же настройкой «Команда». */
+/* Общая часть «Пульт»/«Пульт TG»: применить пришедшую команду action
+ * (BT: 0..6, TG: 0..2; «свой текст» TG обрабатывается отдельно) ко всем
+ * блокам указанного типа с такой же настройкой «Команда». */
 static void remote_event_dispatch(uint8_t wanted_type, uint8_t action)
 {
-    if (action > 2) {
+    if (action > 6) {
         return;
     }
     const int64_t now_ms = esp_timer_get_time() / 1000LL;

@@ -357,9 +357,16 @@ esp_err_t backup_get(httpd_req_t *req)
         cJSON *da = cJSON_CreateArray();
         for (size_t i = 0; i < nd; i++) {
             add_device_json(da, &devs[i]);
-        }
-        cJSON_AddItemToObject(root, "devices", da);
-    }
+  }
+  cJSON_AddItemToObject(root, "devices", da);
+  char bnames[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
+  settings_bt_names_get(bnames);
+  cJSON *bn = cJSON_CreateArray();
+  for (int bi = 0; bi < BT_CMD_CUSTOM_COUNT; bi++) {
+    cJSON_AddItemToArray(bn, cJSON_CreateString(bnames[bi]));
+  }
+  cJSON_AddItemToObject(root, "btNames", bn);
+  }
 
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -718,6 +725,18 @@ esp_err_t backup_post(httpd_req_t *req)
                 ESP_LOGW(TAG, "device restore failed: %s", dev.addr);
             }
         }
+    }
+    const cJSON *bnr = cJSON_GetObjectItem(root, "btNames");
+    if (f.devs && cJSON_IsArray(bnr) && cJSON_GetArraySize(bnr) >= BT_CMD_CUSTOM_COUNT) {
+        char rnames[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
+        settings_bt_names_get(rnames);
+        for (int bi = 0; bi < BT_CMD_CUSTOM_COUNT; bi++) {
+            const cJSON *ni = cJSON_GetArrayItem(bnr, bi);
+            if (cJSON_IsString(ni) && ni->valuestring) {
+                copy_s(rnames[bi], sizeof(rnames[bi]), ni->valuestring);
+            }
+        }
+        settings_bt_names_set(rnames);
     }
 
     cJSON_Delete(root);

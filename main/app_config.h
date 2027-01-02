@@ -129,7 +129,7 @@
 
 /* Версия прошивки (показывается в шапке и отдаётся в /api/status).
  * Правила нумерации А.Б.С — в README, раздел «Нумерация релизов». */
-#define CFG_FW_VERSION       "3.4.98"
+#define CFG_FW_VERSION       "3.4.99"
 
 /* Префикс имени BLE-устройства: полное имя = TCALL- + 6 hex цифр MAC. */
 #define CFG_BLE_NAME_PREFIX  "TCALL-"
@@ -323,8 +323,8 @@
 /* Мощность передатчика BLE, дБм (3 = +3 дБм). */
 #define CFG_BT_TX_POWER         3
 
-/* Число действий «светофора» BLE-пультов: ОТКРЫТЬ / ЗАКРЫТЬ / СТОП. */
-#define CFG_ACT_COUNT           3
+/* Число действий «светофора» BLE-пультов: ОТКРЫТЬ / ЗАКРЫТЬ / СТОП + 4 свои. */
+#define CFG_ACT_COUNT           7
 
 /* UUID Nordic UART Service (NUS) — сервис BLE-дашборда. */
 #define CFG_NUS_SVC_UUID        "6e400001-b5a3-f393-e0a9-e50e24dcca9e"

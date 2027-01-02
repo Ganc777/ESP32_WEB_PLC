@@ -43,6 +43,57 @@ EXT_RAM_BSS_ATTR static sysdash_call_t     s_calls[SYS_MAX_CALLS];
 static int                s_call_count;
 /* ~3.4 KiB: держим таблицу пультов в PSRAM, а не в тесной DRAM. */
 EXT_RAM_BSS_ATTR static sysdash_device_t s_devs[SYS_MAX_BT_DEVICES];
+static char s_bt_names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
+
+/* Старый формат NVS до появления четырёх пользовательских команд (ACT_COUNT=3). */
+typedef struct {
+    char addr[18];
+    char name[32];
+    char adv_name[24];
+    sysdash_action_t cmd[3];
+    uint8_t addr_type;
+    bool transport_ble;
+} settings_old_device_t;
+
+static const char *const s_bt_name_defaults[BT_CMD_CUSTOM_COUNT] = {
+    "кнопка 1", "кнопка 2", "кнопка 3", "кнопка 4"
+};
+
+static void bt_names_defaults(void)
+{
+    for (int i = 0; i < BT_CMD_CUSTOM_COUNT; i++) {
+        snprintf(s_bt_names[i], sizeof(s_bt_names[i]), "%s", s_bt_name_defaults[i]);
+    }
+}
+
+static void bt_name_trim(char *s)
+{
+    if (!s) {
+        return;
+    }
+    char *p = s;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+        p++;
+    }
+    if (p != s) {
+        memmove(s, p, strlen(p) + 1);
+    }
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\r' || s[n - 1] == '\n')) {
+        s[--n] = '\0';
+    }
+}
+
+static void bt_names_sanitize(void)
+{
+    for (int i = 0; i < BT_CMD_CUSTOM_COUNT; i++) {
+        s_bt_names[i][sizeof(s_bt_names[i]) - 1] = '\0';
+        bt_name_trim(s_bt_names[i]);
+        if (!s_bt_names[i][0]) {
+            snprintf(s_bt_names[i], sizeof(s_bt_names[i]), "%s", s_bt_name_defaults[i]);
+        }
+    }
+}
 
 static void lock(void)
 {
@@ -229,6 +280,17 @@ static void save_devices(void)
     nvs_close(h);
 }
 
+static void save_bt_names(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS_SETTINGS, NVS_READWRITE, &h) != ESP_OK) {
+        return;
+    }
+    nvs_set_blob(h, "btnames", s_bt_names, sizeof(s_bt_names));
+    nvs_commit(h);
+    nvs_close(h);
+}
+
 static void save_apn(void)
 {
     nvs_handle_t h;
@@ -360,6 +422,7 @@ esp_err_t settings_init(void)
     settings_factory_wifi(&s_wifi);
     settings_factory_ntp(&s_ntp);
     settings_factory_apn(&s_apn);
+    bt_names_defaults();
     memset(&s_inputs, 0, sizeof(s_inputs));
     memset(s_devs, 0, sizeof(s_devs));
 
@@ -398,9 +461,37 @@ esp_err_t settings_init(void)
     }
 
     len = sizeof(s_devs);
-    if (nvs_get_blob(h, "devs", &s_devs, &len) != ESP_OK || len != sizeof(s_devs)) {
-        memset(s_devs, 0, sizeof(s_devs));
+    esp_err_t dev_err = nvs_get_blob(h, "devs", &s_devs, &len);
+    if (dev_err == ESP_OK && len == sizeof(s_devs)) {
+        /* актуальный формат: 7 действий */
+    } else {
+        settings_old_device_t old[SYS_MAX_BT_DEVICES];
+        size_t old_len = sizeof(old);
+        if (nvs_get_blob(h, "devs", old, &old_len) == ESP_OK && old_len == sizeof(old)) {
+            memset(s_devs, 0, sizeof(s_devs));
+            for (int i = 0; i < SYS_MAX_BT_DEVICES; i++) {
+                memcpy(s_devs[i].addr, old[i].addr, sizeof(s_devs[i].addr));
+                memcpy(s_devs[i].name, old[i].name, sizeof(s_devs[i].name));
+                memcpy(s_devs[i].adv_name, old[i].adv_name, sizeof(s_devs[i].adv_name));
+                for (int a = 0; a < 3; a++) {
+                    memcpy(&s_devs[i].cmd[a], &old[i].cmd[a], sizeof(sysdash_action_t));
+                }
+                s_devs[i].addr_type = old[i].addr_type;
+                s_devs[i].transport_ble = old[i].transport_ble;
+            }
+            ESP_LOGI(TAG, "devices migrated: 3 -> 7 actions");
+        } else {
+            memset(s_devs, 0, sizeof(s_devs));
+        }
         save_devices();
+    }
+
+    len = sizeof(s_bt_names);
+    if (nvs_get_blob(h, "btnames", s_bt_names, &len) != ESP_OK || len != sizeof(s_bt_names)) {
+        bt_names_defaults();
+        save_bt_names();
+    } else {
+        bt_names_sanitize();
     }
 
     sysdash_apn_cfg_t apn;
@@ -723,6 +814,36 @@ esp_err_t settings_delete_device(const char *addr)
     return err;
 }
 
+void settings_bt_names_get(char out[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN])
+{
+    if (!out) {
+        return;
+    }
+    lock();
+    memcpy(out, s_bt_names, sizeof(s_bt_names));
+    unlock();
+}
+
+esp_err_t settings_bt_names_set(char names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN])
+{
+    if (!names) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lock();
+    for (int i = 0; i < BT_CMD_CUSTOM_COUNT; i++) {
+        char tmp[BT_CMD_NAME_LEN];
+        snprintf(tmp, sizeof(tmp), "%s", names[i]);
+        bt_name_trim(tmp);
+        if (!tmp[0]) {
+            snprintf(tmp, sizeof(tmp), "%s", s_bt_name_defaults[i]);
+        }
+        snprintf(s_bt_names[i], sizeof(s_bt_names[i]), "%s", tmp);
+    }
+    save_bt_names();
+    unlock();
+    return ESP_OK;
+}
+
 esp_err_t settings_factory_reset(void)
 {
     lock();
@@ -730,6 +851,7 @@ esp_err_t settings_factory_reset(void)
     settings_factory_ntp(&s_ntp);
     settings_factory_apn(&s_apn);
     memset(s_devs, 0, sizeof(s_devs));
+    bt_names_defaults();
     s_gprs_auto = 0;
     s_time_source = 0;
     s_wire_loop_r = CFG_WIRE_LOOP_R_DEFAULT;
@@ -737,6 +859,7 @@ esp_err_t settings_factory_reset(void)
     save_ntp();
     save_apn();
     save_devices();
+    save_bt_names();
     /* Уведомления (Telegram/почта/MQTT) тоже возвращаются к заводским. */
     notify_factory_reset();
     /* Сбрасываем и более новые скалярные/строковые настройки. */

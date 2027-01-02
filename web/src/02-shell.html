@@ -46,7 +46,7 @@
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.98</span>
+        <span class="pill ok">версия 3.4.99</span>
       <a class="nav-qr" href="https://pay.cloudtips.ru/p/3019bab5" target="_blank" rel="noopener" title="Поддержать проект — открыть CloudTips"><img src="/assets/donate-qr.png" width="150" height="150" alt="QR-код для поддержки проекта"></a>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
@@ -479,6 +479,26 @@
             <span class="lt-name">СТОП</span>
             <span class="lt-sub" data-sub>ожидание</span>
           </div>
+          <div class="light-panel" data-action="3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/></svg>
+            <span class="lt-name">кнопка 1</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+          <div class="light-panel" data-action="4">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/></svg>
+            <span class="lt-name">кнопка 2</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+          <div class="light-panel" data-action="5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/></svg>
+            <span class="lt-name">кнопка 3</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+          <div class="light-panel" data-action="6">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/></svg>
+            <span class="lt-name">кнопка 4</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
         </div>
       </div>
 
@@ -896,12 +916,36 @@
           <div class="field" style="margin:0"><span class="help" id="learnHintClose">&nbsp;</span></div>
           <button class="btn" id="learnClose" type="button">Записать</button>
         </div>
-        <div class="learn-row">
-          <div class="field" style="margin:0"><label for="mStop">Код «Стоп»</label><input type="text" id="mStop" maxlength="190" readonly></div>
-          <div class="field" style="margin:0"><span class="help" id="learnHintStop">&nbsp;</span></div>
-          <button class="btn" id="learnStop" type="button">Записать</button>
-        </div>
-        <div class="note" id="learnNote">Нажмите «Записать» рядом с полем и один раз нажмите нужную кнопку на пульте. Плата возьмёт первый пакет нажатия — именно он отличает кнопки друг от друга.</div>
+          <div class="learn-row">
+            <div class="field" style="margin:0"><label for="mStop">Код «Стоп»</label><input type="text" id="mStop" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintStop">&nbsp;</span></div>
+            <button class="btn" id="learnStop" type="button">Записать</button>
+          </div>
+          <div class="learn-row learn-custom">
+            <div class="field" style="margin:0"><label for="mC1Name">Имя кнопки 1</label><input type="text" id="mC1Name" maxlength="31" value="кнопка 1"></div>
+            <div class="field" style="margin:0"><label for="mC1" id="mC1Label">Код «кнопка 1»</label><input type="text" id="mC1" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintC1">&nbsp;</span></div>
+            <button class="btn" id="learnC1" type="button">Записать</button>
+          </div>
+          <div class="learn-row learn-custom">
+            <div class="field" style="margin:0"><label for="mC2Name">Имя кнопки 2</label><input type="text" id="mC2Name" maxlength="31" value="кнопка 2"></div>
+            <div class="field" style="margin:0"><label for="mC2" id="mC2Label">Код «кнопка 2»</label><input type="text" id="mC2" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintC2">&nbsp;</span></div>
+            <button class="btn" id="learnC2" type="button">Записать</button>
+          </div>
+          <div class="learn-row learn-custom">
+            <div class="field" style="margin:0"><label for="mC3Name">Имя кнопки 3</label><input type="text" id="mC3Name" maxlength="31" value="кнопка 3"></div>
+            <div class="field" style="margin:0"><label for="mC3" id="mC3Label">Код «кнопка 3»</label><input type="text" id="mC3" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintC3">&nbsp;</span></div>
+            <button class="btn" id="learnC3" type="button">Записать</button>
+          </div>
+          <div class="learn-row learn-custom">
+            <div class="field" style="margin:0"><label for="mC4Name">Имя кнопки 4</label><input type="text" id="mC4Name" maxlength="31" value="кнопка 4"></div>
+            <div class="field" style="margin:0"><label for="mC4" id="mC4Label">Код «кнопка 4»</label><input type="text" id="mC4" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintC4">&nbsp;</span></div>
+            <button class="btn" id="learnC4" type="button">Записать</button>
+          </div>
+          <div class="note" id="learnNote">Нажмите «Записать» рядом с полем и один раз нажмите нужную кнопку на пульте. Плата возьмёт первый пакет нажатия — именно он отличает кнопки друг от друга. Первые три команды обязательны; четыре дополнительных можно оставить пустыми. Имена дополнительных кнопок общие для всех пультов.</div>
       </div>
     </div>
     <footer>

@@ -536,8 +536,9 @@ function pollDevices() {
   if (document.hidden || S.devicesBusy || S.otaBusy || S.view !== 'bluetooth') return;
   S.devicesBusy = true;
   fetchJSON('/api/bt/devices').then(function (r) {
-    S.btStatus = r;
-    S.devices = (r.devices || []).filter(function (d) { return d.saved; });
+  S.btStatus = r;
+  if (typeof setBtActionNames === 'function') setBtActionNames(r.actionNames);
+  S.devices = (r.devices || []).filter(function (d) { return d.saved; });
     S.pairable = (r.devices || []).filter(function (d) { return !d.saved; });
     renderBluetooth(r);
   }).catch(function () {}).then(function () { S.devicesBusy = false; });

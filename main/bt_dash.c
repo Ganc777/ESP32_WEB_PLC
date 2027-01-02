@@ -1301,7 +1301,12 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
         }
     }
 
-    const char *names[CFG_ACT_COUNT] = {"ОТКРЫТЬ", "ЗАКРЫТЬ", "СТОП"};
+    char custom_names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
+    settings_bt_names_get(custom_names);
+    const char *names[CFG_ACT_COUNT] = {
+        "ОТКРЫТЬ", "ЗАКРЫТЬ", "СТОП",
+        custom_names[0], custom_names[1], custom_names[2], custom_names[3]
+    };
     char msg[192];
     if (action >= 0) {
         /* Полезная нагрузка двоичная; выводим её как hex (печатная форма — мусор). */

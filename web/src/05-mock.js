@@ -54,6 +54,7 @@
 
   /* ---------- события ---------- */
   var events = [];
+  var BT_DEMO_NAMES = ['ОТКРЫТЬ', 'ЗАКРЫТЬ', 'СТОП', 'кнопка 1', 'кнопка 2', 'кнопка 3', 'кнопка 4'];
   var eventId = 1;
   function pushEvent(kind, message, device) {
     var e = { id: eventId++, kind: kind, device: device || '', message: message || '',
@@ -568,10 +569,13 @@
     return {
       name: 'TCALL-DEMO', addr: '24:0A:C4:00:00:01', bonded: 0,
       enabled: true, scanning: false, scanAge: null, heard: 0,
+      actionNames: BT_DEMO_NAMES.slice(),
       devices: [
         { addr: 'AA:BB:CC:00:00:01', name: 'Пульт-демо 1', saved: true,
-          connected: false, lastSeen: uptimeSec() - 30, rssi: -62,
-          commands: 12, battery: null }
+          connected: false, bonded: true, confirmed: true, encrypted: true,
+          lastSeen: uptimeSec() - 30, rssi: -62, advRssi: -62, battery: -1, hasBattery: 0,
+          cmds: ['01 02', '03 04', '05 06', '', '', '', ''],
+          events: 0, lastEvent: 0 }
       ]
     };
   }
@@ -713,6 +717,7 @@
         blocks: snap,
         wires: ENG.wires,
         running: ENG.running,
+        btNames: BT_DEMO_NAMES.slice(),
         eval_us: 180
       });
     }
@@ -853,7 +858,19 @@
     if (path === '/api/bt/pair') return resp({ ok: true });
     if (path === '/api/bt/connect') return resp({ ok: true });
     if (path === '/api/bt/delete') return resp({ ok: true });
-    if (path === '/api/bt/save') return resp({ ok: true });
+    if (path === '/api/bt/save') {
+      if (method === 'POST' && opts && opts.body) {
+        try {
+          var bp = new URLSearchParams(String(opts.body));
+          for (var bi = 1; bi <= 4; bi++) {
+            var bn = bp.get('n' + bi);
+            if (bn && bn.trim()) BT_DEMO_NAMES[2 + bi] = bn.trim();
+          }
+          pushEvent('action', 'пользовательские имена кнопок сохранены (демо)');
+        } catch (e) {}
+      }
+      return resp({ ok: true });
+    }
     if (path === '/api/bt/enable') return resp({ ok: true });
 
     /* МОДЕМ */

@@ -424,20 +424,20 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .toolbar .sep { flex: 1; }
 
 /* ---------- светофор ---------- */
-.light { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.light { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 /* Горизонтальная компактная плитка: значок, имя и состояние в одной строке, примерно вдвое ниже
  * старой панели с вертикальной компоновкой. */
 .light-panel {
   position: relative; overflow: hidden;
-  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
-  min-height: 42px; padding: 5px 10px;
+  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px 6px;
+  flex-wrap: wrap; min-width: 0; min-height: 42px; padding: 4px 6px;
   border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--surface); color: var(--text-3);
   transition: background .18s, border-color .18s, color .18s, box-shadow .18s;
 }
-.light-panel svg { width: 16px; height: 16px; opacity: .5; transition: opacity .18s; flex: 0 0 auto; }
-.light-panel .lt-name { font-weight: 700; letter-spacing: 1.1px; font-size: 12.5px; }
-.light-panel .lt-sub { font-size: 11px; color: var(--text-3); min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.light-panel svg { width: 14px; height: 14px; opacity: .5; transition: opacity .18s; flex: 0 0 auto; }
+.light-panel .lt-name { font-weight: 700; letter-spacing: .4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.light-panel .lt-sub { font-size: 9.5px; color: var(--text-3); min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-basis: 100%; text-align: center; }
 .light-panel::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--line); transition: background .18s; }
 .light-panel.flash { color: #fff; }
 .light-panel.flash svg { opacity: 1; }
@@ -445,6 +445,7 @@ main { flex: 1; min-width: 0; padding: var(--card-gap) 0 var(--card-gap) var(--c
 .light-panel.flash.open { background: var(--ok); border-color: var(--ok); box-shadow: 0 8px 24px rgba(18, 145, 90, .35); }
 .light-panel.flash.close { background: var(--danger); border-color: var(--danger); box-shadow: 0 8px 24px rgba(214, 69, 69, .35); }
 .light-panel.flash.stop { background: var(--warn); border-color: var(--warn); box-shadow: 0 8px 24px rgba(217, 134, 0, .35); }
+.light-panel.flash.custom { background: var(--accent); border-color: var(--accent); box-shadow: 0 8px 24px rgba(37, 99, 235, .35); }
 .light-panel.flash .lt-sub { color: rgba(255, 255, 255, .85); }
 
 /* ---------- таблица ---------- */
@@ -634,6 +635,7 @@ input.invalid { color: var(--danger); border-color: var(--danger); }
 .air-box > summary::before { content: "▸"; color: var(--text-3); }
 .air-box[open] > summary::before { content: "▾"; }
 .learn-row { display: grid; grid-template-columns: 132px 1fr auto; gap: 10px; align-items: end; }
+.learn-row.learn-custom { grid-template-columns: 112px 132px 1fr auto; gap: 8px; }
 .status-line { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
 .status-line .spinner { width: 14px; height: 14px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 .alert { border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12.5px; }
@@ -1038,7 +1040,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
   .brand .sub { display: none; }   /* длинный подзаголовок перекрывает плашки на телефоне */
   .brand > div:last-child { min-width: 0; overflow: hidden; }
   .brand .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .light { grid-template-columns: 1fr; }
+  .light { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .light-panel { min-height: 46px; }
   .learn-row { grid-template-columns: 1fr; }
   .row2 { grid-template-columns: 1fr; }
@@ -1400,7 +1402,7 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
       <span class="nav-label">Логика</span>
     </button>
     <div class="foot">
-      <span class="pill ok">версия 3.4.98</span>
+        <span class="pill ok">версия 3.4.99</span>
       <a class="nav-qr" href="https://pay.cloudtips.ru/p/3019bab5" target="_blank" rel="noopener" title="Поддержать проект — открыть CloudTips"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAzQAAAM0CAYAAABtcmd3AAAACXBIWXMAAA7EAAAOxAGVKw4bAAAzIUlEQVR4nO3dCbCddX34/+8BIoSEsId9DftOZAugyKJsIiCCyGoBtdiFaWunU9tpcTqdsWOd2qGMiiAIqICCWKksshWKbLKFfd9CgISdsAfO///5/uYyl4Aacp9z7vO55/WauRNIwrnPWe695813W6T7/ysAAAAJLVIAAACSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoAACAtATNCHU6nQLzq9vtNnp7Xn8j4/loF8/HyAza49f0/W1ap+P7AfOv7a/nthM0AABAWoIGAABIS9AAAABpCRoAACAtQQMAAKQlaAAAgLQEDQAAkJagAQAA0hI0AABAWoIGAABIS9AAAABpCRoAACAtQQMAAKQlaAAAgLQEDQAAkJagAQAA0hI0AABAWoIGAABIS9AAAABpCZqW6Xa7hfbodDplkDT9+mv749f09bX969fzMTIev5Fp+vo6A/b12/X+oFU6A/b+oO0EDQAAkJagAQAA0hI0AABAWoIGAABIS9AAAABpCRoAACAtQQMAAKQlaAAAgLQEDQAAkJagAQAA0hI0AABAWoIGAABIS9AAAABpCRoAACAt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3367vPnmm2XmzJnlnXfeec9/O27cuLLEEkuUCRMmlOWWW65Mnjy5jB8/vqy22mpl3XXXLeuss05ZccUV67/HnwPA/BI0ALxPhMoDDzxQQ+WJJ56oAfP888+XWbNmlRdffLG8+uqr73688sor9SMiJqLmg0Yy4vfj77711lvljTfeqLe1yCKLlEcffbTceeedZamlliqLL754WXLJJWvYrLTSSmX11Vcva665ZllllVXqnwHABxE0AJSXXnqpRsnLL79cnnvuufK73/2u3HDDDeX+++8vd911V/3zkYjYef311+tHfI4/JkJms802K1tuuWVZf/31y1prrVUjZ9KkSTVuFl100QIAQdAADLgYcbn00kvLNddcU0Nm+vTpNW5i/UeEyLzTx/rhscceKzNmzCgXX3xxHd1ZddVVy9Zbb1122223stVWW5UpU6bU0RwAEDQAAyiC4dZbby233XZbHYGJdTGx9iXWybz22mujfXnvhtTcuXPrvz/yyCN1lOiee+6p09MicHbccccaOOutt14BYHAJGoABEWtYYgH/vffeW2666aY6pezmm2+ua2QyiKlw8THk7rvvrmtwImzWXnvtssYaa5SJEycWAAaLoAEYAHPmzKnxctZZZ9VpXDEik12MMMXHD37wg7LXXnuVww8/vEybNq2uswFgcAgagDEmdhkbOv8kpm1FwPz3f/93ue6668rjjz9eXnjhhTKWxI5pF154YbnxxhvLxhtvXHbZZZfymc98pu6SNmT4YwLA2CJoAMaYeOMei/pjO+QYwYg3+1ddddV7pmuNNUPT0e67774abTECtf3225epU6fW6WhiBmDsEjQAY0iMRMSoTOxYdvrpp5cLLrig7mI2SGKntviIUakjjzyyHHHEEXV9DQBjk6ABGENip7JvfetbdRvmWDAfa2cG1cMPP1z+67/+q4bNscceW4466qh3/8wUNICxQ9CMkB+II+PxG5kPOpGd+dfP118vnqvhb8pjp7IYlbj88svLueeem2bnsl4ZOkNn1qxZ9ePkk0+uI1U77LBD2XTTTcv48eP7ch39/Bpt+vXc9LUP2verpu9v089v218v3h/wYQgagKSGfuDPnj27Ti37yU9+UtfK8P43V9dee23d5vmggw4qhx12WA2bhRZaqACQn6ABSCwWwJ900kk1ZsbCVsy9FLu7/fCHPyzPPPNMPaRz7733LgDkJ2gAkorpZeedd1656KKLxMx8mjt3brniiivq2qL777+/fO5znyurrrpqASAvQQOQzNCWzN///vfrVLNXX321/n5MQetaV/VHxbk1l1xySd3iOR6zz372szVqzNkHyEnQACQSIwyxJfPxxx9fpk+f/m7MBDHz4TzyyCPlm9/8ZnnggQfK17/+9bLiiiuKGoCEBA1AErFr1xlnnFFOO+20emDma6+9VhiZp556qpx//vl11Ouv//qvyyabbFIAyEXQACQQIzFXXnllOfPMM+1k1rAZM2aUs88+u6yyyipl4YUXLhtuuGEBIA9BA5DAXXfdVf71X/+13HTTTYXmRTB+97vfrVP6/vEf/7FMmDChAJCDoAFooeGHZsZuZnHifayZeeONNwq98eyzz9Zd4+Jx//u///uyxBJLvOd5AKCdBA1ACw29iY7pUL/61a/q1szWzPRe7Hx27rnnli233LLsscceNWoAaDdBA9BScQBkrJn5zW9+I2b6KHY9O/nkk8siiyxS9t9//wJAuwkagBaKkZlf/vKX9Y31gw8+WOif2E0uInLixIl1hGannXYq48aNKwC0k6ABaKFbbrmljs4MxYxDM/srHuvYTW7ppZcum222WZk8eXIBoJ0EDUDL3H///eXiiy8u11133bu/J2b6L6b8xfOw9957l1133bVMmjSpANA+ggagRd5+++3yjW98o043Y/TNmjWr/PM//3NdT7PPPvsUANpH0AC0xEsvvVQPz7zxxhvLnDlzCqPvzTffLLfffnv59a9/XdZaa62yySabFADaRdAAtMSdd95ZTj311DJz5sxCu1xxxRVlpZVWKmuvvXZZfPHFCwDtIWgAWuCtt94qv/vd78r5559faJ977723XHLJJeXzn/98WW+99Ry2CdAiggagBS699NJy+eWXF9orNms45ZRTyle+8pUyZcqUAkA7CJqWaftORm3/v5LdAdsJquP/Eo9IW14vMToT//f/mmuuKbTXs88+W84777yy7bbbznfQ/KGv0W7X9/s2afr56AzYz8um7++gXR8jI2gARlHsavboo4+W66+/vsyePbvQXvFcxblA1157bT2bZt111y0AjD5BAzCKnnzyyXqA5owZMwo5xPTANdZYQ9AAtISgARhFMTrzi1/8ojz11FOFHO64445y9dVX1w0CJk+eXAAYXYIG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Vkzt+tGPfvSBa1X22GOPun4nrqnXo0SxxiVGiCKs7rzzznd/v4m59b9vDQ0AvSdoAPok3uy+9dZbo3oNsUYltkNed911e75OJd7gn3rqqXU0ZN5pZiGmu8XOarGbWa9jJqaZnXvuuXUzgticoReGDgsFoL8EDUCfjGbQLLHEEmXPPfesEbHddtv15HMMX6cSU7timtkZZ5xRYyZGaobEzmo777xzXTMTU95id7NeeuKJJ2rMxEjRfffdV3+viWlmw8VtxfPbhimFAING0AD0yWuvvTYqnzfOcvnYxz5Wjj/++LL++uv37PMMxUxE29lnn/3umpl57brrruW4446r19SPUaLYjCBiZviZN73awtWUM4D+EzQAY1yMhPzpn/5pPcF+oYUW6snnGBqdiUXxJ554Yo2ID4qZODAzppn1I2ZmzJhRw6qX08wAGH2CBmCMmjBhQvnc5z5Xp5lNnTq1J59jKGTiY+bMmXWa2U9/+tP3LLoPMc3sU5/6VI2Z2M2s11szP/roo+XnP/953YxAzACMbYIGYAyKmImtmb/2ta+VTTbZpGefZyggYve22A75Bz/4wXumdoVY8B9rZv7yL/+yxkxMgevltcShmT/72c/esxlB02tmAGgPQQMwBsVBlREzsZtZr8XaoP/8z/+s08w+aDezww47rE5768duZjFKFFszn3TSSeWBBx549/fFDMDYJWgA+mS55ZarIxm93BwgdgyLbZkjIjbeeOOefI7hU7uGdhCLmLnrrrve8/fi0Mx99923TjOLndV6ETPDr+Xhhx+u1xJbRT/44INlNPRq9AmA30/QAPTJUkstVebOnduzoFlyySXrNLPYAGCLLbYovTIUEM8//3xdM3PyySe/b2Rm/PjxdTezuJaImV5tzTx8m+hYMxOjM3ffffe7f9bvkZlFF120ANBfggagT+Isll6+wd57773LP/3TP5W111679Nqbb75Zvvvd79YNAO644473/fkBBxxQvvSlL9XdzHp92ORTTz1VF/+fcsop79kAoJ8xE/cxRqQEDUD/CRqAPll++eXr6MyLL77Y6O3GNKcYCTnkkEPqmplebc085Mknn6wjIREz804zi5GZgw46qG7PHCMzvYiZ4dPMHnrooToyE6NEozXNLMT1xJTCOMAUgP4SNAB9stJKK5Vnn3220duMgIidwyJmIiB6LaZ2xW5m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6RrJ8xEHYs6ePbtcddVV9fBL2iemBx544IFljTXWaOT2xvLrmeZ1B2yXQj9/+TAEDUALLLroomWLLbYoe+yxR7noootETcvEAZr77bdfWX311b2RAWgZQQPQEhtssEHdIOCee+4pd955Z6E9Yie6gw8+uB5UCkC7CBqAlog1Gvvss0+5+OKLy6xZs+oUNEbXIossUlZZZZW6TfNGG21UAGgfQQPQIgsttFD5m7/5m/pG+oQTTiiMrlg38+///u81aABoJ0ED0DJTpkypb6BvvPHGct111xVGx7LLLlvPm9lpp53KUkstVQBoJ0ED0EJbbrllOfTQQ8tTTz1VHnnkkUJ/LbzwwuUTn/hE+fznPy9mAFpO0AC00GqrrVYOOuigejbNOeecUw/dpD8iZmJHs6OPPrp88pOfLAC0m6ABaKnJkyeXY445psyZM6eccsop5bXXXiv0Xkz5O+KII+oIDQDtJ2gAWigOgYvzTuLN9f77719mzJhRLr300ho39M56661XDjjggBoz48ePf/d5AKC9BA1ACw1/E73LLruUSZMm1a2cb7rppvLGG28UmhebAHz2s58t//AP/1AmTJhQf0/MALSfoAFIIM5AiTfa3/72t8vll19eaFYcmHnssceWQw455N2YASAHQQOQQLzh3mOPPcrTTz9d5s6dW7d0tqamGauuumpd/B87mm244YYFgFwEDUAScejm4YcfXk+uP/7448v06dPLK6+8UlhwcXBm7Gj29a9/vf4zAPkIGoBEFllkkbLDDjuU73znO3X62QUXXFBeffXV+mex3iMWsTN/1lxzzXLcccfVTQAiZqyXAchJ0AAkE2s8ttlmm/KVr3ylrLDCCuWyyy4rd999t5iZTxMnTiwf/ehH68jMgQceWEe8AMhL0AAkFbufxWYBcQjnySefXO67777CHzZu3Lg6wnXkkUeWL3zhCwWA/AQNQGIxVeqoo46q2zr/+Mc/LldffXXhgy211FJ14X/sZDZt2rQCwNggaACSGjr0Mc5P+fSnP13jZosttqhh89xzzxX+n3iMPv7xj5fPfOYzZccddyybbbZZHakBYGwQNABJDV/EHutA4iPWhsyZM6dcddVVdYvn+OdBFdGy/PLLlw022KAcffTRdYrZ0GM2FIMA5CdoRqjpRbhN/4Bt+/W1/Q1Fd8Ce37Zr++PXhucjouakk06qGwWcdtpp5ayzziqDavPNNy+HHXZY3cUszpoZrl/fe/7Q52n795emdQbs51vTOgP287Lb8p9v3a5NWNpE0ACMIfGmJ7Z2jqlVsWZk++23r6M11157bXniiSfKIIjDMffee++y00471Sl488YMAGOLoAEYY+L/HMbWzttuu23ZeuutyyabbFLPXLnmmmvKjBkzyuzZs8vrr79expLx48eX5ZZbrsbMJz7xibr4f+211373z00xAxi7BA3AGDP8jftCCy1Udt555zpi8+STT5Zzzjmn/PznPy/XX399GSsWX3zxsuWWW9Y1MrvvvntZZ5113vd3xAzA2CVoAAZALJBfffXVy6GHHlrPYbnrrrvKRRddVK688sryzDPPlGxiWl3sVhabIMQoVEwtW2ONNeqObwAMFkEDMEBWWmml+hEhEGtLYjTjlltuKS+++GLdFS1Gcdo6HW3ppZeuu5ZFmK233npl0003rSMzcbjoEkssUQAYTIIGYAB95CMfqdOzdttttzJz5sxy55131kM5YwOB6dOnl1dffbVOV3v77bfLO++80/cdfeJzD33E5474mjp1al0XtOuuu9Z/BoAgaAAG2MILL1y3el5mmWXqaMfhhx9eHnvssfLAAw/UyInRmzvuuKO8/PLLfb2umD62/vrr10X+cSjmlClT6ihMbHYwadKkAgBDBA3AgItRkAiF+FhhhRXqQZSxJiVGQx5++OG63fNTTz1Vd0d75ZVXaty88MIL5fnnn6/T09588836+/HrW2+9VX+dV6zhiduP0ZYYHZo4cWJdzB+/F7/GR+xSFh8xtSymxa288so1tmJKWayZAYAP4icEAO8zefLk+hFrbYbEqE2ss3n88cfL/fffX//9ueeeq4ETa29eeumlGjYRNfNOUVt00UXrgv2YwrbkkkvWWIl4GvqIzxUHYcaoTMQPAMwvQQPAfIkNBD5oS2QAGE2CBgAASEvQALRU04dBNr1TWdsPqxy0+wswqAQNAACQlqABAADSEjQAAEBaggYAAEhL0AAAAGkJGgAAIC1BAwAApCVoxrhBOzeh7edOdLvOAWnT7bX9+e16Pbfq9prW8f2FUdT1/aVVmr6/g0bQAAAAaQkaAAAgLUEDAACkJWgAAIC0BA0AAJCWoAEAANISNAAAQFqCBgAASEvQAAAAaQkaAAAgLUEDAACkJWgAAIC0BA0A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" width="150" height="150" alt="QR-код для поддержки проекта"></a>
       <a class="nav-copy" href="https://github.com/Ganc777/ESP32_WEB_PLC" target="_blank" rel="noopener" title="Проект ESP32_WEB_PLC на GitHub (Ganc777)">2026 © Ganc777</a>
     </div>
@@ -1833,6 +1835,26 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
             <span class="lt-name">СТОП</span>
             <span class="lt-sub" data-sub>ожидание</span>
           </div>
+          <div class="light-panel" data-action="3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/></svg>
+            <span class="lt-name">кнопка 1</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+          <div class="light-panel" data-action="4">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/></svg>
+            <span class="lt-name">кнопка 2</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+          <div class="light-panel" data-action="5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/></svg>
+            <span class="lt-name">кнопка 3</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
+          <div class="light-panel" data-action="6">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/></svg>
+            <span class="lt-name">кнопка 4</span>
+            <span class="lt-sub" data-sub>ожидание</span>
+          </div>
         </div>
       </div>
 
@@ -2250,12 +2272,36 @@ body.lg-fs #view-logic.active { height: calc(100vh - 16px); }   /* поля main
           <div class="field" style="margin:0"><span class="help" id="learnHintClose">&nbsp;</span></div>
           <button class="btn" id="learnClose" type="button">Записать</button>
         </div>
-        <div class="learn-row">
-          <div class="field" style="margin:0"><label for="mStop">Код «Стоп»</label><input type="text" id="mStop" maxlength="190" readonly></div>
-          <div class="field" style="margin:0"><span class="help" id="learnHintStop">&nbsp;</span></div>
-          <button class="btn" id="learnStop" type="button">Записать</button>
-        </div>
-        <div class="note" id="learnNote">Нажмите «Записать» рядом с полем и один раз нажмите нужную кнопку на пульте. Плата возьмёт первый пакет нажатия — именно он отличает кнопки друг от друга.</div>
+          <div class="learn-row">
+            <div class="field" style="margin:0"><label for="mStop">Код «Стоп»</label><input type="text" id="mStop" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintStop">&nbsp;</span></div>
+            <button class="btn" id="learnStop" type="button">Записать</button>
+          </div>
+          <div class="learn-row learn-custom">
+            <div class="field" style="margin:0"><label for="mC1Name">Имя кнопки 1</label><input type="text" id="mC1Name" maxlength="31" value="кнопка 1"></div>
+            <div class="field" style="margin:0"><label for="mC1" id="mC1Label">Код «кнопка 1»</label><input type="text" id="mC1" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintC1">&nbsp;</span></div>
+            <button class="btn" id="learnC1" type="button">Записать</button>
+          </div>
+          <div class="learn-row learn-custom">
+            <div class="field" style="margin:0"><label for="mC2Name">Имя кнопки 2</label><input type="text" id="mC2Name" maxlength="31" value="кнопка 2"></div>
+            <div class="field" style="margin:0"><label for="mC2" id="mC2Label">Код «кнопка 2»</label><input type="text" id="mC2" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintC2">&nbsp;</span></div>
+            <button class="btn" id="learnC2" type="button">Записать</button>
+          </div>
+          <div class="learn-row learn-custom">
+            <div class="field" style="margin:0"><label for="mC3Name">Имя кнопки 3</label><input type="text" id="mC3Name" maxlength="31" value="кнопка 3"></div>
+            <div class="field" style="margin:0"><label for="mC3" id="mC3Label">Код «кнопка 3»</label><input type="text" id="mC3" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintC3">&nbsp;</span></div>
+            <button class="btn" id="learnC3" type="button">Записать</button>
+          </div>
+          <div class="learn-row learn-custom">
+            <div class="field" style="margin:0"><label for="mC4Name">Имя кнопки 4</label><input type="text" id="mC4Name" maxlength="31" value="кнопка 4"></div>
+            <div class="field" style="margin:0"><label for="mC4" id="mC4Label">Код «кнопка 4»</label><input type="text" id="mC4" maxlength="190" readonly></div>
+            <div class="field" style="margin:0"><span class="help" id="learnHintC4">&nbsp;</span></div>
+            <button class="btn" id="learnC4" type="button">Записать</button>
+          </div>
+          <div class="note" id="learnNote">Нажмите «Записать» рядом с полем и один раз нажмите нужную кнопку на пульте. Плата возьмёт первый пакет нажатия — именно он отличает кнопки друг от друга. Первые три команды обязательны; четыре дополнительных можно оставить пустыми. Имена дополнительных кнопок общие для всех пультов.</div>
       </div>
     </div>
     <footer>
@@ -2356,6 +2402,7 @@ window.ESP32_DEMO_LOGIC = {"running":true,"blocks":[{"type":14,"x":55,"y":55,"a"
 
   /* ---------- события ---------- */
   var events = [];
+  var BT_DEMO_NAMES = ['ОТКРЫТЬ', 'ЗАКРЫТЬ', 'СТОП', 'кнопка 1', 'кнопка 2', 'кнопка 3', 'кнопка 4'];
   var eventId = 1;
   function pushEvent(kind, message, device) {
     var e = { id: eventId++, kind: kind, device: device || '', message: message || '',
@@ -2870,10 +2917,13 @@ window.ESP32_DEMO_LOGIC = {"running":true,"blocks":[{"type":14,"x":55,"y":55,"a"
     return {
       name: 'TCALL-DEMO', addr: '24:0A:C4:00:00:01', bonded: 0,
       enabled: true, scanning: false, scanAge: null, heard: 0,
+      actionNames: BT_DEMO_NAMES.slice(),
       devices: [
         { addr: 'AA:BB:CC:00:00:01', name: 'Пульт-демо 1', saved: true,
-          connected: false, lastSeen: uptimeSec() - 30, rssi: -62,
-          commands: 12, battery: null }
+          connected: false, bonded: true, confirmed: true, encrypted: true,
+          lastSeen: uptimeSec() - 30, rssi: -62, advRssi: -62, battery: -1, hasBattery: 0,
+          cmds: ['01 02', '03 04', '05 06', '', '', '', ''],
+          events: 0, lastEvent: 0 }
       ]
     };
   }
@@ -3015,6 +3065,7 @@ window.ESP32_DEMO_LOGIC = {"running":true,"blocks":[{"type":14,"x":55,"y":55,"a"
         blocks: snap,
         wires: ENG.wires,
         running: ENG.running,
+        btNames: BT_DEMO_NAMES.slice(),
         eval_us: 180
       });
     }
@@ -3155,7 +3206,19 @@ window.ESP32_DEMO_LOGIC = {"running":true,"blocks":[{"type":14,"x":55,"y":55,"a"
     if (path === '/api/bt/pair') return resp({ ok: true });
     if (path === '/api/bt/connect') return resp({ ok: true });
     if (path === '/api/bt/delete') return resp({ ok: true });
-    if (path === '/api/bt/save') return resp({ ok: true });
+    if (path === '/api/bt/save') {
+      if (method === 'POST' && opts && opts.body) {
+        try {
+          var bp = new URLSearchParams(String(opts.body));
+          for (var bi = 1; bi <= 4; bi++) {
+            var bn = bp.get('n' + bi);
+            if (bn && bn.trim()) BT_DEMO_NAMES[2 + bi] = bn.trim();
+          }
+          pushEvent('action', 'пользовательские имена кнопок сохранены (демо)');
+        } catch (e) {}
+      }
+      return resp({ ok: true });
+    }
     if (path === '/api/bt/enable') return resp({ ok: true });
 
     /* МОДЕМ */
@@ -3724,8 +3787,9 @@ function pollDevices() {
   if (document.hidden || S.devicesBusy || S.otaBusy || S.view !== 'bluetooth') return;
   S.devicesBusy = true;
   fetchJSON('/api/bt/devices').then(function (r) {
-    S.btStatus = r;
-    S.devices = (r.devices || []).filter(function (d) { return d.saved; });
+  S.btStatus = r;
+  if (typeof setBtActionNames === 'function') setBtActionNames(r.actionNames);
+  S.devices = (r.devices || []).filter(function (d) { return d.saved; });
     S.pairable = (r.devices || []).filter(function (d) { return !d.saved; });
     renderBluetooth(r);
   }).catch(function () {}).then(function () { S.devicesBusy = false; });
@@ -4192,10 +4256,61 @@ window.addEventListener('resize', function () {
 'use strict';
 
 var FLASH_MS = 200;
-var FIELD_NAME = { mOpen: 'Открыть', mClose: 'Закрыть', mStop: 'Стоп' };
+var FIELD_NAME = { mOpen: 'Открыть', mClose: 'Закрыть', mStop: 'Стоп',
+                   mC1: 'кнопка 1', mC2: 'кнопка 2', mC3: 'кнопка 3', mC4: 'кнопка 4' };
+var BT_CUSTOM_DEFAULTS = ['кнопка 1', 'кнопка 2', 'кнопка 3', 'кнопка 4'];
+var BT_ACTION_DEFAULTS = ['ОТКРЫТЬ', 'ЗАКРЫТЬ', 'СТОП'].concat(BT_CUSTOM_DEFAULTS);
+var CUSTOM_BUTTON_FIELDS = ['mC1', 'mC2', 'mC3', 'mC4'];
+var ALL_BUTTON_FIELDS = ['mOpen', 'mClose', 'mStop'].concat(CUSTOM_BUTTON_FIELDS);
 var flashTimer = null;
 var pairPoll = null;
 var capPoll = null;
+
+function btSavedActionNames() {
+  var n = S.btActionNames;
+  if (Array.isArray(n) && n.length >= 7) return n.slice(0, 7);
+  return BT_ACTION_DEFAULTS.slice();
+}
+
+function btCustomNameInputs(names) {
+  if (!names) return;
+  for (var i = 0; i < CUSTOM_BUTTON_FIELDS.length; i++) {
+    var inp = $(CUSTOM_BUTTON_FIELDS[i] + 'Name');
+    if (inp) inp.value = names[3 + i] || BT_CUSTOM_DEFAULTS[i];
+  }
+}
+
+function btCurrentActionNames() {
+  var n = btSavedActionNames();
+  if ($('modal') && $('modal').classList.contains('open') &&
+      $('stepLearn') && !$('stepLearn').classList.contains('hidden')) {
+    for (var i = 0; i < CUSTOM_BUTTON_FIELDS.length; i++) {
+      var inp = $(CUSTOM_BUTTON_FIELDS[i] + 'Name');
+      if (inp) n[3 + i] = inp.value.trim() || BT_CUSTOM_DEFAULTS[i];
+    }
+  }
+  return n;
+}
+
+function renderBtActionNames() {
+  var names = btCurrentActionNames();
+  var panels = document.querySelectorAll('.light-panel');
+  for (var i = 0; i < panels.length; i++) {
+    var act = Number(panels[i].dataset.action);
+    var nm = panels[i].querySelector('.lt-name');
+    if (nm) nm.textContent = names[act] || BT_ACTION_DEFAULTS[act] || ('кнопка ' + act);
+  }
+  for (var c = 0; c < CUSTOM_BUTTON_FIELDS.length; c++) {
+    var lab = $(CUSTOM_BUTTON_FIELDS[c] + 'Label');
+    if (lab) lab.textContent = 'Код «' + names[3 + c] + '»';
+  }
+}
+
+function setBtActionNames(names) {
+  if (!Array.isArray(names) || names.length < 7) return;
+  S.btActionNames = names.slice(0, 7);
+  renderBtActionNames();
+}
 
 /* ---------- светофор (мгновенная вспышка) ---------- */
 function applyLight(light) {
@@ -4211,10 +4326,10 @@ function applyLight(light) {
 }
 
 function flashPanel(action, device) {
-  var kinds = ['open', 'close', 'stop'];
+  var kinds = ['open', 'close', 'stop', 'custom', 'custom', 'custom', 'custom'];
   var all = document.querySelectorAll('.light-panel');
   for (var i = 0; i < all.length; i++) {
-    all[i].classList.remove('flash', 'open', 'close', 'stop');
+    all[i].classList.remove('flash', 'open', 'close', 'stop', 'custom');
     var sub = all[i].querySelector('[data-sub]');
     if (sub) sub.textContent = 'ожидание';
   }
@@ -4229,7 +4344,7 @@ function flashPanel(action, device) {
   }
   clearTimeout(flashTimer);
   flashTimer = setTimeout(function () {
-    panel.classList.remove('flash', 'open', 'close', 'stop');
+    panel.classList.remove('flash', 'open', 'close', 'stop', 'custom');
     if (sub) sub.textContent = 'ожидание';
   }, FLASH_MS);
 }
@@ -4537,7 +4652,7 @@ function renderBluetooth(r) {
         '<td><div class="dev-name"><b>' + esc(name) + '</b><span>' + esc(sub) + '</span></div></td>' +
         '<td>' + stateCell(d) + '</td>' +
         '<td><div class="rssi-cell nowrap">' + rssiCell(d) + '</div></td>' +
-        '<td><span class="pill' + (cmdsCount(d) === 3 ? ' info' : '') + '">' + cmdsCount(d) + '/3</span>' +
+        '<td><span class="pill' + (cmdsCount(d) === 7 ? ' info' : '') + '">' + cmdsCount(d) + '/7</span>' +
           (lastEventText(d) ? '<span class="cell-note">' + esc(lastEventText(d)) + '</span>' : '') + '</td>' +
         '<td><div class="actions">' +
           '<button class="btn-icon edit" data-addr="' + esc(d.addr) + '" title="Настройки устройства">' +
@@ -4583,6 +4698,7 @@ function renderBluetooth(r) {
       });
     });
   }
+  renderBtActionNames();
 }
 
 /* ---------- диалог ---------- */
@@ -4604,6 +4720,8 @@ function openAddDialog() {
   $('mOpen').value = '';
   $('mClose').value = '';
   $('mStop').value = '';
+  CUSTOM_BUTTON_FIELDS.forEach(function (id) { $(id).value = ''; });
+  btCustomNameInputs(btSavedActionNames());
   $('pairError').classList.add('hidden');
   setStep('pick');
   $('modal').classList.add('open');
@@ -4630,7 +4748,13 @@ function openEditDialog(addr) {
   $('mOpen').value = isHexCode((dev.cmds || [])[0]) ? dev.cmds[0] : '';
   $('mClose').value = isHexCode((dev.cmds || [])[1]) ? dev.cmds[1] : '';
   $('mStop').value = isHexCode((dev.cmds || [])[2]) ? dev.cmds[2] : '';
+  for (var ci = 0; ci < CUSTOM_BUTTON_FIELDS.length; ci++) {
+    var code = (dev.cmds || [])[3 + ci] || '';
+    $(CUSTOM_BUTTON_FIELDS[ci]).value = isHexCode(code) ? code : '';
+  }
+  btCustomNameInputs(btSavedActionNames());
   setStep('learn');
+  renderBtActionNames();
   updateSaveState();
   $('modal').classList.add('open');
 }
@@ -4645,6 +4769,7 @@ function closeDialog() {
   var panel = document.querySelector('#modal .modal');
   if (panel) panel.style.transform = '';   /* при следующем открытии окно снова по центру */
   $('modal').classList.remove('open');
+  renderBtActionNames();
 }
 
 /* Периферийное устройство без имени в рекламном пакете (спящая мышь) раньше
@@ -4809,6 +4934,7 @@ function startPair(addr) {
   $('mOpen').value = '';
   $('mClose').value = '';
   $('mStop').value = '';
+  CUSTOM_BUTTON_FIELDS.forEach(function (id) { $(id).value = ''; });
   setStep('pair');
   $('pairLine').classList.remove('hidden');
   $('pairText').textContent = 'Сопряжение…';
@@ -4887,6 +5013,8 @@ function showLearn(addr) {
   $('mOpen').value = '';
   $('mClose').value = '';
   $('mStop').value = '';
+  CUSTOM_BUTTON_FIELDS.forEach(function (id) { $(id).value = ''; });
+  btCustomNameInputs(btSavedActionNames());
   var known = null;
   (S.pairable || []).concat(S.devices || []).forEach(function (d) {
     if (d.addr === addr && d.name && d.name !== addr) known = d.name;
@@ -4897,6 +5025,10 @@ function showLearn(addr) {
   ['Open', 'Close', 'Stop'].forEach(function (k) {
     $('learnHint' + k).textContent = '\u00a0';
   });
+  ['C1', 'C2', 'C3', 'C4'].forEach(function (k) {
+    $('learnHint' + k).textContent = '\u00a0';
+  });
+  renderBtActionNames();
   updateSaveState();
 }
 
@@ -4906,7 +5038,8 @@ function showLearn(addr) {
  * Старое общее окно захвата позволяло двум таймерам заполнить два поля из одного
  * уведомления — симптом «поля загораются случайно». */
 var learn = null;
-var LEARN_BTN = { mOpen: 'learnOpen', mClose: 'learnClose', mStop: 'learnStop' };
+var LEARN_BTN = { mOpen: 'learnOpen', mClose: 'learnClose', mStop: 'learnStop',
+                  mC1: 'learnC1', mC2: 'learnC2', mC3: 'learnC3', mC4: 'learnC4' };
 
 function setLearnButtons(busy, activeId) {
   Object.keys(LEARN_BTN).forEach(function (id) {
@@ -5022,14 +5155,20 @@ function acceptLearnedCode(raw) {
     return;
   }
   var dupOf = null;
-  ['mOpen', 'mClose', 'mStop'].forEach(function (other) {
+  ALL_BUTTON_FIELDS.forEach(function (other) {
     if (other !== field && $(other).value.trim().toUpperCase() === val.toUpperCase()) {
       dupOf = other;
     }
   });
   if (dupOf) {
     $(field).value = '';
-    finishLearn('та же кнопка уже назначена «' + FIELD_NAME[dupOf] + '» — нажмите другую', 'bad');
+    var dupName = FIELD_NAME[dupOf];
+    if (dupOf.indexOf('mC') === 0) {
+      var didx = Number(dupOf.slice(2)) - 1;
+      var dn = $(CUSTOM_BUTTON_FIELDS[didx] + 'Name');
+      dupName = (dn && dn.value.trim()) || BT_CUSTOM_DEFAULTS[didx];
+    }
+    finishLearn('та же кнопка уже назначена «' + dupName + '» — нажмите другую', 'bad');
     updateSaveState();
     return;
   }
@@ -5091,7 +5230,7 @@ function prefixClash() {
 }
 
 function codes() {
-  return ['mOpen', 'mClose', 'mStop'].map(function (id) { return $(id).value.trim().toUpperCase(); });
+  return ALL_BUTTON_FIELDS.map(function (id) { return $(id).value.trim().toUpperCase(); });
 }
 
 function duplicateCode() {
@@ -5119,8 +5258,12 @@ function duplicateCode() {
 function updateSaveState() {
   var v = codes();
   var ready = isHexCode(v[0]) && isHexCode(v[1]) && isHexCode(v[2]);
+  var optionalOk = true;
+  for (var oi = 3; oi < v.length; oi++) {
+    if (v[oi] && !isHexCode(v[oi])) optionalOk = false;
+  }
   var dup = duplicateCode();
-  $('mSave').disabled = !ready || dup;
+  $('mSave').disabled = !ready || !optionalOk || dup;
   if (ready && dup) {
     toast('Разные команды', 'Один и тот же набор назначен двум командам — запишите другую кнопку', 'bad');
   }
@@ -5140,6 +5283,12 @@ function saveDevice() {
   form.set('open', $('mOpen').value.trim());
   form.set('close', $('mClose').value.trim());
   form.set('stop', $('mStop').value.trim());
+  for (var si = 0; si < CUSTOM_BUTTON_FIELDS.length; si++) {
+    form.set('c' + (si + 1), $(CUSTOM_BUTTON_FIELDS[si]).value.trim());
+    var snm = $(CUSTOM_BUTTON_FIELDS[si] + 'Name').value.trim();
+    if (!snm) snm = BT_CUSTOM_DEFAULTS[si];
+    form.set('n' + (si + 1), snm);
+  }
   fetch('/api/bt/save', {
     method: 'POST',
     cache: 'no-store',
@@ -6527,6 +6676,19 @@ var LG_NAMES = ['Дискр. вход', 'Дискр. выход', 'Значен�
   'Арифметика', 'Значение десятичное', 'ПИ дискретный', 'Календарь', 'Задержка таймер', 'Событие', 'График', 'Осциллограф', 'ПИ аналоговый', 'Фильтр инерц.', 'Анализатор 4 канала', 'Текст в TG', 'Текст в EML', 'Коммутатор', 'Коммутатор дискр.', 'Пульт TG', 'Пульт EML', 'Индикатор', 'Термометр DS1820', 'Текст комментарий'];
 var LG_IN = [1, 1, 0, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 0, 0, 3, 1, 1, 0, 1, 1, 8, 0, 1, 2, 0, 2, 0, 1, 0, 1, 2, 2, 1, 4, 3, 3, 2, 3, 0, 0, 2, 0, 0];
 var LG_OUT = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 3, 2, 4, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 0, 3, 1, 0, 3, 3, 1, 1, 2, 2, 0, 4, 0];
+/* Имена действий BLE-пульта: 0–2 системные, 3–6 общие пользовательские.
+ * Приходят с платы в /api/logic (btNames), меняются на странице «Пульты». */
+var BT_REMOTE_NAMES = ['ОТКРЫТЬ', 'ЗАКРЫТЬ', 'СТОП', 'кнопка 1', 'кнопка 2', 'кнопка 3', 'кнопка 4'];
+function applyBtRemoteNames(names) {
+  if (!Array.isArray(names) || names.length < 7) return false;
+  var out = [], changed = false;
+  for (var i = 0; i < 7; i++) {
+    out.push(String(names[i] || BT_REMOTE_NAMES[i]));
+    if (out[i] !== BT_REMOTE_NAMES[i]) changed = true;
+  }
+  BT_REMOTE_NAMES = out;
+  return changed;
+}
 var LG_DESC = [
   'Цифровой вход: читает GPIO (подтяжка, инверсия); выход — «уровень»',
   'Цифровой выход: пишет уровень на GPIO (в т.ч. GPIO13 LED) или «Виртуальный» — сквозная передача по схеме; вход — «уровень»',
@@ -6542,7 +6704,7 @@ var LG_DESC = [
   'Счётчик импульсов до N: вход «счёт», вход «сброс»; счёт циклический 1…N — с последнего разряда следующий счётный импульс переносится на первый выход (N=10: после10-го счёт снова идёт с1). Вход «сброс» обнуляет счёт в0. Верхний аналоговый выход — текущее значение счёта, мВ; при N ≤ 10 — N цифровых выходов, единица только на достигнутом счёте; при N > 10 — один цифровой выход достижения N',
   'Генератор: меандр (период/импульс, мс) непрерывно или пачкой; входы «вкл (гейт)» и «старт пачки»',
   'Бегущий огонь: 1–4 выхода по шагам (длительность «Шаг, мс»); эффекты: по кругу, качание, встречная волна, заливка, мигание парами, случайный огонь, случайное мерцание, мигание всех; способ пуска: пока 1 или переключение по фронту; вход «запуск»',
-  'Пульт BT: реагирует на BLE-команду; действие — включить/отключить/переключить/импульс («Импульс, мс»); выход «сигнал»',
+  'Пульт BT: реагирует на BLE-команду (открыть/закрыть/стоп и 4 общие пользовательские кнопки); действие — включить/отключить/переключить/импульс («Импульс, мс»); выход «сигнал»',
   'Пульт SMS: импульс 500 мс при входящей SMS; фильтры по номеру и тексту (пусто = любой)',
   'Текст в SMS: отправка SMS по фронту входа «запуск отправки»; перед отправкой проверка готовности модема (включает и ждёт); выходы: «СМС отправлена», «ошибка», «SIM зарегистрирована»; количество попыток. Только латиница, цифры и ASCII-символы — кириллица запрещена. Дополнить текст (галочки под «добавить»): верхняя — дискретный вход (при 1 — текст из первого поля, при 0 — из второго; по умолчанию «Yes» / «No»); нижняя — аналоговый вход; справа два списка: формат #### / ###.# / ##.## / #.### (как у «Индикатора»: число знаков и неявный делитель 1/10/100/1000, ведущие нули не выводятся) и латинская единица mV / V / mA / A / % / C (только подпись, без пересчёта). Дополнения вставляются сразу после текста и друг за другом без автоматических разделителей (двоеточие/пробел не добавляются) — нужные пробелы и разделители вводите прямо в начале своих значений или в основном тексте. При двух галочках сначала дискретное, затем аналоговое.',
   'Вызов вх.: реакция на входящий звонок (фильтр по номеру); действие «отбить»/«принять», «До отбоя, с» и ожидаемый код DTMF; выходы: «звонок», «код совпал»; вход «отбой»',
@@ -7343,9 +7505,13 @@ function paramControl(spec, val, block, idx, panel) {
     h += '</select> <select data-k="ct"><option value="0"' + (togg === 0 ? ' selected' : '') + '>пока 1</option>' +
         '<option value="2"' + (togg === 1 ? ' selected' : '') + '>по фронту (toggle)</option></select>';
   } else if (spec.kind === 'remote') {
-    h = '<select data-k="' + spec.k + '"><option value="0"' + (v === 0 ? ' selected' : '') + '>открыть</option>' +
-        '<option value="1"' + (v === 1 ? ' selected' : '') + '>закрыть</option>' +
-        '<option value="2"' + (v === 2 ? ' selected' : '') + '>стоп</option></select>';
+    h = '<select data-k="' + spec.k + '">';
+    for (var rni = 0; rni < 7; rni++) {
+      var rnl = String(BT_REMOTE_NAMES[rni] || ('кнопка ' + (rni - 2)));
+      if (rni < 3) rnl = rnl.toLowerCase();
+      h += '<option value="' + rni + '"' + (v === rni ? ' selected' : '') + '>' + esc(rnl) + '</option>';
+    }
+    h += '</select>';
   } else if (spec.kind === 'remote_tg') {
     h = '<select data-k="' + spec.k + '"><option value="0"' + (v === 0 ? ' selected' : '') + '>открыть</option>' +
         '<option value="1"' + (v === 1 ? ' selected' : '') + '>закрыть</option>' +
@@ -8768,6 +8934,7 @@ function loadLogic() {
                cmt: b.type === LG.COMMENT && typeof b.cmt === 'string' ? b.cmt : null };
     });
     L.wires = d.wires || [];
+    applyBtRemoteNames(d.btNames);
     if (!(L.selected >= 0 && L.selected < L.blocks.length)) L.selected = -1;
     L.sel = L.selected >= 0 ? [L.selected] : [];
     L.running = !!d.running;
@@ -8795,12 +8962,17 @@ function pollLogic() {
   if (S.view !== 'logic' || document.hidden || L.pollBusy) return;
   L.pollBusy = true;
   fetchJSON('/api/logic').then(function (d) {
+    var btNamesChanged = applyBtRemoteNames(d.btNames);
     L.live = (d.blocks || []).map(function (b) { return b.out || [0, 0, 0, 0]; });
     L.peak = (d.blocks || []).map(function (b) { return b.pk || [0, 0, 0, 0]; });
   L.mv = (d.blocks || []).map(function (b) { return b.mv || [0, 0, 0, 0]; });
   L.dtmf = d.dtmf || '';
-  applyPidAutotuneSnapshot(d, false);
-  updateLive();
+    applyPidAutotuneSnapshot(d, false);
+    updateLive();
+    if (btNamesChanged && L.selected >= 0 && L.blocks[L.selected] &&
+        L.blocks[L.selected].type === LG.REMOTE) {
+      selectBlock(L.selected, true);
+    }
     var cyc = $('logicCycle');
     if (cyc) cyc.textContent = 'Цикл: ' + formatCycleMs(d.eval_us) + ' мс';
   }).catch(function () {}).then(function () { L.pollBusy = false; });
@@ -11201,7 +11373,13 @@ function bindUI() {
   if ($('learnOpen')) $('learnOpen').addEventListener('click', function () { learnCommand('mOpen', 'learnHintOpen'); });
   if ($('learnClose')) $('learnClose').addEventListener('click', function () { learnCommand('mClose', 'learnHintClose'); });
   if ($('learnStop')) $('learnStop').addEventListener('click', function () { learnCommand('mStop', 'learnHintStop'); });
-  ['mOpen', 'mClose', 'mStop'].forEach(function (id) {
+  ['C1', 'C2', 'C3', 'C4'].forEach(function (k) {
+    var btn = $('learn' + k);
+    if (btn) btn.addEventListener('click', function () { learnCommand('m' + k, 'learnHint' + k); });
+    var name = $('m' + k + 'Name');
+    if (name) name.addEventListener('input', renderBtActionNames);
+  });
+  ALL_BUTTON_FIELDS.forEach(function (id) {
     if ($(id)) $(id).addEventListener('input', updateSaveState);
   });
 
