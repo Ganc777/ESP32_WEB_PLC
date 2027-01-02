@@ -1235,6 +1235,10 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
     const int64_t now_us = esp_timer_get_time();
     static sysdash_device_t dev;
     int action = -1;
+    bool neutral = len > 0;
+    for (size_t bi = 0; bi < len; bi++) {
+        if (data[bi] != 0) { neutral = false; break; }
+    }
     /* Нужно и ниже, чтобы отметить payload в диагностическом кольце. */
     bool leading = true;
     bool cooled = true;
@@ -1258,6 +1262,13 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
                 s_links[li].last_fire_us = now_us;
             }
         }
+    }
+    /* Нейтральный/нулевой отчёт (отпускание) завершает серию нажатия. Без
+     * сброса следующий быстрый нажим (<250 мс) считался продолжением серии и
+     * терялся. */
+    if (action < 0 && neutral && li >= 0) {
+        s_links[li].last_rx_us = 0;
+        s_links[li].last_fire_us = 0;
     }
 
     char label[40];
@@ -1303,18 +1314,19 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
         }
     }
 
-    static char custom_names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
-    settings_bt_names_get(custom_names);
-    const char *names[CFG_ACT_COUNT] = {
-        "ОТКРЫТЬ", "ЗАКРЫТЬ", "СТОП",
-        custom_names[0], custom_names[1], custom_names[2], custom_names[3]
-    };
-    static char msg[192];
     if (action >= 0) {
+        static char custom_names[BT_CMD_CUSTOM_COUNT][BT_CMD_NAME_LEN];
+        settings_bt_names_get(custom_names);
+        const char *names[CFG_ACT_COUNT] = {
+            "ОТКРЫТЬ", "ЗАКРЫТЬ", "СТОП",
+            custom_names[0], custom_names[1], custom_names[2], custom_names[3]
+        };
+        static char msg[192];
         /* Полезная нагрузка двоичная; выводим её как hex (печатная форма — мусор). */
         snprintf(msg, sizeof(msg), "принято: %s (%.40s)", names[action], hex);
-        eventlog_add(EVT_ACTION, label, "BLE", msg, (int16_t)action);
-        ESP_LOGI(TAG, "%s from %s -> %s", hex, label, names[action]);
+        /* Неблокирующая запись: NimBLE callback не должен ждать мьютекс/логировать
+         * в UART — иначе следующие нажатия ждут его окончания секундами. */
+        (void)eventlog_add_nb(EVT_ACTION, label, "BLE", msg, (int16_t)action);
     } else {
         /* Одно нажатие даёт десятки отчётов, и большинство не совпадает с
          * командой: сохранение каждого заполняло кольцо на 1000 записей за

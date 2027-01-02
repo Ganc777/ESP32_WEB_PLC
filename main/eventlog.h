@@ -17,6 +17,11 @@ void eventlog_init(void);
 void eventlog_add(event_kind_t kind, const char *device, const char *source,
                   const char *message, int16_t value);
 
+/* Неблокирующая запись для BLE-callback: без ESP_LOGI/UART и без ожидания
+ * мьютекса дольше 2 мс. Возвращает false, если запись пропущена. */
+bool eventlog_add_nb(event_kind_t kind, const char *device, const char *source,
+                     const char *message, int16_t value);
+
 /* Копирует не более `max` новейших событий, начиная с самого нового. Возвращает количество скопированных. */
 size_t eventlog_snapshot(sysdash_event_t *out, size_t max);
 

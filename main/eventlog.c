@@ -129,6 +129,36 @@ void eventlog_add(event_kind_t kind, const char *device, const char *source,
     led_flash_ms(60);
 }
 
+bool eventlog_add_nb(event_kind_t kind, const char *device, const char *source,
+                     const char *message, int16_t value)
+{
+    if (!s_ring || !s_cap) {
+        return false;
+    }
+    sysdash_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.kind = kind;
+    ev.uptime_s = (uint32_t)(esp_timer_get_time() / 1000000LL);
+    ev.uptime_ms = (uint16_t)((esp_timer_get_time() / 1000LL) % 1000);
+    snprintf(ev.device, sizeof(ev.device), "%s", device ? device : "");
+    snprintf(ev.source, sizeof(ev.source), "%s", source ? source : "");
+    snprintf(ev.message, sizeof(ev.message), "%s", message ? message : "");
+    ev.value = value;
+    if (s_lock && xSemaphoreTake(s_lock, pdMS_TO_TICKS(2)) != pdTRUE) {
+        return false;   /* журнал занят — не задерживаем NimBLE callback */
+    }
+    ev.id = s_next_id++;
+    s_ring[s_head] = ev;
+    s_head = (s_head + 1) % s_cap;
+    if (s_count < s_cap) {
+        s_count++;
+    }
+    if (s_lock) {
+        xSemaphoreGive(s_lock);
+    }
+    return true;
+}
+
 size_t eventlog_snapshot(sysdash_event_t *out, size_t max)
 {
     if (!out || max == 0 || !s_ring || !s_cap) {
