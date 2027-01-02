@@ -129,7 +129,7 @@
 
 /* Версия прошивки (показывается в шапке и отдаётся в /api/status).
  * Правила нумерации А.Б.С — в README, раздел «Нумерация релизов». */
-#define CFG_FW_VERSION       "3.4.110"
+#define CFG_FW_VERSION       "3.4.111"
 
 /* Префикс имени BLE-устройства: полное имя = TCALL- + 6 hex цифр MAC. */
 #define CFG_BLE_NAME_PREFIX  "TCALL-"

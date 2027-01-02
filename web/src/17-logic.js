@@ -1271,42 +1271,57 @@ function portY(i, isOut, index) {
 
 /* Минимальный радиус изгиба S-провода, px. */
 var WIRE_R = 80;
-/* Вылет управляющих точек ОБРАТНОЙ связи, dx.
- * 0 px → dx=130 px; дальше dx плавно (smoothstep) растёт до 300 px при
- * разносе 300 px и после этого не меняется. Прямые (слева направо) связи
- * по-прежнему масштабируются на весь разнос. */
+/* Вылеты управляющих точек ОБРАТНОЙ связи, dx и dy, по одной формуле:
+ * dx 130→300, dy 100→200 — smoothstep от разноса 0 до 300 px, дальше
+ * значение не растёт. Прямые связи (слева направо) не используют dy-вылет. */
 var WIRE_BACK_SPAN_MAX = 300;
 var WIRE_BACK_DX_MIN = 130;
 var WIRE_BACK_DX_MAX = 300;
+var WIRE_BACK_DY_MIN = 100;
+var WIRE_BACK_DY_MAX = 200;
+
+function wireBackEase(span, min, max) {
+  if (span >= WIRE_BACK_SPAN_MAX) return max;
+  var t = span / WIRE_BACK_SPAN_MAX;
+  var ease = t * t * (3 - 2 * t);
+  return min + (max - min) * ease;
+}
 
 function wireDx(x1, x2) {
   var span = Math.abs(x2 - x1);
-  if (x2 <= x1) {
-    if (span >= WIRE_BACK_SPAN_MAX) return WIRE_BACK_DX_MAX;
-    var t = span / WIRE_BACK_SPAN_MAX;
-    var ease = t * t * (3 - 2 * t);
-    return WIRE_BACK_DX_MIN + (WIRE_BACK_DX_MAX - WIRE_BACK_DX_MIN) * ease;
-  }
+  if (x2 <= x1) return wireBackEase(span, WIRE_BACK_DX_MIN, WIRE_BACK_DX_MAX);
   return Math.max(WIRE_R, span * 0.5);
 }
 
+function wireDyOffset(y1, y2) {
+  return wireBackEase(Math.abs(y2 - y1), WIRE_BACK_DY_MIN, WIRE_BACK_DY_MAX);
+}
+
 /* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
- * Безье. Для всех связей, включая обратные и с любым |ΔY|, используется
- * только эта формула: control-точки по Y на уровне портов, по X — dx от
- * горизонтального разноса. Отдельной Y-петли и её константы нет. */
+ * Безье. Для обратной связи control-точки по Y симметрично отводятся к
+ * другому блоку на dy-вылет 100→200; по X — dx 130→300. Обычный cubic,
+ * отдельной Y-петли и её константы нет. */
 function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
   var ax = x1 + lead, ay = y1;
   var bx = x2 - lead, by = y2;
   var dx = wireDx(x1, x2);
-  return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx };
+  var c1y = ay, c2y = by;
+  if (x2 <= x1) {
+    var dy = y2 - y1;
+    var sign = dy > 0 ? 1 : -1;
+    var oy = wireDyOffset(y1, y2);
+    c1y = ay + sign * oy;
+    c2y = by - sign * oy;
+  }
+  return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, c1y: c1y, c2y: c2y };
 }
 
 function wirePath(x1, y1, x2, y2) {
   var g = wireGeom(x1, y1, x2, y2);
   var d = "M" + x1 + " " + y1;
   if (g.lead > 0) d += " L" + g.ax + " " + g.ay;
-  d += " C " + (g.ax + g.dx) + " " + g.ay + ", " + (g.bx - g.dx) + " " + g.by + ", " + g.bx + " " + g.by;
+  d += " C " + (g.ax + g.dx) + " " + g.c1y + ", " + (g.bx - g.dx) + " " + g.c2y + ", " + g.bx + " " + g.by;
   if (g.lead > 0) d += " L" + x2 + " " + y2;
   return d;
 }
@@ -1319,7 +1334,7 @@ function wireHitPath(x1, y1, x2, y2, trim) {
   var sx = x1 + t, ex = x2 - t;
   var d = "M" + sx + " " + y1;
   if (g.ax !== sx) d += " L" + g.ax + " " + g.ay;
-  d += " C " + (g.ax + g.dx) + " " + g.ay + ", " + (g.bx - g.dx) + " " + g.by + ", " + g.bx + " " + g.by;
+  d += " C " + (g.ax + g.dx) + " " + g.c1y + ", " + (g.bx - g.dx) + " " + g.c2y + ", " + g.bx + " " + g.by;
   if (ex !== g.bx) d += " L" + ex + " " + y2;
   return d;
 }
@@ -1341,7 +1356,7 @@ function wireNearest(x1, y1, x2, y2, px, py) {
   for (k = 0; k <= 48; k++) {
     var t = k / 48, u = 1 - t;
     test(u * u * u * g.ax + 3 * u * u * t * (g.ax + g.dx) + 3 * u * t * t * (g.bx - g.dx) + t * t * t * g.bx,
-         u * u * u * g.ay + 3 * u * u * t * g.ay + 3 * u * t * t * g.by + t * t * t * g.by);
+         u * u * u * g.ay + 3 * u * u * t * g.c1y + 3 * u * t * t * g.c2y + t * t * t * g.by);
   }
   return best;
 }
