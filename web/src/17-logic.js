@@ -655,7 +655,7 @@ function logicParams(b) {
     ];
     case LG.PID: return [
       { k: 'e', label: 'Режим', kind: 'heatcool', tip: 'нагрев: выход вкл при входе ниже уставки; охлаждение — наоборот (по умолчанию нагрев)' },
-      { k: 'live-pid-io', label: 'Вход', kind: 'live-pid-io', tip: 'текущее входное значение; справа — текущий выход в процентах ШИМ (скважность 0…Максимум ШИМ)' },
+      { k: 'live-pid-io', label: 'Вход', kind: 'live-pid-io', tip: 'текущее входное значение; справа — текущий выход в процентах (скважность ШИМ, 0…Максимум ШИМ)' },
       { k: 'a', label: 'Уставка', kind: 'num', tip: 'целевое значение, по умолчанию 0 (0–10000); просто значение, без единиц измерения', min: 0, max: 10000, step: 1 },
       { k: 'b', label: 'Гистерезис', kind: 'num', tip: 'зона нечувствительности ±половина, по умолчанию 5 (0–10000); без единиц измерения', min: 0, max: 10000, step: 1 },
       { k: 'c', label: 'Время регулир., с', kind: 'num', tip: 'время выхода на уставку, по умолчанию 6 (0–3600)', min: 0, max: 3600, step: 1 },
@@ -666,7 +666,7 @@ function logicParams(b) {
     ];
     case LG.PID_A: return [
       { k: 'e', label: 'Режим', kind: 'heatcool', tip: 'нагрев: выход растёт при входе ниже уставки; охлаждение — наоборот (по умолчанию нагрев)' },
-      { k: 'live-pid-io', label: 'Вход', kind: 'live-pid-io', tip: 'текущее значение на входе; справа — текущий выход в мВ (0…Максимум выхода)' },
+      { k: 'live-pid-io', label: 'Вход', kind: 'live-pid-io', tip: 'текущее значение на входе; справа — текущий выход (0…Максимум выхода), простое значение без единиц' },
       { k: 'a', label: 'Уставка', kind: 'num', tip: 'целевое значение, по умолчанию 0 (0–10000); просто значение, без единиц измерения', min: 0, max: 10000, step: 1 },
       { k: 'b', label: 'Гистерезис', kind: 'num', tip: 'зона нечувствительности ±половина, по умолчанию 5 (1–10000); без единиц измерения', min: 1, max: 10000, step: 1 },
       { k: 'c', label: 'Время регулир., с', kind: 'num', tip: 'время выхода на уставку, по умолчанию 6 (0–3600)', min: 0, max: 3600, step: 1 },
@@ -821,7 +821,7 @@ function paramControl(spec, val, block, idx, panel) {
         '<span class="pid-live-arrow" aria-hidden="true">→</span>' +
         '<span class="lbl pid-live-outlbl" title="Текущий выход регулятора">Выход</span>' +
         '<span class="coeff pid-live-out" data-live="pid-out" data-bi="' + idx + '" title="' +
-        (block && block.type === LG.PID_A ? 'Текущий выход в мВ' : 'Текущая скважность ШИМ в %') + '">' +
+        (block && block.type === LG.PID_A ? 'Текущее значение выхода' : 'Текущая скважность ШИМ в %') + '">' +
         pidOutputText(idx) + '</span>';
   } else if (spec.kind === 'live-in') {
     var mv = blockInMv(idx);
@@ -1300,18 +1300,18 @@ function portInMv(bi, port) {
   return 0;
 }
 
-/* PID хранит в out_mv[0] расчётный выход 0…10000, где 100% = LG_VALUE_MAX;
- * PID_A хранит выход 0…max_out, который в live-строке показывается как мВ. */
+/* PID/PID_A — безразмерные простые значения (концепция проекта). У PID в
+ * live-строке показываем процент скважности (out/100), у PID_A — просто число. */
 function pidOutputText(bi) {
   var b = L.blocks[bi];
   if (!b) return '—';
   var raw = (L.mv && L.mv[bi]) ? (L.mv[bi][0] || 0) : 0;
   if (b.type === LG.PID_A) {
-    return raw + ' мВ';
+    return String(raw);
   }
   var pct = Math.max(0, Math.min(100, raw / 100));
   var txt = pct.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
-  return txt + '% ШИМ';
+  return txt + '%';
 }
 
 /* Цифровое значение (0/1) на входе `port` блока `bi` (для анализатора). */
