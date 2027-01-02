@@ -57,6 +57,8 @@
  * Страница хранится в gzip-виде: 30-40 КБ вместо ~150 КБ исходника. */
 extern const uint8_t pinout_jpg_start[] asm("_binary_pinout_jpg_start");
 extern const uint8_t pinout_jpg_end[] asm("_binary_pinout_jpg_end");
+extern const uint8_t donate_qr_png_start[] asm("_binary_donate_qr_png_start");
+extern const uint8_t donate_qr_png_end[] asm("_binary_donate_qr_png_end");
 
 extern const uint8_t web_app_gz_start[] asm("_binary_web_app_html_gz_start");
 extern const uint8_t web_app_gz_end[] asm("_binary_web_app_html_gz_end");
@@ -2534,6 +2536,25 @@ static esp_err_t pinout_jpg_get(httpd_req_t *req)
     return httpd_resp_send_chunk(req, NULL, 0);
 }
 
+static esp_err_t donate_qr_png_get(httpd_req_t *req)
+{
+    const size_t size = (size_t)(donate_qr_png_end - donate_qr_png_start);
+    httpd_resp_set_type(req, "image/png");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=3600");
+    size_t off = 0;
+    while (off < size) {
+        size_t n = size - off;
+        if (n > 4096) {
+            n = 4096;
+        }
+        if (httpd_resp_send_chunk(req, (const char *)donate_qr_png_start + off, n) != ESP_OK) {
+            return ESP_FAIL;
+        }
+        off += n;
+    }
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
 static esp_err_t gpio_get(httpd_req_t *req)
 {
     web_request_begin();
@@ -3422,6 +3443,7 @@ esp_err_t web_server_start(void)
 
     /* GPIO-стенд: фото, состояния пинов, ручное управление. */
     add_method(s_server, "/assets/pinout-v2.jpg", HTTP_GET, pinout_jpg_get);
+    add_method(s_server, "/assets/donate-qr.png", HTTP_GET, donate_qr_png_get);
     add_method(s_server, "/api/gpio", HTTP_GET, gpio_get);
     add_method(s_server, "/api/gpio/set", HTTP_POST, gpio_set_post);
     add_method(s_server, "/api/gpio/pulse", HTTP_POST, gpio_pulse_post);

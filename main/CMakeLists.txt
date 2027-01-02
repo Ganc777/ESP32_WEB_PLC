@@ -2,8 +2,8 @@
 # embedded into flash: the page then costs no heap and needs no filesystem.
 set(TCALL_EMBED)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/web_app.html.gz")
-    set(TCALL_EMBED "web_app.html.gz" "pinout.jpg")
-    message(STATUS "dashboard page embedded: web_app.html.gz + pinout.jpg")
+    set(TCALL_EMBED "web_app.html.gz" "pinout.jpg" "donate-qr.png")
+    message(STATUS "dashboard page embedded: web_app.html.gz + pinout.jpg + donate-qr.png")
 else()
     message(STATUS "web_app.html.gz is not built yet: run tools\\build-web.ps1")
 endif()

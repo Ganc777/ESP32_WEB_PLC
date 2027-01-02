@@ -62,6 +62,13 @@ if (Test-Path -LiteralPath $pinout) {
     $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($pinout))
 $html = $html.Replace('data-src="/assets/pinout-v2.jpg"', 'data-src="data:image/jpeg;base64,' + $b64 + '"')
 }
+# В демо нет HTTP-маршрута /assets/donate-qr.png: QR для поддержки в сайдбаре
+# тоже встраиваем как data:URL, как и распиновку.
+$donateQr = Join-Path $project 'main\donate-qr.png'
+if (Test-Path -LiteralPath $donateQr) {
+    $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($donateQr))
+    $html = $html.Replace('src="/assets/donate-qr.png"', 'src="data:image/png;base64,' + $b64 + '"')
+}
 [System.IO.File]::WriteAllText($out, $html, $utf8)
 
 Write-Host ("docs: {0:N1} KB -> {1}" -f ((Get-Item -LiteralPath $out).Length / 1KB), $out) -ForegroundColor Green
