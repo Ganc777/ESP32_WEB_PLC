@@ -798,14 +798,11 @@ function setLearnButtons(busy, activeId) {
     var btn = $(LEARN_BTN[id]);
     if (!btn) return;
     btn.disabled = busy;
-    if (busy && LEARN_BTN[id] === activeId) {
-      btn.dataset.label = btn.dataset.label || btn.textContent;
-      btn.textContent = 'Ждите…';
-      btn.classList.add('waiting');
-    } else if (btn.dataset.label) {
-      btn.textContent = btn.dataset.label;
-      btn.classList.remove('waiting');
-    }
+    /* Кнопки — иконки пера: текст внутрь не подставляем, только состояние. */
+    var waiting = busy && LEARN_BTN[id] === activeId;
+    btn.classList.toggle('waiting', waiting);
+    if (waiting) btn.setAttribute('aria-busy', 'true');
+    else btn.removeAttribute('aria-busy');
   });
 }
 

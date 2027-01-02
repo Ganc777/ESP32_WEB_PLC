@@ -500,6 +500,8 @@ tbody tr:hover { background: var(--surface-2); }
 .btn-icon:hover { color: var(--accent); border-color: var(--accent); }
 .btn-icon svg { width: 14px; height: 14px; }
 .btn-icon.danger:hover { color: var(--danger); border-color: var(--danger); }
+.btn-icon:disabled { opacity: .5; cursor: not-allowed; }
+.btn-icon.waiting { color: var(--accent); border-color: var(--accent); }
 
 .empty-row td { text-align: center; color: var(--text-3); padding: 30px 14px; font-size: 12.5px; }
 .note {
