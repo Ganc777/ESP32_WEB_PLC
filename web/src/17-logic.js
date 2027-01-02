@@ -1290,40 +1290,61 @@ function wireDx(x1, x2) {
   return Math.max(WIRE_R, span * 0.5);
 }
 
-/* Вертикальное усиление ОБРАТНОЙ связи. При |ΔY|<200 в формуле второй
- * управляющей точки подставляется виртуальный конец на 200 px от начала;
- * при |ΔY|>=200 используется фактический y2. Это не отдельная петля, а
- * обычный кубический Безье; конец провода остаётся в реальном порту. */
+/* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
+ * Безье. dx зависит от X-разноса (см. wireDx). Для обратной связи с |ΔY|<200
+ * обе управляющие точки симметрично отводятся наружу от своих концов на K,
+ * где K зависит от |ΔY| и даёт суммарный вертикальный размах 200 px.
+ * При |ΔY| → 200 K → 0, формула непрерывно переходит в обычный cubic. */
 var WIRE_BACK_Y_MIN = 200;
+var WIRE_Y_SHIFT_TABLE = null;
 
-/* Геометрия провода: у порта — прямой участок 1 px, затем кубический Безье.
- * dx зависит от X-разноса (см. wireDx). Для обратной связи с |ΔY|<200
- * используется два гладких cubic-сегмента: X-часть — разбивка базовой кривой
- * пополам, Y идёт по smoothstep до виртуального уровня ±200 и обратно.
- * Так оба конца входят/выходят горизонтально и зеркально. При |ΔY|>=200 —
- * один обычный cubic, как раньше. */
-var WIRE_BACK_Y_MIN = 200;
+function wireYShiftMax(d, k) {
+  if (k <= 0) return d;
+  var s = k / (2 * (3 * k + d));
+  if (s > 0.25) s = 0.25;
+  var t = (1 + Math.sqrt(Math.max(0, 1 - 4 * s))) / 2;
+  return d * (3 * t * t - 2 * t * t * t) + 3 * k * t * (1 - t) * (2 * t - 1);
+}
+
+function wireYShift(d) {
+  if (d >= WIRE_BACK_Y_MIN) return 0;
+  if (!WIRE_Y_SHIFT_TABLE) {
+    var tab = [];
+    for (var di = 0; di <= WIRE_BACK_Y_MIN; di++) {
+      if (di >= WIRE_BACK_Y_MIN) { tab.push(0); continue; }
+      var target = (200 + di) / 2;
+      var lo = 0, hi = 1000;
+      for (var k = 0; k < 30; k++) {
+        var mid = (lo + hi) / 2;
+        if (wireYShiftMax(di, mid) < target) lo = mid; else hi = mid;
+      }
+      tab.push((lo + hi) / 2);
+    }
+    WIRE_Y_SHIFT_TABLE = tab;
+  }
+  var i = Math.floor(d), f = d - i;
+  var a0 = WIRE_Y_SHIFT_TABLE[i] || 0;
+  var b0 = WIRE_Y_SHIFT_TABLE[i + 1] || 0;
+  return a0 + (b0 - a0) * f;
+}
+
 function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
   var ax = x1 + lead, ay = y1;
   var bx = x2 - lead, by = y2;
   var dx = wireDx(x1, x2);
-  var ady = Math.abs(y2 - y1);
-  var segs;
-  if (x2 <= x1 && ady < WIRE_BACK_Y_MIN) {
-    var sign = y2 <= y1 ? -1 : 1;
-    var yV = y1 + sign * WIRE_BACK_Y_MIN;
-    var p1x = ax + dx, p2x = bx - dx;
-    var a0 = (ax + p1x) / 2, a1 = (p1x + p2x) / 2, a2 = (p2x + bx) / 2;
-    var b0 = (ax + 2 * p1x + p2x) / 4, b1 = (p1x + 2 * p2x + bx) / 4;
-    var mx = (ax + 3 * p1x + 3 * p2x + bx) / 8;
-    segs = [
-      [ax, ay, a0, ay, b0, yV, mx, yV],
-      [mx, yV, b1, yV, a2, by, bx, by]
-    ];
-  } else {
-    segs = [[ax, ay, ax + dx, ay, bx - dx, by, bx, by]];
+  var c1y = ay, c2y = by;
+  if (x2 <= x1) {
+    var dy = y2 - y1;
+    var ady = Math.abs(dy);
+    if (ady < WIRE_BACK_Y_MIN) {
+      var sign = dy >= 0 ? 1 : -1;
+      var k = wireYShift(ady);
+      c1y = ay - sign * k;
+      c2y = by + sign * k;
+    }
   }
+  var segs = [[ax, ay, ax + dx, c1y, bx - dx, c2y, bx, by]];
   return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, segs: segs };
 }
 
