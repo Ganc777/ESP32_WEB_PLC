@@ -3381,6 +3381,13 @@ function bindLogicUI() {
       addBlock(pd.type);   /* обычный клик без входа на холст: по центру */
     });
     canvas.addEventListener('pointerdown', function (e) {
+      /* Полосы прокрутки принадлежат самому canvas: их pointerdown тоже
+       * приходит с target=canvas. Не начинаем из-за этого рамку/перенос —
+       * иначе прокрутка холста мышью сбрасывает выделение. */
+      var cr = canvas.getBoundingClientRect();
+      var scrollbarX = cr.left + canvas.clientLeft + canvas.clientWidth;
+      var scrollbarY = cr.top + canvas.clientTop + canvas.clientHeight;
+      if (e.clientX >= scrollbarX || e.clientY >= scrollbarY) return;
       var crz = e.target.closest('.cmt-resize');
       if (crz) {
         var crb = crz.closest('.lg-block');
