@@ -1562,12 +1562,12 @@ static bool pid_autotune_step(int index, bstate_t *b, uint32_t max_out,
 }
 
 /* «Достигнут баланс»: вход в узкую зону ±hysteresis/2 должен продержаться
- * больше 1 с. Выход из баланса — только после выхода за широкую зону
- * ±hysteresis и удержания вне неё дольше exit_ms (s4: 1..3600 с, по
- * умолчанию 1 с; асимметричный гистерезис без дребезга на границе).
- * Возвращает текущее состояние латча. */
+ * больше delay_ms; выход из баланса — только после выхода за широкую зону
+ * ±hysteresis и удержания вне неё дольше delay_ms. Обе выдержки задаются
+ * одним полем «Время баланса, с» (s4: 1..3600 с, по умолчанию 1 с;
+ * асимметричный гистерезис без дребезга на границе). */
 static bool pid_balance_update(bstate_t *b, int32_t in, uint32_t setpoint,
-                               uint32_t dead, uint32_t tick_ms, uint32_t exit_ms)
+                               uint32_t dead, uint32_t tick_ms, uint32_t delay_ms)
 {
     const uint32_t half = dead / 2u;
     const int32_t diff = in - (int32_t)setpoint;
@@ -1579,7 +1579,7 @@ static bool pid_balance_update(bstate_t *b, int32_t in, uint32_t setpoint,
             if (b->pid_bal_ticks <= 0xFFFFFFFFu - tick_ms) {
                 b->pid_bal_ticks += tick_ms;
             }
-            if (b->pid_bal_ticks > 1000u) {
+            if (b->pid_bal_ticks > delay_ms) {
                 b->pid_balanced = 1;
             }
         } else {
@@ -1591,7 +1591,7 @@ static bool pid_balance_update(bstate_t *b, int32_t in, uint32_t setpoint,
         if (b->pid_out_ticks <= 0xFFFFFFFFu - tick_ms) {
             b->pid_out_ticks += tick_ms;
         }
-        if (b->pid_out_ticks > exit_ms) {
+        if (b->pid_out_ticks > delay_ms) {
             b->pid_balanced = 0;
             b->pid_bal_ticks = 0;
             b->pid_out_ticks = 0;
@@ -1600,7 +1600,7 @@ static bool pid_balance_update(bstate_t *b, int32_t in, uint32_t setpoint,
     return b->pid_balanced != 0;
 }
 
-static uint32_t pid_balance_exit_ms(const logic_block_t *blk)
+static uint32_t pid_balance_time_ms(const logic_block_t *blk)
 {
     int s = atoi(blk->str4);
     if (s < 1) {
@@ -2384,7 +2384,7 @@ static void evaluate_tick(void)
             b->out_mv[0] = (uint32_t)out;   /* просто значение 0..LG_VALUE_MAX */
 
             /* Баланс: вход ±hysteresis/2 >1 с; выход только после ±hysteresis >1 с. */
-            const bool balanced = pid_balance_update(b, (int32_t)in, setpoint, dead, tick_ms, pid_balance_exit_ms(blk));
+            const bool balanced = pid_balance_update(b, (int32_t)in, setpoint, dead, tick_ms, pid_balance_time_ms(blk));
             if (balanced) {
                 b->counter = 0;
             } else if (b->counter < 0xFFFFFFFFu - tick_ms) {
@@ -2490,7 +2490,7 @@ static void evaluate_tick(void)
             }
             b->out_mv[0] = (uint32_t)out;
 
-            const bool balanced = pid_balance_update(b, (int32_t)in, setpoint, dead, tick_ms, pid_balance_exit_ms(blk));
+            const bool balanced = pid_balance_update(b, (int32_t)in, setpoint, dead, tick_ms, pid_balance_time_ms(blk));
             if (balanced) {
                 b->counter = 0;
             } else if (b->counter < 0xFFFFFFFFu - tick_ms) {
