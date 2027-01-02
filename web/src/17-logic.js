@@ -1008,7 +1008,7 @@ function paramControl(spec, val, block, idx, panel) {
     }
     h += '</select>';
   } else if (spec.kind === 'commenttext') {
-    h = '<textarea class="cmt-text cmt-botedit" data-cmt="' + idx + '" rows="1" maxlength="1000" spellcheck="false" ' +
+    h = '<textarea class="cmt-text cmt-botedit" data-cmt="' + idx + '" rows="1" maxlength="1000" spellcheck="true" ' +
         'title="' + tip + '">' + esc(v || '') + '</textarea>';
   } else if (spec.kind === 'cmtfont' || spec.kind === 'cmtbg' || spec.kind === 'cmtfg') {
     var cmtList = spec.kind === 'cmtfont' ? CMT_FONTS : (spec.kind === 'cmtbg' ? CMT_BGS : CMT_FGS);
@@ -1408,7 +1408,7 @@ function renderBlocks() {
           '<span class="cmt-title">Комментарий</span>' +
           '<span class="del" data-del="' + i + '" title="Удалить комментарий">✕</span>' +
         '</div>' +
-        '<textarea class="cmt-text" data-cmt="' + i + '" maxlength="1000" spellcheck="false" ' +
+        '<textarea class="cmt-text" data-cmt="' + i + '" maxlength="1000" spellcheck="true" ' +
           'aria-label="Текст комментария" title="Редактирование текста комментария">' +
           esc(commentText(b)) + '</textarea>' +
         '<span class="cmt-resize" data-cmt-resize="' + i + '" title="Потянуть, чтобы изменить размер"></span>';
