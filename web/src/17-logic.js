@@ -1292,8 +1292,8 @@ function wireDx(x1, x2) {
 
 /* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
  * Безье. По X — dx от горизонтального разноса. По Y для обратной связи при
- * |ΔY|<50 обе control-точки опускаются на 50 px от своих концов
- * (c1y=y1+50, c2y=y2+50); при |ΔY|≥50 — обычные уровни портов.
+ * |ΔY|<30 обе control-точки опускаются на 30 px от своих концов
+ * (c1y=y1+30, c2y=y2+30); при |ΔY|≥30 — обычные уровни портов.
  * Отдельной Y-петли и её константы нет. */
 function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
@@ -1303,9 +1303,9 @@ function wireGeom(x1, y1, x2, y2) {
   var c1y = ay, c2y = by;
   if (x2 <= x1) {
     var dy = y2 - y1;
-    if (Math.abs(dy) < 50) {
-      c1y = ay + 50;
-      c2y = by + 50;
+    if (Math.abs(dy) < 30) {
+      c1y = ay + 30;
+      c2y = by + 30;
     }
   }
   return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, c1y: c1y, c2y: c2y };
