@@ -3486,15 +3486,20 @@ function bindLogicUI() {
         L.connect = null;
         renderCanvas();
       } else if (L.drag) {
-        if (!L.drag.moved) {
-          selectBlock(L.drag.i, true);
+        var doneDrag = L.drag;
+        if (!doneDrag.moved) {
+          selectBlock(doneDrag.i, true);
         } else if (L.running) {
-          var movedIds = L.drag.indices || [L.drag.i];
+          var movedIds = doneDrag.indices || [doneDrag.i];
           for (var mi = 0; mi < movedIds.length; mi++) queueLive(movedIds[mi]);
         } else {
           L.dirty = true;
         }
+        /* После переноса группы оставляем основной блок одиночным: иначе
+         * старая группа остаётся в L.sel и следующий drag снова тянет её. */
+        var wasGroupDrag = doneDrag.moved && doneDrag.indices && doneDrag.indices.length > 1;
         L.drag = null;
+        if (wasGroupDrag) selectBlock(doneDrag.i);
       } else if (L.marquee) {
         var mq = L.marquee;
         L.marquee = null;
