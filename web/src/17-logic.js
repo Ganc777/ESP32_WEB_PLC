@@ -2741,10 +2741,33 @@ function smsAsciiGuard() {
   return true;
 }
 
-/* Один GPIO не должен одновременно занимать несколько блоков. Сервер тоже
- * пишет это в журнал, но раньше только ESP_LOGW/eventlog — пользователь не
- * видел уведомления в интерфейсе. Проверяем и показываем тост сразу при
- * выборе пина и перед сохранением. */
+/* Подпись настроек GPIO-входа: одинаковые подписи означают, что блоки можно
+ * повесить на один физический вход. Для DS1820 подпись общая: несколько
+ * одинаковых термометров на одной шине получают одно и то же показание. */
+function pinInputSignature(pb) {
+  if (!pb) return null;
+  if (pb.type === LG.THERMO) return 'thermo';
+  if (pb.type === LG.INPUT) {
+    return 'input:' + (Number(pb.b) || 0) + ':' + ((Number(pb.c) || 0) & 1);
+  }
+  if (pb.type === LG.ADC_IN) {
+    var d = Number(pb.d) || 0;
+    var cal = Number(pb.e) > 0 ? Number(pb.e) : 1000;
+    if (d & 1) {
+      var rtop = Number(pb.b) > 0 ? Number(pb.b) : 100000;
+      var rbot = Number(pb.c) > 0 ? Number(pb.c) : 100000;
+      return 'adc:div:' + rtop + ':' + rbot + ':' + cal;
+    }
+    return 'adc:nodiv:' + cal;
+  }
+  return null;
+}
+
+/* Один GPIO не должен одновременно занимать несколько выходов и разные
+ * функции. Но одинаково настроенные входы (или одинаковые функциональные
+ * блоки, например несколько DS1820 на одной линии) — это только предупреждение.
+ * Сервер тоже пишет общий случай в журнал; здесь показываем тост сразу при
+ * выборе пина/настроек и перед сохранением. */
 function pinConflictMessages() {
   var pinTypes = [LG.INPUT, LG.OUTPUT, LG.ADC_IN, LG.ANALOG_OUT, LG.DAC8,
                   LG.ANALOG_RAW, LG.THERMO];
@@ -2761,14 +2784,36 @@ function pinConflictMessages() {
     if (!Object.prototype.hasOwnProperty.call(groups, pin) || groups[pin].length < 2) continue;
     var nums = [];
     for (j = 0; j < groups[pin].length; j++) nums.push('№' + groups[pin][j]);
-    msgs.push('GPIO' + pin + ' используется несколькими блоками: ' + nums.join(', ') +
-              '. Одновременно они работать не будут — выберите разные пины.');
+    var allInputs = true, sameConfig = true, sig = null;
+    for (j = 0; j < groups[pin].length; j++) {
+      var psig = pinInputSignature(L.blocks[groups[pin][j]]);
+      if (psig === null) { allInputs = false; break; }
+      if (sig === null) sig = psig;
+      else if (psig !== sig) sameConfig = false;
+    }
+    if (allInputs && sameConfig) {
+      msgs.push({ title: 'Предупреждение',
+                  text: 'GPIO' + pin + ' используется как вход в нескольких блоках: ' + nums.join(', ') +
+                        '. Один вход можно использовать, но только при идентичных настройках или в идентичных функциональных блоках (например, «Термометр DS1820»).' });
+    } else if (allInputs) {
+      msgs.push({ title: 'Конфликт пинов',
+                  text: 'GPIO' + pin + ' используется как вход в нескольких блоках с разными настройками или функциями: ' + nums.join(', ') +
+                        '. Один вход можно использовать только при идентичных настройках или в идентичных функциональных блоках — приведите настройки к одинаковым или выберите разные пины.' });
+    } else {
+      msgs.push({ title: 'Конфликт пинов',
+                  text: 'GPIO' + pin + ' используется несколькими блоками: ' + nums.join(', ') +
+                        '. Одновременно они работать не будут — выберите разные пины.' });
+    }
   }
   return msgs;
 }
 function pinConflictNotify() {
   var msgs = pinConflictMessages();
-  for (var i = 0; i < msgs.length; i++) toast('Конфликт пинов', msgs[i], 'warn');
+  for (var i = 0; i < msgs.length; i++) {
+    var m = msgs[i];
+    if (m && typeof m === 'object') toast(m.title || 'Конфликт пинов', m.text || '', 'warn');
+    else toast('Конфликт пинов', String(m), 'warn');
+  }
   return msgs.length;
 }
 
@@ -3878,7 +3923,11 @@ function bindLogicUI() {
       phoneBad2 = !phoneMark(t, t.dataset.phone === '1');
     }
     applyLogicParam(t);
-    if (t.tagName === 'SELECT' && t.getAttribute('data-k') === 'a') {
+    var pinKey2 = t.getAttribute('data-k');
+    var pinType2 = (idx2 >= 0 && idx2 < L.blocks.length) ? L.blocks[idx2].type : -1;
+    if (pinKey2 === 'a' ||
+        ((pinType2 === LG.INPUT || pinType2 === LG.ADC_IN) &&
+         (pinKey2 === 'b' || pinKey2 === 'c' || pinKey2 === 'd' || pinKey2 === 'e' || pinKey2 === 'coeff'))) {
       pinConflictNotify();
     }
     if (L.running && !phoneBad2) queueLive(idx2);
