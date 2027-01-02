@@ -220,10 +220,11 @@ static dac_oneshot_handle_t s_dac;
 /* BLE-команды не применяем прямо в NimBLE callback: он бы ждал мьютекс логики
  * (иногда на время NVS-записи) и использовал его стек. Складываем действие
  * в очередь, а logic_task обрабатывает под своим lock в ближайшем такте. */
-#define LG_BT_ACTION_QUEUE_LEN 16
+#define LG_BT_ACTION_QUEUE_LEN 64
 static volatile uint8_t s_bt_action_q[LG_BT_ACTION_QUEUE_LEN];
 static volatile uint8_t s_bt_action_head;
 static volatile uint8_t s_bt_action_tail;
+static TaskHandle_t s_logic_task;
 static void remote_apply_behavior(int i, int64_t now_ms);
 
 /* ---- трасса приборов (осциллограф/анализатор) -------------------------- */
@@ -2770,7 +2771,8 @@ static void logic_task(void *arg)
 {
     (void)arg;
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(LOGIC_TICK_MS));
+        /* Обычно ждём до следующего такта, но BLE-действие будит задачу сразу. */
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(LOGIC_TICK_MS));
         if (s_ota_paused) {
             s_ota_idle = true;
             continue;
@@ -3100,7 +3102,9 @@ void logic_engine_init(void)
 
     ESP_LOGI(TAG, "logic engine ready: %d blocks, %d wires, %s", s_nb, s_nw,
              s_running ? "running" : "stopped");
-    xTaskCreate(logic_task, "logic", 4096, NULL, 2, NULL);
+    /* Приоритет выше httpd(5): постоянный опрос /api/logic не должен задерживать
+     * применение BLE-команд. Задача всё равно спит до5мс между тактами. */
+    xTaskCreate(logic_task, "logic", 4096, NULL, 6, &s_logic_task);
 }
 
 esp_err_t logic_save(const logic_block_t *blocks, int nb,
@@ -3972,12 +3976,16 @@ void logic_remote_event(uint8_t action)
         return;
     }
     const uint8_t head = s_bt_action_head;
+    const bool was_empty = (head == s_bt_action_tail);
     const uint8_t next = (uint8_t)((head + 1) % LG_BT_ACTION_QUEUE_LEN);
     if (next == s_bt_action_tail) {
         return;   /* очередь переполнена — действие пропущено */
     }
     s_bt_action_q[head] = action;
     s_bt_action_head = next;
+    if (was_empty && s_logic_task) {
+        xTaskNotifyGive(s_logic_task);   /* применить не дожидаясь 5-мс такта */
+    }
 }
 
 void logic_telegram_event(uint8_t action)
