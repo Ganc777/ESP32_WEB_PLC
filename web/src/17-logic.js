@@ -1273,14 +1273,22 @@ function portY(i, isOut, index) {
 /* Минимальный радиус изгиба S-провода, px, и радиус петли разворота. */
 var WIRE_R = 80;
 var WIRE_LOOP_R = 30;
-/* Максимальный разнос по X, который учитывается при выборе вылета обратной
- * связи. После 600 px управляющие точки не уезжают дальше: dx <= 300 px.
+/* Разнос по X, который учитывается при выборе вылета ОБРАТНОЙ связи.
+ * Больше 300 px — dx дальше не растёт (dx <= 150 px). Меньше 100 px —
+ * наоборот, dx увеличивается так, чтобы общий размах 2*dx + span оставался
+ * как на 100 px (260 px): у короткой обратной связи не схлопывается петля.
  * Прямые (слева направо) связи по-прежнему масштабируются на весь разнос. */
-var WIRE_BACK_SPAN_MAX = 600;
+var WIRE_BACK_SPAN_MAX = 300;
+var WIRE_BACK_SPAN_MIN = 100;
 
 function wireDx(x1, x2) {
   var span = Math.abs(x2 - x1);
-  if (x2 < x1) span = Math.min(span, WIRE_BACK_SPAN_MAX);
+  if (x2 <= x1) {
+    if (span < WIRE_BACK_SPAN_MIN) {
+      return WIRE_R + (WIRE_BACK_SPAN_MIN - span) * 0.5;
+    }
+    span = Math.min(span, WIRE_BACK_SPAN_MAX);
+  }
   return Math.max(WIRE_R, span * 0.5);
 }
 
