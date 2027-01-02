@@ -165,7 +165,7 @@ typedef struct {
     uint8_t addr_type;
 } bt_bond_t;
 
-#define BT_LAST_PAYLOADS 512
+#define BT_LAST_PAYLOADS 1024
 
 typedef struct {
     char addr[18];
