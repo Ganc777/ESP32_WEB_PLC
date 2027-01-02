@@ -185,7 +185,6 @@ function toggleLogicGrid(axis) {
 function logicEnter() {
   bindLogicUI();
   loadLogic();
-  loadLoopR();
   if (!L.timer) L.timer = setInterval(pollLogic, UI_LIVE_PERIOD_MS || 1000);
   /* Приборы должны обновляться раз в секунду, как раньше. В 3.1.2 интервал
    * временно подняли до 2 с; при медленном ответе флаг _trBusy мог пропустить
@@ -1270,9 +1269,8 @@ function portY(i, isOut, index) {
   return hh * (index + 1) / (n + 1);
 }
 
-/* Минимальный радиус изгиба S-провода, px, и радиус петли разворота. */
+/* Минимальный радиус изгиба S-провода, px. */
 var WIRE_R = 80;
-var WIRE_LOOP_R = 100;
 /* Вылет управляющих точек ОБРАТНОЙ связи, dx.
  * 0 px → dx=130 px; дальше dx плавно (smoothstep) растёт до 300 px при
  * разносе 300 px и после этого не меняется. Прямые (слева направо) связи
@@ -1292,69 +1290,87 @@ function wireDx(x1, x2) {
   return Math.max(WIRE_R, span * 0.5);
 }
 
-/* Петля разворота нужна для связей «назад» (вход левее выхода) с малым
- * перепадом по Y (< 2R): одиночная Безье с горизонтальными касательными
- * при ΔY≈0 вырождается в прямую (радиус разворота 0). Тогда строим петлю:
- * полукруг радиусом R у выхода, переход на уровне ±2R (Безье по
- * касательным) и полукруг радиусом R к входу — вход/выход перпендикулярны.
- * R задаётся полем в панели «Логика» и хранится в NVS платы. */
-function wireIsLoop(x1, y1, x2, y2) {
-  return x2 < x1 && Math.abs(y2 - y1) < 2 * WIRE_LOOP_R;
+/* Вертикальное усиление ОБРАТНОЙ связи: при |ΔY| < 200 кривая должна иметь
+ * суммарный вертикальный размах как при 200 px. Это делается одним кубическим
+ * Безье: обе управляющие точки сдвигаются по Y в сторону цели; h(d) подобрано
+ * так, чтобы максимум y(t) был ровно 200. При d >= 200 сдвиг равен нулю и
+ * работает обычная формула. Отдельной петли/полукругов больше нет. */
+var WIRE_BACK_Y_MIN = 200;
+var WIRE_Y_SHIFT_TABLE = null;
+
+function wireYMax(d, h) {
+  if (d <= 0) return 0.75 * h;
+  var t = (d - h + Math.sqrt(d * d + h * h)) / (2 * d);
+  return d * (3 * t * t - 2 * t * t * t) + 3 * h * t * (1 - t);
 }
 
-function wireLoopPath(x1, y1, x2, y2) {
-  var R = WIRE_LOOP_R;
-  var sign = y2 <= y1 ? -1 : 1;               /* петля вверх (по умолчанию) или вниз */
-  var yA = y1 + sign * 2 * R, yB = y2 + sign * 2 * R;
-  var sw = sign < 0 ? 0 : 1;                  /* направление полукругов */
-  var d = wireDx(x1, x2);
-  return 'M' + x1 + ' ' + y1 +
-    ' A' + R + ' ' + R + ' 0 0 ' + sw + ' ' + x1 + ' ' + yA +
-    ' C ' + (x1 - d) + ' ' + yA + ', ' + (x2 + d) + ' ' + yB + ', ' + x2 + ' ' + yB +
-    ' A' + R + ' ' + R + ' 0 0 ' + sw + ' ' + x2 + ' ' + y2;
+function wireYShift(d) {
+  if (d >= WIRE_BACK_Y_MIN) return 0;
+  if (!WIRE_Y_SHIFT_TABLE) {
+    var tab = [];
+    for (var di = 0; di <= WIRE_BACK_Y_MIN; di++) {
+      if (di >= WIRE_BACK_Y_MIN) { tab.push(0); continue; }
+      var lo = 0, hi = 400;
+      for (var k = 0; k < 28; k++) {
+        var mid = (lo + hi) / 2;
+        if (wireYMax(di, mid) < WIRE_BACK_Y_MIN) lo = mid; else hi = mid;
+      }
+      tab.push((lo + hi) / 2);
+    }
+    WIRE_Y_SHIFT_TABLE = tab;
+  }
+  var i = Math.floor(d), f = d - i;
+  var a = WIRE_Y_SHIFT_TABLE[i] || 0;
+  var b = WIRE_Y_SHIFT_TABLE[i + 1] || 0;
+  return a + (b - a) * f;
 }
 
-/* Геометрия провода: у порта — прямой участок 1 px (касательная/перпендикуляр
- * к блоку задаётся самой кривой), затем изгиб Безье. dx (точки управления) —
- * как было до правок: от горизонтального расстояния между портами; ниже
- * 80 px радиус разворота не опускается. Масштаб S-образной не зависит от
- * перепада по Y: провод всегда выходит из блока перпендикулярно. */
+/* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
+ * Безье. dx зависит от X-разноса (см. wireDx). Для обратной связи с малым |ΔY|
+ * управляющие точки дополнительно сдвигаются по Y (wireYShift), чтобы связь
+ * сразу выглядела как при |ΔY|=200. */
 function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
   var ax = x1 + lead, ay = y1;
   var bx = x2 - lead, by = y2;
   var dx = wireDx(x1, x2);
-  return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx };
+  var c1y = ay, c2y = by;
+  if (x2 <= x1) {
+    var ady = Math.abs(y2 - y1);
+    if (ady < WIRE_BACK_Y_MIN) {
+      var sign = y2 <= y1 ? -1 : 1;
+      var sh = sign * wireYShift(ady);
+      c1y += sh;
+      c2y += sh;
+    }
+  }
+  return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, c1y: c1y, c2y: c2y };
 }
 
 function wirePath(x1, y1, x2, y2) {
-  if (wireIsLoop(x1, y1, x2, y2)) return wireLoopPath(x1, y1, x2, y2);
   var g = wireGeom(x1, y1, x2, y2);
   var d = 'M' + x1 + ' ' + y1;
   if (g.lead > 0) d += ' L' + g.ax + ' ' + g.ay;
-  d += ' C ' + (g.ax + g.dx) + ' ' + g.ay + ', ' + (g.bx - g.dx) + ' ' + g.by + ', ' + g.bx + ' ' + g.by;
+  d += ' C ' + (g.ax + g.dx) + ' ' + g.c1y + ', ' + (g.bx - g.dx) + ' ' + g.c2y + ', ' + g.bx + ' ' + g.by;
   if (g.lead > 0) d += ' L' + x2 + ' ' + y2;
   return d;
 }
 
 /* Невидимая линия клика провода: та же траектория, но концы обрезаны у портов
- * (trim px), чтобы провод не перехватывал мышь у порта. Для петли разворота —
- * траектория петли (порты всё равно выше проводов, в слое блоков). */
+ * (trim px), чтобы провод не перехватывал мышь у порта. */
 function wireHitPath(x1, y1, x2, y2, trim) {
-  if (wireIsLoop(x1, y1, x2, y2)) return wireLoopPath(x1, y1, x2, y2);
   var g = wireGeom(x1, y1, x2, y2);
   var t = Math.min(trim, g.lead);
   var sx = x1 + t, ex = x2 - t;
   var d = 'M' + sx + ' ' + y1;
   if (g.ax !== sx) d += ' L' + g.ax + ' ' + g.ay;
-  d += ' C ' + (g.ax + g.dx) + ' ' + g.ay + ', ' + (g.bx - g.dx) + ' ' + g.by + ', ' + g.bx + ' ' + g.by;
+  d += ' C ' + (g.ax + g.dx) + ' ' + g.c1y + ', ' + (g.bx - g.dx) + ' ' + g.c2y + ', ' + g.bx + ' ' + g.by;
   if (ex !== g.bx) d += ' L' + ex + ' ' + y2;
   return d;
 }
 
-/* Ближайшая точка на проводе (S-кривая или петля разворота) — выборка:
- * кнопка × удаления ставится в месте клика и едет за проводом при
- * перемещении блоков. */
+/* Ближайшая точка на проводе — выборка по тому же кубическому Безье;
+ * кнопка × удаления ставится в месте клика и едет за проводом. */
 function wireNearest(x1, y1, x2, y2, px, py) {
   var best = [x1, y1], bd = 1e18;
   function test(bx, by) {
@@ -1365,23 +1381,6 @@ function wireNearest(x1, y1, x2, y2, px, py) {
     }
   }
   var k;
-  if (wireIsLoop(x1, y1, x2, y2)) {
-    var R = WIRE_LOOP_R;
-    var sign = y2 <= y1 ? -1 : 1;
-    var yA = y1 + sign * 2 * R, yB = y2 + sign * 2 * R;
-    var d = wireDx(x1, x2);
-    for (k = 0; k <= 12; k++) {
-      var f = Math.PI * k / 12;
-      test(x1 + R * Math.sin(f), (y1 + sign * R) - sign * R * Math.cos(f));
-      test(x2 - R * Math.sin(f), (y2 + sign * R) + sign * R * Math.cos(f));
-    }
-    for (k = 0; k <= 36; k++) {
-      var t2 = k / 36, u2 = 1 - t2;
-      test(u2 * u2 * u2 * x1 + 3 * u2 * u2 * t2 * (x1 - d) + 3 * u2 * t2 * t2 * (x2 + d) + t2 * t2 * t2 * x2,
-           u2 * u2 * u2 * yA + 3 * u2 * u2 * t2 * yA + 3 * u2 * t2 * t2 * yB + t2 * t2 * t2 * yB);
-    }
-    return best;
-  }
   var g = wireGeom(x1, y1, x2, y2);
   for (k = 0; k <= 8; k++) {
     test(x1 + (g.ax - x1) * k / 8, y1);
@@ -1390,7 +1389,7 @@ function wireNearest(x1, y1, x2, y2, px, py) {
   for (k = 0; k <= 48; k++) {
     var t = k / 48, u = 1 - t;
     test(u * u * u * g.ax + 3 * u * u * t * (g.ax + g.dx) + 3 * u * t * t * (g.bx - g.dx) + t * t * t * g.bx,
-         u * u * u * g.ay + 3 * u * u * t * g.ay + 3 * u * t * t * g.by + t * t * t * g.by);
+         u * u * u * g.ay + 3 * u * u * t * g.c1y + 3 * u * t * t * g.c2y + t * t * t * g.by);
   }
   return best;
 }
@@ -3200,20 +3199,6 @@ function post(url, label) {
     .catch(function () { toast(label, 'нет связи', 'bad'); });
 }
 
-/* Радиус петли разворота R: хранится в NVS платы (/api/settings/ui),
- * при входе на страницу читается, при вводе сохраняется. */
-function loadLoopR() {
-  fetch('/api/settings/ui', { cache: 'no-store' }).then(function (r) { return r.json(); })
-    .then(function (d) {
-      var v = Number(d && d.loopR);
-      if (v >= 5 && v <= 200) WIRE_LOOP_R = v;
-      var f = $('wireLoopR');
-      if (f) f.value = WIRE_LOOP_R;
-      renderWires();
-    })
-    .catch(function () {});
-}
-
 /* ---------------------------------------------------------------- привязка обработчиков */
 function bindLogicUI() {
   if (L.bound) return;
@@ -3256,18 +3241,6 @@ function bindLogicUI() {
     updateGridOverlay();
     /* Если сетка включена — блоки сразу перевыравниваются по новому шагу. */
     if (LG_GRID.v || LG_GRID.h) alignLogicGrid();
-  });
-  if ($('wireLoopR')) $('wireLoopR').addEventListener('change', function () {
-    var f = $('wireLoopR');
-    var r = Math.round(Number(f.value));
-    if (!isFinite(r)) r = WIRE_LOOP_R;
-    r = Math.max(5, Math.min(200, r));
-    f.value = r;
-    WIRE_LOOP_R = r;
-    renderWires();
-    api('/api/settings/ui', { loopR: r }).catch(function (e) {
-      toast('Радиус петли', e.message || 'не сохранено', 'bad');
-    });
   });
   if ($('logicSave')) $('logicSave').addEventListener('click', saveLogic);
   if ($('logicRun')) $('logicRun').addEventListener('click', function () {
