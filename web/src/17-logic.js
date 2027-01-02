@@ -1272,12 +1272,12 @@ function portY(i, isOut, index) {
 /* Минимальный радиус изгиба S-провода, px. */
 var WIRE_R = 80;
 /* Вылет управляющих точек ОБРАТНОЙ связи, dx.
- * 0 px → dx=100 px; дальше dx плавно (smoothstep) растёт до 300 px при
+ * 0 px → dx=100 px; дальше dx плавно (smoothstep) растёт до 200 px при
  * разносе 300 px и после этого не меняется. Прямые (слева направо) связи
  * по-прежнему масштабируются на весь разнос. */
 var WIRE_BACK_SPAN_MAX = 300;
 var WIRE_BACK_DX_MIN = 100;
-var WIRE_BACK_DX_MAX = 300;
+var WIRE_BACK_DX_MAX = 200;
 
 function wireDx(x1, x2) {
   var span = Math.abs(x2 - x1);
