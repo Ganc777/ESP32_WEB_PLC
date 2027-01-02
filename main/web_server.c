@@ -1641,22 +1641,38 @@ static esp_err_t bt_diag_get(httpd_req_t *req)
  * оперативной памяти. */
 static esp_err_t bt_last_get(httpd_req_t *req)
 {
-    EXT_RAM_BSS_ATTR static last_payload_t items[16];
-    EXT_RAM_BSS_ATTR static char body[3584];
+    char query[64];
+    copy_query(req, query, sizeof(query));
+    char lim[16];
+    size_t limit = 16;   /* прежний ответ для страницы пультов */
+    if (query_param(query, "limit", lim, sizeof(lim))) {
+        const long v = strtol(lim, NULL, 10);
+        if (v > 0) {
+            limit = (size_t)v;
+        }
+    }
+    if (limit > BT_LAST_PAYLOADS) {
+        limit = BT_LAST_PAYLOADS;
+    }
+    EXT_RAM_BSS_ATTR static last_payload_t items[BT_LAST_PAYLOADS];
+    EXT_RAM_BSS_ATTR static char body[196608];
     const size_t cap = sizeof(body);
-    const size_t n = bt_last_payloads(items, sizeof(items) / sizeof(items[0]));
+    const size_t n = bt_last_payloads(items, limit);
     size_t used = (size_t)snprintf(body, cap, "{\"items\":[");
     for (size_t i = 0; i < n; i++) {
         char hex[80];
         json_escape_into(hex, sizeof(hex), items[i].hex);
-        if (used + 200 >= cap) {
+        if (used + 300 >= cap) {
             break;
         }
         used = json_append(used, snprintf(body + used, cap - used,
-                                 "%s{\"addr\":\"%s\",\"hex\":\"%s\",\"ms\":%u,\"seq\":%u,\"lead\":%u}",
+                                 "%s{\"addr\":\"%s\",\"hex\":\"%s\",\"ms\":%u,\"seq\":%u,"
+                                 "\"lead\":%u,\"cool\":%u,\"mapped\":%d,\"fired\":%d,\"len\":%u}",
                                  i ? "," : "", items[i].addr, hex,
                                  (unsigned)items[i].uptime_ms, (unsigned)items[i].seq,
-                                 (unsigned)items[i].leading), cap);
+                                 (unsigned)items[i].leading, (unsigned)items[i].cooled,
+                                 (int)items[i].mapped, (int)items[i].fired,
+                                 (unsigned)items[i].len), cap);
     }
     used = json_append(used, snprintf(body + used, cap - used, "]}"), cap);
     send_json(req, body, used);

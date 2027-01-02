@@ -439,7 +439,7 @@ static struct {
 
 /* Каждая сырая нотификация, чтобы пользователь мог нажать кнопку и прочитать
  * payload потом, без гонки с окном захвата. */
-#define LAST_PAYLOADS 16
+#define LAST_PAYLOADS BT_LAST_PAYLOADS
 static EXT_RAM_BSS_ATTR struct {
     last_payload_t item[LAST_PAYLOADS];
     int count;
@@ -1255,12 +1255,17 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
     /* Команды принадлежат строго тому адресу, откуда пришёл отчёт: две мыши
      * одной модели шлют одинаковые байты и не должны срабатывать друг за друга. */
     const char *addr_out = addr;
-    if (len > 0 && len <= SYS_CODE_MAX && leading && cooled) {
-        if (settings_find_device(addr, &dev) >= 0) {
-            action = cmd_action_for(&dev, data, len);
-            if (action >= 0 && li >= 0) {
-                s_links[li].last_fire_us = now_us;
-            }
+    /* Диагностика распознавания: сопоставляем код с таблицей ВСЕГДА, даже если
+     * отчёт не прошёл фильтр leading/cooled. Это показывает, какой код кнопки
+     * был подавлен и на каком времени. */
+    int mapped = -1;
+    if (len > 0 && len <= SYS_CODE_MAX && settings_find_device(addr, &dev) >= 0) {
+        mapped = cmd_action_for(&dev, data, len);
+    }
+    if (mapped >= 0 && leading && cooled) {
+        action = mapped;
+        if (li >= 0) {
+            s_links[li].last_fire_us = now_us;
         }
     }
     /* Нейтральный/нулевой отчёт (отпускание) завершает серию нажатия. Без
@@ -1298,9 +1303,13 @@ static void handle_payload(const char *addr, const uint8_t *data, size_t len)
     }
     snprintf(lp->addr, sizeof(lp->addr), "%s", addr_out);
     hex_of(data, len, lp->hex, sizeof(lp->hex));
-    lp->uptime_ms = (uint32_t)(esp_timer_get_time() / 1000LL);
+    lp->uptime_ms = (uint32_t)(now_us / 1000LL);
     lp->seq = seq_next++;
     lp->leading = leading ? 1 : 0;
+    lp->cooled = cooled ? 1 : 0;
+    lp->mapped = (int8_t)mapped;
+    lp->fired = (int8_t)action;
+    lp->len = (uint8_t)(len > 255 ? 255 : len);
     unlock();
 
     const int idx = link_find_text(addr);

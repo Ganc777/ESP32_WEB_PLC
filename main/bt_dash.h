@@ -165,12 +165,18 @@ typedef struct {
     uint8_t addr_type;
 } bt_bond_t;
 
+#define BT_LAST_PAYLOADS 512
+
 typedef struct {
     char addr[18];
     char hex[65];      /* печатная форма; текст не хранится (мало памяти) */
     uint32_t uptime_ms;
     uint32_t seq;
-    uint8_t leading;   /* первый отчёт серии: только он может сработать */
+    int8_t   mapped;   /* action по сохранённым кодам без фильтра; -1 = нет */
+    int8_t   fired;    /* action, реально прошедший фильтр; -1 = нет */
+    uint8_t  leading;  /* прошёл бы фильтр начала серии */
+    uint8_t  cooled;   /* прошёл бы фильтр повторного срабатывания */
+    uint8_t  len;      /* длина payload в байтах */
 } last_payload_t;
 
 /* Сырые уведомления, реально принятые радио (последние в конце). */
