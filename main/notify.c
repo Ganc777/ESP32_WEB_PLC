@@ -408,7 +408,18 @@ static void refresh_status(void)
         } else if (ch == NOTIFY_CH_TG) {
             if (c.tg_rx && tg_remote_checked() &&
                 (!tg_remote_online() || tg_remote_last_ok_age_s() > 120)) {
-                set_status(ch, 3, "Сервер Telegram недоступен");
+                const bool use_ppp = net_health_active() == NET_HEALTH_PPP;
+                const bool proxy_active = c.tg_proxy.mode != TG_PROXY_OFF &&
+                                          c.tg_proxy.host[0] && c.tg_proxy.port &&
+                                          tg_proxy_applies(&c.tg_proxy, use_ppp);
+                if (proxy_active) {
+                    set_status(ch, 3, "Сервер Telegram недоступен");
+                } else {
+                    /* Интернет есть, но прямое подключение к Telegram не проходит.
+                     * Это типичный признак сетевой блокировки — показываем
+                     * жёлтое предупреждение (state1), а не красную ошибку. */
+                    set_status(ch, 1, "Блокировка? Включите прокси");
+                }
             } else {
                 set_status(ch, 2, "Активен");
             }
