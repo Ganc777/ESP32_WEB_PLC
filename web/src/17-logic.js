@@ -1296,30 +1296,45 @@ function wireDx(x1, x2) {
  * обычный кубический Безье; конец провода остаётся в реальном порту. */
 var WIRE_BACK_Y_MIN = 200;
 
-/* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
- * Безье. dx зависит от X-разноса (см. wireDx). Для обратной связи с |ΔY|<200
- * вторая управляющая точка получает Y как при ΔY=200 (при |ΔY|>=200 — фактический). */
+/* Геометрия провода: у порта — прямой участок 1 px, затем кубический Безье.
+ * dx зависит от X-разноса (см. wireDx). Для обратной связи с |ΔY|<200
+ * используется два гладких cubic-сегмента: X-часть — разбивка базовой кривой
+ * пополам, Y идёт по smoothstep до виртуального уровня ±200 и обратно.
+ * Так оба конца входят/выходят горизонтально и зеркально. При |ΔY|>=200 —
+ * один обычный cubic, как раньше. */
+var WIRE_BACK_Y_MIN = 200;
 function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
   var ax = x1 + lead, ay = y1;
   var bx = x2 - lead, by = y2;
   var dx = wireDx(x1, x2);
-  var c1y = ay, c2y = by;
-  if (x2 <= x1) {
-    var ady = Math.abs(y2 - y1);
-    if (ady < WIRE_BACK_Y_MIN) {
-      var sign = y2 <= y1 ? -1 : 1;
-      c2y = y1 + sign * WIRE_BACK_Y_MIN;
-    }
+  var ady = Math.abs(y2 - y1);
+  var segs;
+  if (x2 <= x1 && ady < WIRE_BACK_Y_MIN) {
+    var sign = y2 <= y1 ? -1 : 1;
+    var yV = y1 + sign * WIRE_BACK_Y_MIN;
+    var p1x = ax + dx, p2x = bx - dx;
+    var a0 = (ax + p1x) / 2, a1 = (p1x + p2x) / 2, a2 = (p2x + bx) / 2;
+    var b0 = (ax + 2 * p1x + p2x) / 4, b1 = (p1x + 2 * p2x + bx) / 4;
+    var mx = (ax + 3 * p1x + 3 * p2x + bx) / 8;
+    segs = [
+      [ax, ay, a0, ay, b0, yV, mx, yV],
+      [mx, yV, b1, yV, a2, by, bx, by]
+    ];
+  } else {
+    segs = [[ax, ay, ax + dx, ay, bx - dx, by, bx, by]];
   }
-  return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, c1y: c1y, c2y: c2y };
+  return { lead: lead, ax: ax, ay: ay, bx: bx, by: by, dx: dx, segs: segs };
 }
 
 function wirePath(x1, y1, x2, y2) {
   var g = wireGeom(x1, y1, x2, y2);
   var d = 'M' + x1 + ' ' + y1;
   if (g.lead > 0) d += ' L' + g.ax + ' ' + g.ay;
-  d += ' C ' + (g.ax + g.dx) + ' ' + g.c1y + ', ' + (g.bx - g.dx) + ' ' + g.c2y + ', ' + g.bx + ' ' + g.by;
+  for (var i = 0; i < g.segs.length; i++) {
+    var s = g.segs[i];
+    d += ' C ' + s[2] + ' ' + s[3] + ', ' + s[4] + ' ' + s[5] + ', ' + s[6] + ' ' + s[7];
+  }
   if (g.lead > 0) d += ' L' + x2 + ' ' + y2;
   return d;
 }
@@ -1332,12 +1347,15 @@ function wireHitPath(x1, y1, x2, y2, trim) {
   var sx = x1 + t, ex = x2 - t;
   var d = 'M' + sx + ' ' + y1;
   if (g.ax !== sx) d += ' L' + g.ax + ' ' + g.ay;
-  d += ' C ' + (g.ax + g.dx) + ' ' + g.c1y + ', ' + (g.bx - g.dx) + ' ' + g.c2y + ', ' + g.bx + ' ' + g.by;
+  for (var i = 0; i < g.segs.length; i++) {
+    var s = g.segs[i];
+    d += ' C ' + s[2] + ' ' + s[3] + ', ' + s[4] + ' ' + s[5] + ', ' + s[6] + ' ' + s[7];
+  }
   if (ex !== g.bx) d += ' L' + ex + ' ' + y2;
   return d;
 }
 
-/* Ближайшая точка на проводе — выборка по тому же кубическому Безье;
+/* Ближайшая точка на проводе — выборка по тем же cubic-сегментам;
  * кнопка × удаления ставится в месте клика и едет за проводом. */
 function wireNearest(x1, y1, x2, y2, px, py) {
   var best = [x1, y1], bd = 1e18;
@@ -1348,16 +1366,19 @@ function wireNearest(x1, y1, x2, y2, px, py) {
       best = [bx, by];
     }
   }
-  var k;
+  var k, i;
   var g = wireGeom(x1, y1, x2, y2);
   for (k = 0; k <= 8; k++) {
     test(x1 + (g.ax - x1) * k / 8, y1);
     test(g.bx + (x2 - g.bx) * k / 8, y2);
   }
-  for (k = 0; k <= 48; k++) {
-    var t = k / 48, u = 1 - t;
-    test(u * u * u * g.ax + 3 * u * u * t * (g.ax + g.dx) + 3 * u * t * t * (g.bx - g.dx) + t * t * t * g.bx,
-         u * u * u * g.ay + 3 * u * u * t * g.c1y + 3 * u * t * t * g.c2y + t * t * t * g.by);
+  for (i = 0; i < g.segs.length; i++) {
+    var s = g.segs[i];
+    for (k = 0; k <= 48; k++) {
+      var t = k / 48, u = 1 - t;
+      test(u * u * u * s[0] + 3 * u * u * t * s[2] + 3 * u * t * t * s[4] + t * t * t * s[6],
+           u * u * u * s[1] + 3 * u * u * t * s[3] + 3 * u * t * t * s[5] + t * t * t * s[7]);
+    }
   }
   return best;
 }
