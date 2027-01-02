@@ -37,6 +37,11 @@ function bindUI() {
     var name = $('m' + k + 'Name');
     if (name) name.addEventListener('input', renderBtActionNames);
   });
+  document.querySelectorAll('.clear-code').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      clearLearnedCode(this.getAttribute('data-field'), this.getAttribute('data-hint'));
+    });
+  });
   ALL_BUTTON_FIELDS.forEach(function (id) {
     if ($(id)) $(id).addEventListener('input', updateSaveState);
   });

@@ -457,6 +457,7 @@ function setStep(step) {
 function openAddDialog() {
   stopPairPoll();
   stopCapPoll();
+  stopDialogMute();
   S.dialog = { mode: 'add', addr: '', name: '' };
   $('mTitle').textContent = 'Добавить устройство';
   $('mAddr').textContent = 'поиск устройств рядом';
@@ -486,6 +487,7 @@ function openEditDialog(addr) {
   if (!dev) return;
   stopPairPoll();
   stopCapPoll();
+  stopDialogMute();
   S.dialog = { mode: 'edit', addr: dev.addr, name: dev.name || '' };
   $('mTitle').textContent = 'Устройство';
   $('mAddr').textContent = dev.addr + (dev.bonded ? ' · сопряжено' : ' · нет пары');
@@ -503,11 +505,13 @@ function openEditDialog(addr) {
   renderBtActionNames();
   updateSaveState();
   $('modal').classList.add('open');
+  startDialogMute(dev.addr).catch(function () {});
 }
 
 function closeDialog() {
   stopPairPoll();
   stopCapPoll();
+  stopDialogMute();
   stopLearnLink();
   /* Освобождаем сканирование, которое удерживал диалог: когда все устройства
    * подключены, радио должно вернуться только к связям. */
@@ -671,6 +675,7 @@ function renderPick(list) {
 
 function startPair(addr) {
   stopCapPoll();
+  stopDialogMute();
   S.dialog.addr = addr;
   S.dialog.mode = 'add';
   $('mAddr').textContent = addr;
@@ -755,6 +760,7 @@ function showPairError(msg) {
 
 function showLearn(addr) {
   setStep('learn');
+  startDialogMute(addr).catch(function () {});
   $('mAddr').textContent = addr + ' · сопряжено';
   $('mOpen').value = '';
   $('mClose').value = '';
@@ -836,15 +842,36 @@ function stopLearnLink() {
   if (learnLinkTimer) { clearInterval(learnLinkTimer); learnLinkTimer = null; }
 }
 function finishLearn(message, kind) {
-  var active = !!learn;
   if (learn && learn.timer) clearInterval(learn.timer);
   var hint = learn ? learn.hint : null;
-  var muted = learn && learn.muted;
   learn = null;
-  if (active && muted) api('/api/bt/learn/stop', {}).catch(function () {});
   setLearnButtons(false, null);
   if (hint && message) hint.textContent = message;
   if (kind) toast(kind === 'ok' ? 'Код записан' : 'Код не записан', message || '', kind);
+}
+
+var dialogMuteAddr = '';
+var dialogMuteTimer = null;
+
+/* Блокировка команд на ВСЁ время редактирования/сопряжения, а не только на
+ * 1,8 с окна записи одной кнопки. Если браузер закрыт, плата сама снимет
+ * блокировку через 45 с; пока диалог открыт — раз в 20 с продлеваем её. */
+function startDialogMute(addr) {
+  if (!addr) return Promise.resolve({ ok: true, after: 0 });
+  dialogMuteAddr = addr;
+  if (!dialogMuteTimer) {
+    dialogMuteTimer = setInterval(function () {
+      if (dialogMuteAddr) api('/api/bt/learn/start', { addr: dialogMuteAddr }).catch(function () {});
+    }, 20000);
+  }
+  return api('/api/bt/learn/start', { addr: addr });
+}
+
+function stopDialogMute() {
+  var had = dialogMuteAddr;
+  dialogMuteAddr = '';
+  if (dialogMuteTimer) { clearInterval(dialogMuteTimer); dialogMuteTimer = null; }
+  if (had) api('/api/bt/learn/stop', {}).catch(function () {});
 }
 
 var LEARN_MAX_VARIANTS = 4;
@@ -926,7 +953,7 @@ function learnCommand(field, hintId) {
    * пока идёт первый опрос. Собираем до 4 вариантов lead=1; пауза завершает. */
   learn = { field: field, hint: hint, addr: addr, after: 0, tries: 0, timer: null,
             codes: [], lastHit: 0, busy: false, muted: false, oldValue: input ? input.value : '' };
-  api('/api/bt/learn/start', { addr: addr }).then(function (r) {
+  startDialogMute(addr).then(function (r) {
     if (!learn) return;
     learn.muted = true;
     learn.after = Number(r.after) || 0;
@@ -964,13 +991,26 @@ function learnCommand(field, hintId) {
 
 function stopCapPoll() {
   if (learn && learn.timer) clearInterval(learn.timer);
-  if (learn && learn.muted) api('/api/bt/learn/stop', {}).catch(function () {});
   if (learn && learn.oldValue !== undefined && $(learn.field) && learn.codes && learn.codes.length) {
     $(learn.field).value = learn.oldValue;
     updateSaveState();
   }
   learn = null;
   setLearnButtons(false, null);
+}
+
+/* Кнопка-корзина рядом с кодом: очищает поле; сохранение закрепит пустой код
+ * (для дополнительных команд это «кнопка не назначена»). */
+function clearLearnedCode(field, hintId) {
+  if (learn) stopCapPoll();
+  var input = $(field);
+  if (!input) return;
+  var had = input.value;
+  input.value = '';
+  input.setAttribute('value', '');
+  var hint = $(hintId);
+  if (hint) hint.textContent = had ? 'код стёрт — нажмите «Сохранить»' : 'код уже пуст';
+  updateSaveState();
 }
 
 /* Команда может быть набором полезных нагрузок, разделённых символом '|'. */
