@@ -49,6 +49,10 @@ static portMUX_TYPE s_state_mux = portMUX_INITIALIZER_UNLOCKED;
  * 5 — отправка HTTP, 6 — чтение HTTP-ответа. */
 static volatile uint8_t s_stage;
 static volatile int64_t s_stage_ms;
+/* Активные сокеты транспорта: позволяют notify_task разбудить recv, если
+ * один вызов mbedtls_ssl_handshake залип дольше общего deadline. */
+static int s_active_socks[4] = { -1, -1, -1, -1 };
+static portMUX_TYPE s_socks_mux = portMUX_INITIALIZER_UNLOCKED;
 static void stage_set(uint8_t st)
 {
     s_stage = st;
@@ -62,6 +66,48 @@ uint8_t tg_proxy_last_stage(uint32_t *age_ms)
         *age_ms = s_stage_ms ? (uint32_t)(now - s_stage_ms) : 0;
     }
     return s_stage;
+}
+
+static void active_sock_add(int fd)
+{
+    taskENTER_CRITICAL(&s_socks_mux);
+    for (int i = 0; i < 4; i++) {
+        if (s_active_socks[i] < 0) {
+            s_active_socks[i] = fd;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL(&s_socks_mux);
+}
+
+static void active_sock_remove(int fd)
+{
+    taskENTER_CRITICAL(&s_socks_mux);
+    for (int i = 0; i < 4; i++) {
+        if (s_active_socks[i] == fd) {
+            s_active_socks[i] = -1;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL(&s_socks_mux);
+}
+
+bool tg_proxy_recover_stalled(uint32_t max_stage_age_ms)
+{
+    uint32_t age = 0;
+    if (tg_proxy_last_stage(&age) != 4 || age < max_stage_age_ms) {
+        return false;
+    }
+    int fds[4];
+    taskENTER_CRITICAL(&s_socks_mux);
+    memcpy(fds, s_active_socks, sizeof(fds));
+    taskEXIT_CRITICAL(&s_socks_mux);
+    for (int i = 0; i < 4; i++) {
+        if (fds[i] >= 0) {
+            shutdown(fds[i], SHUT_RDWR);
+        }
+    }
+    return true;
 }
 
 bool tg_proxy_applies(const tg_proxy_cfg_t *px, bool over_ppp)
@@ -422,6 +468,7 @@ static int tcp_connect_ex(tg_conn_t *c, const char *host, uint16_t port,
     tv.tv_usec = 0;
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    active_sock_add(sock);
     return 0;
 }
 
@@ -627,6 +674,7 @@ static void conn_free(tg_conn_t *c)
         return;
     }
     if (c->sock >= 0) {
+        active_sock_remove(c->sock);
         close(c->sock);
     }
     /* mbedtls_ssl_init вызывается всегда, поэтому вызов free безопасен и для

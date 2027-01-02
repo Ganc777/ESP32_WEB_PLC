@@ -66,6 +66,11 @@ int tg_direct_https_request(const struct ifreq *ifr, const char *path,
  * Telegram, 5 отправка HTTP, 6 чтение ответа) и его возраст в мс. */
 uint8_t tg_proxy_last_stage(uint32_t *age_ms);
 
+/* Если глобальный этап TLS(4) не меняется дольше max_stage_age_ms, разбудить
+ * его сокеты через shutdown (watchdog из notify_task). Возвращает true, если
+ * признак зависания был обнаружен (сокеты могли быть уже закрыты). */
+bool tg_proxy_recover_stalled(uint32_t max_stage_age_ms);
+
 /* Проверка выбранного прокси: TCP -> (TLS до прокси) -> CONNECT ->
  * TLS до api.telegram.org. Без отправки HTTP-запроса. */
 bool tg_proxy_probe(const tg_proxy_cfg_t *px, const struct ifreq *ifr,

@@ -408,18 +408,10 @@ static void refresh_status(void)
         } else if (ch == NOTIFY_CH_TG) {
             if (c.tg_rx && tg_remote_checked() &&
                 (!tg_remote_online() || tg_remote_last_ok_age_s() > 120)) {
-                const bool use_ppp = net_health_active() == NET_HEALTH_PPP;
-                const bool proxy_active = c.tg_proxy.mode != TG_PROXY_OFF &&
-                                          c.tg_proxy.host[0] && c.tg_proxy.port &&
-                                          tg_proxy_applies(&c.tg_proxy, use_ppp);
-                if (proxy_active) {
-                    set_status(ch, 3, "Сервер Telegram недоступен");
-                } else {
-                    /* Интернет есть, но прямое подключение к Telegram не проходит.
-                     * Это типичный признак сетевой блокировки — показываем
-                     * жёлтое предупреждение (state1), а не красную ошибку. */
-                    set_status(ch, 1, "Блокировка? Включите прокси");
-                }
+                /* Отсутствие ответа Telegram — не доказательство блокировки
+                 * и не повод советовать прокси: причина может быть в сети или
+                 * зависшем TLS. Точная стадия/возраст — в tgDiag. */
+                set_status(ch, 3, "Нет ответа Telegram");
             } else {
                 set_status(ch, 2, "Активен");
             }
@@ -1804,6 +1796,7 @@ static void notify_task(void *arg)
     s_boot_ms = (uint64_t)(esp_timer_get_time() / 1000LL);
     int64_t next_poll = 0;
     int64_t next_periodic = 0;
+    bool tg_recover_logged = false;
     net_health_primary_t last_route = NET_HEALTH_NONE;
     bool last_route_valid = false;
     for (;;) {
@@ -1812,6 +1805,15 @@ static void notify_task(void *arg)
             proxy_test_run();
         }
         const int64_t now = esp_timer_get_time() / 1000LL;
+        if (tg_proxy_recover_stalled(45000)) {
+            if (!tg_recover_logged) {
+                eventlog_add(EVT_ACTION, "Telegram", "tg_proxy",
+                             "TLS не отвечает — сброс зависшего сокета", -1);
+                tg_recover_logged = true;
+            }
+        } else {
+            tg_recover_logged = false;
+        }
         if (now >= next_poll) {
             next_poll = now + 1000;
             refresh_status();
