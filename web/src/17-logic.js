@@ -3383,7 +3383,6 @@ function bindLogicUI() {
           L.paletteDrag = null;
           addBlock(t, cx, cy);
           var idx = L.blocks.length - 1;
-          L.drag = { i: idx, ox: blockW(t) / 2, oy: 40, moved: true };
           if (t === LG.COMMENT) {
             L.blocks[idx].x = Math.max(0, Math.round(cx - blockW(t) / 2));
             L.blocks[idx].y = Math.max(0, Math.round(cy - 40));
@@ -3391,6 +3390,12 @@ function bindLogicUI() {
             L.blocks[idx].x = Math.max(0, gridSnapX(cx - blockW(t) / 2));
             L.blocks[idx].y = Math.max(0, gridSnapY(cy - 40));
           }
+          /* Новый блок сразу становится одиночной группой перетаскивания:
+           * applyDragMove() ожидает indices/orig, иначе движение обрывается
+           * на первом же pointermove (блок «падал» сразу над холстом). */
+          L.drag = { i: idx, ox: blockW(t) / 2, oy: 40, moved: true,
+                     indices: [idx], orig: {} };
+          L.drag.orig[idx] = { x: L.blocks[idx].x, y: L.blocks[idx].y };
         }
       }
     });
