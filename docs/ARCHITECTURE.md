@@ -70,7 +70,10 @@ FreeRTOS вытесняющий: более приоритетная задач�
 не выполняются внутри такта логики.
 
 Для устойчивого сосуществования Wi‑Fi и BLE (рекомендация Espressif) задачи
-Wi‑Fi закреплены на ядре 0, а контроллер BT и NimBLE — на ядре 1. Host-буферы
+Wi‑Fi закреплены на ядре 0, а контроллер BT и NimBLE — на ядре 1
+(`CONFIG_BTDM_CTRL_PINNED_TO_CORE_1=y`, `CONFIG_BT_NIMBLE_PINNED_TO_CORE_1=y`,
+Wi‑Fi — `CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_0=y`). Прежнее совместное
+размещение Wi‑Fi и BLE на ядре 0 (до v3.4.64) неактуально. Host-буферы
 NimBLE вынесены в PSRAM, чтобы не отбирать внутреннюю RAM у Wi‑Fi-драйвера.
 
 ### Синхронизация
