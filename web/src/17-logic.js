@@ -3430,6 +3430,12 @@ function bindLogicUI() {
       if (e.target.closest('.del') || e.target.closest('.lg-name') || e.target.closest('textarea') ||
           e.target.closest('select') || e.target.closest('input') || e.target.closest('label') ||
           e.target.closest('.sb-scroll')) return;
+      /* Захват блока — не начало выделения текста страницы: гасим браузерное
+       * выделение и убираем ранее оставленное, иначе при drag подсвечивается
+       * весь экран. CSS user-select:none у .lg-canvas страхует дополнительно. */
+      var pageSel = window.getSelection ? window.getSelection() : null;
+      if (pageSel && pageSel.removeAllRanges) pageSel.removeAllRanges();
+      e.preventDefault();
       var bi = Number(block.dataset.i);
       if (e.ctrlKey || e.metaKey) {
         toggleBlockSelection(bi);
