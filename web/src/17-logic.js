@@ -1269,10 +1269,8 @@ function portY(i, isOut, index) {
   return hh * (index + 1) / (n + 1);
 }
 
-/* Минимальный радиус изгиба S-провода, px. Фиксированный радиус петли
- * разворота: 100 px (2R = 200 px), без поля/настройки R. */
+/* Минимальный радиус изгиба S-провода, px. */
 var WIRE_R = 80;
-var WIRE_LOOP_RADIUS = 100;
 /* Вылет управляющих точек ОБРАТНОЙ связи, dx.
  * 0 px → dx=130 px; дальше dx плавно (smoothstep) растёт до 300 px при
  * разносе 300 px и после этого не меняется. Прямые (слева направо) связи
@@ -1292,33 +1290,10 @@ function wireDx(x1, x2) {
   return Math.max(WIRE_R, span * 0.5);
 }
 
-/* Петля разворота нужна для связей «назад» (вход левее выхода) с малым
- * перепадом по Y (< 2R): одиночная Безье с горизонтальными касательными
- * при ΔY≈0 вырождается в прямую (радиус разворота 0). Тогда строим петлю:
- * полукруг радиусом R у выхода, переход на уровне ±2R (Безье по
- * касательным) и полукруг радиусом R к входу — вход/выход перпендикулярны.
- * R фиксирован 100 px (2R=200); поля/настройки R нет. */
-function wireIsLoop(x1, y1, x2, y2) {
-  return x2 < x1 && Math.abs(y2 - y1) < 2 * WIRE_LOOP_RADIUS;
-}
-
-function wireLoopPath(x1, y1, x2, y2) {
-  var R = WIRE_LOOP_RADIUS;
-  var sign = y2 <= y1 ? -1 : 1;               /* петля вверх (по умолчанию) или вниз */
-  var yA = y1 + sign * 2 * R, yB = y2 + sign * 2 * R;
-  var sw = sign < 0 ? 0 : 1;                  /* направление полукругов */
-  var d = wireDx(x1, x2);
-  return 'M' + x1 + ' ' + y1 +
-    ' A' + R + ' ' + R + ' 0 0 ' + sw + ' ' + x1 + ' ' + yA +
-    ' C ' + (x1 - d) + ' ' + yA + ', ' + (x2 + d) + ' ' + yB + ', ' + x2 + ' ' + yB +
-    ' A' + R + ' ' + R + ' 0 0 ' + sw + ' ' + x2 + ' ' + y2;
-}
-
-/* Геометрия провода: у порта — прямой участок 1 px (касательная/перпендикуляр
- * к блоку задаётся самой кривой), затем изгиб Безье. dx (точки управления) —
- * как было до правок: от горизонтального расстояния между портами; ниже
- * 80 px радиус разворота не опускается. Масштаб S-образной не зависит от
- * перепада по Y: провод всегда выходит из блока перпендикулярно. */
+/* Геометрия провода: у порта — прямой участок 1 px, затем один кубический
+ * Безье. Для всех связей, включая обратные и с любым |ΔY|, используется
+ * только эта формула: control-точки по Y на уровне портов, по X — dx от
+ * горизонтального разноса. Отдельной Y-петли и её константы нет. */
 function wireGeom(x1, y1, x2, y2) {
   var lead = Math.min(1, Math.abs(x2 - x1) / 2);
   var ax = x1 + lead, ay = y1;
@@ -1328,60 +1303,36 @@ function wireGeom(x1, y1, x2, y2) {
 }
 
 function wirePath(x1, y1, x2, y2) {
-  if (wireIsLoop(x1, y1, x2, y2)) return wireLoopPath(x1, y1, x2, y2);
   var g = wireGeom(x1, y1, x2, y2);
-  var d = 'M' + x1 + ' ' + y1;
-  if (g.lead > 0) d += ' L' + g.ax + ' ' + g.ay;
-  d += ' C ' + (g.ax + g.dx) + ' ' + g.ay + ', ' + (g.bx - g.dx) + ' ' + g.by + ', ' + g.bx + ' ' + g.by;
-  if (g.lead > 0) d += ' L' + x2 + ' ' + y2;
+  var d = "M" + x1 + " " + y1;
+  if (g.lead > 0) d += " L" + g.ax + " " + g.ay;
+  d += " C " + (g.ax + g.dx) + " " + g.ay + ", " + (g.bx - g.dx) + " " + g.by + ", " + g.bx + " " + g.by;
+  if (g.lead > 0) d += " L" + x2 + " " + y2;
   return d;
 }
 
 /* Невидимая линия клика провода: та же траектория, но концы обрезаны у портов
- * (trim px), чтобы провод не перехватывал мышь у порта. Для петли разворота —
- * траектория петли (порты всё равно выше проводов, в слое блоков). */
+ * (trim px), чтобы провод не перехватывал мышь у порта. */
 function wireHitPath(x1, y1, x2, y2, trim) {
-  if (wireIsLoop(x1, y1, x2, y2)) return wireLoopPath(x1, y1, x2, y2);
   var g = wireGeom(x1, y1, x2, y2);
   var t = Math.min(trim, g.lead);
   var sx = x1 + t, ex = x2 - t;
-  var d = 'M' + sx + ' ' + y1;
-  if (g.ax !== sx) d += ' L' + g.ax + ' ' + g.ay;
-  d += ' C ' + (g.ax + g.dx) + ' ' + g.ay + ', ' + (g.bx - g.dx) + ' ' + g.by + ', ' + g.bx + ' ' + g.by;
-  if (ex !== g.bx) d += ' L' + ex + ' ' + y2;
+  var d = "M" + sx + " " + y1;
+  if (g.ax !== sx) d += " L" + g.ax + " " + g.ay;
+  d += " C " + (g.ax + g.dx) + " " + g.ay + ", " + (g.bx - g.dx) + " " + g.by + ", " + g.bx + " " + g.by;
+  if (ex !== g.bx) d += " L" + ex + " " + y2;
   return d;
 }
 
-/* Ближайшая точка на проводе (S-кривая или петля разворота) — выборка:
- * кнопка × удаления ставится в месте клика и едет за проводом при
- * перемещении блоков. */
+/* Ближайшая точка на проводе — выборка по тому же кубическому Безье;
+ * кнопка × удаления ставится в месте клика и едет за проводом. */
 function wireNearest(x1, y1, x2, y2, px, py) {
   var best = [x1, y1], bd = 1e18;
   function test(bx, by) {
     var d = (bx - px) * (bx - px) + (by - py) * (by - py);
-    if (d < bd) {
-      bd = d;
-      best = [bx, by];
-    }
+    if (d < bd) { bd = d; best = [bx, by]; }
   }
   var k;
-  if (wireIsLoop(x1, y1, x2, y2)) {
-    var R = WIRE_LOOP_RADIUS;
-    var sign = y2 <= y1 ? -1 : 1;
-    var yA = y1 + sign * 2 * R, yB = y2 + sign * 2 * R;
-    var d = wireDx(x1, x2);
-    for (k = 0; k <= 12; k++) {
-      var f = Math.PI * k / 12;
-      test(x1 + R * Math.sin(f), (y1 + sign * R) - sign * R * Math.cos(f));
-      test(x2 - R * Math.sin(f), (y2 + sign * R) + sign * R * Math.cos(f));
-    }
-    for (k = 0; k <= 36; k++) {
-      var t2 = k / 36, u2 = 1 - t2;
-      test(u2 * u2 * u2 * x1 + 3 * u2 * u2 * t2 * (x1 - d) + 3 * u2 * t2 * t2 * (x2 + d) + t2 * t2 * t2 * x2,
-           u2 * u2 * u2 * yA + 3 * u2 * u2 * t2 * yA + 3 * u2 * t2 * t2 * yB + t2 * t2 * t2 * yB);
-    }
-    return best;
-  }
   var g = wireGeom(x1, y1, x2, y2);
   for (k = 0; k <= 8; k++) {
     test(x1 + (g.ax - x1) * k / 8, y1);
