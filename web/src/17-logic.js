@@ -740,11 +740,60 @@ function edgeOptions(v, noAny) {
   }).join('');
 }
 
-function pinOptions(list, v) {
+/* Занятые GPIO: несовместимые блоки помечаем disabled (серые в списке).
+ * Общий вход для одинаковых настроек/функциональных блоков (DS1820)
+ * остаётся доступным с подписью «общий вход», чтобы не ломать это правило. */
+function pinUsersExcept(pin, exceptIdx) {
+  var pinTypes = [LG.INPUT, LG.OUTPUT, LG.ADC_IN, LG.ANALOG_OUT, LG.DAC8,
+                  LG.ANALOG_RAW, LG.THERMO];
+  var out = [];
+  for (var i = 0; i < L.blocks.length; i++) {
+    if (i === exceptIdx) continue;
+    var b = L.blocks[i];
+    if (pinTypes.indexOf(b.type) < 0) continue;
+    if (Number(b.a) === pin) out.push(i);
+  }
+  return out;
+}
+function pinOptionState(pin, block, idx) {
+  var occ = pinUsersExcept(pin, idx);
+  if (!occ.length) return { disabled: false, note: '' };
+  var nums = occ.map(function (j) { return '№' + j; }).join(', ');
+  var sig = pinInputSignature(block);
+  if (sig !== null) {
+    var same = true;
+    for (var k = 0; k < occ.length; k++) {
+      if (pinInputSignature(L.blocks[occ[k]]) !== sig) { same = false; break; }
+    }
+    if (same) return { disabled: false, note: ' (общий вход: ' + nums + ')' };
+  }
+  return { disabled: true, note: ' (занят: ' + nums + ')' };
+}
+function pinOptions(list, v, block, idx) {
   return list.map(function (p) {
     var label = 'GPIO' + p + (p === 13 ? ' (LED)' : '');
-    return '<option value="' + p + '"' + (Number(v) === p ? ' selected' : '') + '>' + label + '</option>';
+    var st = pinOptionState(p, block, idx);
+    return '<option value="' + p + '"' + (Number(v) === p ? ' selected' : '') +
+           (st.disabled ? ' disabled' : '') + '>' + label + st.note + '</option>';
   }).join('');
+}
+function virtualPinOption(v) {
+  return '<option value="' + LG_VIRTUAL_PIN + '"' +
+         (Number(v) === LG_VIRTUAL_PIN ? ' selected' : '') +
+         '>Виртуальный (заглушка)</option>';
+}
+function firstFreePinFor(list) {
+  var pinTypes = [LG.INPUT, LG.OUTPUT, LG.ADC_IN, LG.ANALOG_OUT, LG.DAC8,
+                  LG.ANALOG_RAW, LG.THERMO];
+  for (var k = 0; k < list.length; k++) {
+    var busy = false;
+    for (var i = 0; i < L.blocks.length; i++) {
+      var b = L.blocks[i];
+      if (pinTypes.indexOf(b.type) >= 0 && Number(b.a) === list[k]) { busy = true; break; }
+    }
+    if (!busy) return list[k];
+  }
+  return LG_VIRTUAL_PIN;
 }
 
 function paramControl(spec, val, block, idx, panel) {
@@ -753,22 +802,15 @@ function paramControl(spec, val, block, idx, panel) {
   if (spec.min !== undefined && spec.max !== undefined) tip += ' (' + spec.min + '–' + spec.max + ')';
   if (spec.kind === 'pin-in' || spec.kind === 'pin-out') {
     var plist = spec.kind === 'pin-out' ? LG_OUT_PINS : LG_IN_PINS;
-    h = '<select data-k="' + spec.k + '">' + pinOptions(plist, v);
-    if (spec.kind === 'pin-out') {
-      /* «Виртуальный» выход: GPIO не занимается, блок работает как
-       * преобразователь/промежуточное звено цепочки. */
-      h += '<option value="' + LG_VIRTUAL_PIN + '"' + (Number(v) === LG_VIRTUAL_PIN ? ' selected' : '') + '>Виртуальный</option>';
-    }
-    h += '</select>';
+    h = '<select data-k="' + spec.k + '">' + pinOptions(plist, v, block, idx) + virtualPinOption(v) + '</select>';
   } else if (spec.kind === 'owpin') {
-    h = '<select data-k="' + spec.k + '" title="' + tip + '">' + pinOptions(LG_OW_PINS, v) + '</select>';
+    h = '<select data-k="' + spec.k + '" title="' + tip + '">' + pinOptions(LG_OW_PINS, v, block, idx) + virtualPinOption(v) + '</select>';
   } else if (spec.kind === 'adc-pin') {
-    h = '<select data-k="' + spec.k + '">' + pinOptions(LG_ADC_PINS, v) + '</select>';
+    h = '<select data-k="' + spec.k + '">' + pinOptions(LG_ADC_PINS, v, block, idx) + virtualPinOption(v) + '</select>';
   } else if (spec.kind === 'dac-pin') {
     /* «Виртуальный» — без физического ЦАП: блок только считает напряжение для
      * схемы (заглушка, когда ЦАП не нужен или его нет). */
-    h = '<select data-k="' + spec.k + '">' + pinOptions(LG_DAC_PINS, v) +
-        '<option value="' + LG_VIRTUAL_PIN + '"' + (Number(v) === LG_VIRTUAL_PIN ? ' selected' : '') + '>Виртуальный</option></select>';
+    h = '<select data-k="' + spec.k + '">' + pinOptions(LG_DAC_PINS, v, block, idx) + virtualPinOption(v) + '</select>';
   } else if (spec.kind === 'coeff') {
     var rb = Number(block && block.b) || 0, rc = Number(block && block.c) || 0;
     var k = (rb > 0 && rc > 0) ? ((rb + rc) / rc) : 0;
@@ -2866,15 +2908,16 @@ function addBlock(t, px, py) {
   var isGate = t === LG.AND || t === LG.OR || t === LG.XOR || t === LG.NAND || t === LG.NOR;
   var a = 0, b = 0;
   if (isGate) a = 2;
-  else if (t === LG.INPUT || t === LG.OUTPUT) a = LG_IN_PINS[0];
-  else if (t === LG.ADC_IN) a = LG_ADC_PINS[0];
-  else if (t === LG.ANALOG_OUT || t === LG.DAC8 || t === LG.ANALOG_RAW) a = 25;
+  else if (t === LG.INPUT) a = firstFreePinFor(LG_IN_PINS);
+  else if (t === LG.OUTPUT) a = firstFreePinFor(LG_OUT_PINS);
+  else if (t === LG.ADC_IN) a = firstFreePinFor(LG_ADC_PINS);
+  else if (t === LG.ANALOG_OUT || t === LG.DAC8 || t === LG.ANALOG_RAW) a = firstFreePinFor(LG_DAC_PINS);
   if (t === LG.DELAY || t === LG.DELAY_TIMER) b = 1;   /* по умолчанию: задержка на включение */
   if (t === LG.DELAY_TIMER) a = 1;                     /* по умолчанию: 1 секунда */
   if (t === LG.CALL_IN) { a = 1; b = 5; }                /* по умолчанию: принять, отбой через 5 с после ответа */
   if (t === LG.SMS_OUT || t === LG.CALL_OUT) b = 1;    /* по умолчанию: 1 попытка */
   var c = 0, d = 0, s1 = '', s2 = '', s3 = '', s4 = '';
-  if (t === LG.THERMO) a = LG_OW_PINS[0];
+  if (t === LG.THERMO) a = firstFreePinFor(LG_OW_PINS);
   if (t === LG.INDICATOR) { a = 0; b = 0; c = 0; s1 = '####'; }   /* формат по умолчанию */
   if (t === LG.COMMENT) { a = CMT_W; b = CMT_H; c = 14; d = 0; s1 = '12'; }
   if (t === LG.COUNTER) a = 1;                  /* по умолчанию считаем до 1 */

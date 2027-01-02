@@ -1647,7 +1647,12 @@ static void evaluate_tick(void)
                 b->out[0] = i0;   /* повторитель: пропускаем входящий сигнал */
             } else {
                 const int pin = (int)blk->a;
-                uint8_t lv = gpio_get_level((gpio_num_t)pin) ? 1 : 0;
+                /* Виртуальный (заглушка) не читает GPIO: исходный уровень 0.
+                 * Инверсия остаётся рабочей, само чтение безопасно без железа. */
+                uint8_t lv = 0;
+                if (pin != LG_PIN_VIRTUAL) {
+                    lv = gpio_get_level((gpio_num_t)pin) ? 1 : 0;
+                }
                 b->out[0] = (blk->c & 1) ? (lv ^ 1) : lv;
             }
             break;
@@ -2140,6 +2145,11 @@ static void evaluate_tick(void)
         }
         case LG_ADC_IN: {
             const int pin = (int)blk->a;
+            if (pin == LG_PIN_VIRTUAL) {
+                b->out_mv[0] = 0;
+                b->out[0] = 0;
+                break;   /* заглушка: не трогаем АЦП, вход = 0 мВ */
+            }
             int raw_mv = telemetry_adc1_mv(pin);
             if (raw_mv < 0) {
                 raw_mv = 0;
@@ -3095,15 +3105,18 @@ esp_err_t logic_save(const logic_block_t *blocks, int nb,
             blocks[i].a != LG_PIN_VIRTUAL) {
             return ESP_ERR_INVALID_ARG;
         }
-        if (blocks[i].type == LG_INPUT && !logic_pin_valid((int)blocks[i].a, false)) {
+        if (blocks[i].type == LG_INPUT && !logic_pin_valid((int)blocks[i].a, false) &&
+            blocks[i].a != LG_PIN_VIRTUAL) {
             return ESP_ERR_INVALID_ARG;
         }
-        if (blocks[i].type == LG_THERMO && !logic_thermo_pin_valid((int)blocks[i].a)) {
+        if (blocks[i].type == LG_THERMO && !logic_thermo_pin_valid((int)blocks[i].a) &&
+            blocks[i].a != LG_PIN_VIRTUAL) {
             return ESP_ERR_INVALID_ARG;
         }
         if (blocks[i].type == LG_ADC_IN) {
             const int pin = (int)blocks[i].a;
-            if (pin != 34 && pin != 35 && pin != 36 && pin != 39) {
+            if (pin != 34 && pin != 35 && pin != 36 && pin != 39 &&
+                pin != LG_PIN_VIRTUAL) {
                 return ESP_ERR_INVALID_ARG;
             }
         }
@@ -3859,6 +3872,10 @@ esp_err_t logic_calibrate(int index, uint32_t measured_mv)
         return ESP_ERR_INVALID_ARG;
     }
     const int pin = (int)s_b[index].blk.a;
+    if (pin == LG_PIN_VIRTUAL) {
+        unlock();
+        return ESP_ERR_INVALID_STATE;   /* у виртуального входа нет АЦП для калибровки */
+    }
     const int raw = telemetry_adc1_mv(pin);
     if (raw <= 0) {
         unlock();

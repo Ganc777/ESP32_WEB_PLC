@@ -770,6 +770,9 @@ canvas.chart { width: 100%; height: 132px; display: block; }
 .lg-canvas input, .lg-canvas textarea, .lg-canvas select, .lg-canvas .cmt-text {
   user-select: text; -webkit-user-select: text;
 }
+.lg-canvas select option:disabled, #logicEdit select option:disabled {
+  color: var(--text-3); opacity: .55;
+}
 .lg-world { position: relative; width: 1600px; height: 900px; }
 .lg-marquee { position: absolute; z-index: 200; pointer-events: none; box-sizing: border-box;
   border: 1px solid var(--accent); background: rgba(37, 99, 235, .12); border-radius: 2px; }
